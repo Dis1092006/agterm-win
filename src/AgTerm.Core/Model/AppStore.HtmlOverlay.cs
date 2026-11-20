@@ -79,7 +79,7 @@ public sealed partial class AppStore
     private static ControlHtmlOverlayNode[]? HtmlOverlayNodes(Session session, double? zoom)
     {
         if (!session.HtmlOverlayActive || session.HtmlOverlay is not { } page) return null;
-        string? file = null, cwd = null, url = null, image = null;
+        string? file = null, cwd = null, url = null, image = null, markdown = null;
         switch (page.Source)
         {
             case HtmlSource.File source:
@@ -91,6 +91,9 @@ public sealed partial class AppStore
             case HtmlSource.Image source:
                 image = source.Path;
                 break;
+            case HtmlSource.Markdown source:
+                markdown = source.Path;
+                break;
         }
         return
         [
@@ -100,6 +103,7 @@ public sealed partial class AppStore
                 Cwd = cwd,
                 Url = url,
                 Image = image,
+                Markdown = markdown,
                 State = page.LoadState.ToString().ToLowerInvariant(),
                 Error = page.LoadError,
                 Page = page.Current?.Page,

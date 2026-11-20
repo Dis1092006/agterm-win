@@ -16,6 +16,16 @@ public static class LinkPolicy
     public static bool IsImagePath(string path) =>
         ImageExtensions.Contains(Path.GetExtension(path).TrimStart('.').ToLowerInvariant());
 
+    /// <summary>The extensions a markdown page shows, lowercase and without the dot (upstream
+    /// LinkPolicy.markdownExtensions, #866).</summary>
+    public static readonly IReadOnlySet<string> MarkdownExtensions =
+        new HashSet<string>(["md", "markdown"], StringComparer.Ordinal);
+
+    /// <summary>Whether a clicked local path is shown rendered instead of revealed: its extension is
+    /// one of <see cref="MarkdownExtensions"/>, in any case.</summary>
+    public static bool IsMarkdownPath(string path) =>
+        MarkdownExtensions.Contains(Path.GetExtension(path).TrimStart('.').ToLowerInvariant());
+
     public static HudLinkAction? ActionFor(string? target, IEnumerable<string>? localHosts = null)
     {
         if (string.IsNullOrEmpty(target))
@@ -60,7 +70,7 @@ public static class LinkPolicy
         return path[..2] + "\\" + string.Join("\\", parts);
     }
 
-    private static bool IsDeviceName(string part)
+    internal static bool IsDeviceName(string part)
     {
         var name = part.Split('.')[0].TrimEnd(' ').ToUpperInvariant();
         return name is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$"

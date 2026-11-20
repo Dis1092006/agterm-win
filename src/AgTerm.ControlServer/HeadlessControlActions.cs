@@ -2003,6 +2003,8 @@ public sealed partial class HeadlessControlActions : IControlActions
                 return ImageProbe.Load(image.Path, out var failure) is { } probe
                     ? OpenImageOverlay(store, id, image.Path, probe, options)
                     : Err("session.overlay.open: " + failure);
+            if (options.Page is HtmlSource.Markdown markdown && !MarkdownProbe.Check(markdown.Path, out var refusal))
+                return Err("session.overlay.open: " + refusal);
             if (options.Page is { } source)
                 return OpenHtmlPage(store, id, source, options);
             if (!store.OpenOverlay(id, options.Command, options.Cwd, options.Wait,
@@ -2058,15 +2060,27 @@ public sealed partial class HeadlessControlActions : IControlActions
     /// <summary>Whether a clicked picture could show over session now: a HUD would be closed for good
     /// and a zoomed terminal would hide the page, so both refuse it up front (upstream
     /// canShowLinkOverlay). Called under the gate, before and again after the file is read.</summary>
-    public bool CanShowImageLink(Guid session) =>
+    public bool CanShowLinkOverlay(Guid session) =>
         _store.SessionWithId(session) is { HudActive: false } && Zoom.Target is null;
 
     /// <summary>Shows a clicked picture probed off the gate over session, sized to the picture, and says
     /// whether it did; false reveals the file instead (upstream openImageLink). Called under the gate.</summary>
     public bool OpenImageLink(Guid session, string path, ImageProbe probe) =>
-        CanShowImageLink(session)
+        CanShowLinkOverlay(session)
         && OpenImageOverlay(_store, session, path, probe,
             new ControlSessionOverlayOpenOptions("", null, false, null, null)).Ok;
+
+    /// <summary>The size a clicked markdown file opens at. Upstream uses it in browser mode, the only
+    /// link mode this port has: a browser would get the raw file.</summary>
+    public const int MarkdownLinkSizePercent = 95;
+
+    /// <summary>Renders a clicked markdown file checked off the gate over session, and says whether it
+    /// did; false reveals the file instead (upstream openMarkdownLink, #866). Called under the gate.</summary>
+    public bool OpenMarkdownLink(Guid session, string path) =>
+        CanShowLinkOverlay(session)
+        && _store.SessionWithId(session) is { OverlayHidden: false }
+        && OpenHtmlPage(_store, session, new HtmlSource.Markdown(path),
+            new ControlSessionOverlayOpenOptions("", null, false, MarkdownLinkSizePercent, null)).Ok;
 
     public ControlResponse ReloadSessionOverlay(string? target, string? window, OverlayPane? pane, bool current) =>
         ResolveSession(target, window, (store, id) =>

@@ -48,6 +48,10 @@ public abstract record HtmlSource
     /// absolute and standardized.</summary>
     public sealed record Image(string Path) : HtmlSource;
 
+    /// <summary>A .md or .markdown file rendered with the terminal theme (upstream #866). Path is
+    /// absolute and standardized.</summary>
+    public sealed record Markdown(string Path) : HtmlSource;
+
     /// <summary>Parses --url: an absolute http or https URL with a host, null for anything else
     /// (upstream HtmlSource.webURL).</summary>
     public static Uri? WebUrl(string text) =>
@@ -150,6 +154,7 @@ public sealed class HtmlOverlay(HtmlSource source, Guid? id = null)
         HtmlSource.File file => current?.Page ?? file.Path,
         HtmlSource.Url url => current?.Page ?? url.Address.OriginalString,
         HtmlSource.Image image => image.Path,
+        HtmlSource.Markdown markdown => markdown.Path,
         _ => "",
     };
 

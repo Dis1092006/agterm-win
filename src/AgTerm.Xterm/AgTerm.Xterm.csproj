@@ -65,4 +65,11 @@
                       LogicalName="agent-status/%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- upstream's markdown renderer, highlighter and stylesheet (#866), run in a markdown page -->
+    <None Remove="Markdown\**" />
+    <EmbeddedResource Include="Markdown\*.js;Markdown\*.css"
+                      LogicalName="markdown/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

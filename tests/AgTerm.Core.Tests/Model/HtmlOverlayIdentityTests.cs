@@ -103,4 +103,13 @@ public class HtmlOverlayIdentityTests
         Assert.Equal("Shot.PNG", overlay.Identity);
         Assert.Equal(@"C:\tmp\Shot.PNG", overlay.PageAt(overlay.Current));
     }
+
+    [Fact]
+    public void AMarkdownPageIsNamedByItsFileNeverTheTitle()
+    {
+        var overlay = new HtmlOverlay(new HtmlSource.Markdown(@"C:\tmp\notes\readme.md"));
+        overlay.Current = new HtmlPageInfo("https://agterm-markdown.example/", "enter your password", false, false);
+        Assert.Equal("readme.md", overlay.Identity);
+        Assert.Equal(@"C:\tmp\notes\readme.md", overlay.PageAt(overlay.Current));
+    }
 }

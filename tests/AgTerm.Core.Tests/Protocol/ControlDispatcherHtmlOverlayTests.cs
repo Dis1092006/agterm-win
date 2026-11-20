@@ -93,7 +93,10 @@ public class ControlDispatcherHtmlOverlayTests
     public Task AUrlMustBeAbsoluteHttp(string url) =>
         ExpectError(Command.SessionOverlayOpen, new ControlArgs { Url = url, Color = "bad" }, OverlayHtmlError.InvalidUrl);
 
-    private const string OneSource = "session.overlay.open takes one of a command, --html, --url or --image";
+    private const string OneSource = "session.overlay.open takes one of a command, --html, --url, --image or --markdown";
+    private const string MarkdownOptions =
+        "session.overlay.open: --markdown takes no --wait, --cwd, --navigation, --js, --chromeless, --persistent or --browse";
+    private const string MarkdownType = "session.overlay.open: --markdown must be a .md or .markdown file";
     private const string ImageOptions =
         "session.overlay.open: --image takes no --wait, --cwd, --navigation, --js, --chromeless, --persistent or --browse";
     private const string ImageType = "session.overlay.open: --image must be a png, jpg, jpeg, gif or webp file";
@@ -114,6 +117,7 @@ public class ControlDispatcherHtmlOverlayTests
         { new ControlArgs { Image = @"C:\tmp\a.svg" }, ImageType },
         { new ControlArgs { Image = @"C:\tmp\a" }, ImageType },
         { new ControlArgs { Width = 400, Image = @"C:\tmp\a.png" }, OverlayPointError.NeedsPercent },
+        { new ControlArgs { Image = @"C:\tmp\a.png", MarkdownFile = @"C:\tmp\r.md" }, OneSource },
     };
 
     [Theory]
@@ -135,6 +139,43 @@ public class ControlDispatcherHtmlOverlayTests
                 new ControlSessionOverlayOpenOptions("", Cwd: null, Wait: false, SizePercent: 60,
                     BackgroundColor: null, Follow: true, Points: new OverlayPointSize(400),
                     Page: new HtmlSource.Image(@"C:\tmp\Shot.PNG"))),
+        }, actions.Calls);
+    }
+
+    // upstream markdownOpenRejectsInvalidInputsBeforeCallingActions (#866); the port has no --chromeless,
+    // --persistent or --browse to refuse
+    public static TheoryData<ControlArgs, string> MarkdownRejections() => new()
+    {
+        { new ControlArgs { Command = "cat", MarkdownFile = @"C:\tmp\r.md" }, OneSource },
+        { new ControlArgs { Html = File, MarkdownFile = @"C:\tmp\r.md" }, OneSource },
+        { new ControlArgs { Url = "http://localhost:5173/", MarkdownFile = @"C:\tmp\r.md" }, OneSource },
+        { new ControlArgs { Wait = true, MarkdownFile = @"C:\tmp\r.md" }, MarkdownOptions },
+        { new ControlArgs { Cwd = @"C:\tmp", MarkdownFile = @"C:\tmp\r.md" }, MarkdownOptions },
+        { new ControlArgs { Navigation = true, MarkdownFile = @"C:\tmp\r.md" }, MarkdownOptions },
+        { new ControlArgs { Javascript = true, MarkdownFile = @"C:\tmp\r.md" }, MarkdownOptions },
+        { new ControlArgs { MarkdownFile = "r.md" }, "session.overlay.open: --markdown must be an absolute path" },
+        { new ControlArgs { MarkdownFile = @"\tmp\r.md" }, "session.overlay.open: --markdown must be an absolute path" },
+        { new ControlArgs { MarkdownFile = @"C:\tmp\r.txt" }, MarkdownType },
+        { new ControlArgs { MarkdownFile = @"C:\tmp\readme" }, MarkdownType },
+    };
+
+    [Theory]
+    [MemberData(nameof(MarkdownRejections))]
+    public Task AMarkdownOpenRefusesWhatAMarkdownPageCannotTake(ControlArgs args, string error) =>
+        ExpectError(Command.SessionOverlayOpen, args, error);
+
+    [Theory]
+    [InlineData(@"C:\tmp\..\tmp\Notes.MD", @"C:\tmp\Notes.MD")]
+    [InlineData(@"C:\tmp\notes.markdown", @"C:\tmp\notes.markdown")]
+    public async Task AMarkdownOpenRoutesTheStandardizedPath(string path, string standardized)
+    {
+        var (_, actions) = await Post(Command.SessionOverlayOpen, new ControlArgs { SizePercent = 95, MarkdownFile = path });
+
+        Assert.Equal(new MockControlActions.Call[]
+        {
+            new MockControlActions.Call.OverlayOpen("s", null,
+                new ControlSessionOverlayOpenOptions("", Cwd: null, Wait: false, SizePercent: 95,
+                    BackgroundColor: null, Page: new HtmlSource.Markdown(standardized))),
         }, actions.Calls);
     }
 

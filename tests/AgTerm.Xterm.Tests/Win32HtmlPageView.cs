@@ -73,23 +73,27 @@ public sealed class Win32HtmlPageView : IHtmlPageView
     public void MapVirtualHost(string host, string folder) =>
         _core.SetVirtualHostNameToFolderMapping(host, folder, CoreWebView2HostResourceAccessKind.Allow);
 
-    private (string Host, byte[] Bytes, string MimeType)? _image;
+    private (string Host, IReadOnlyDictionary<string, HtmlServedFile> Files)? _served;
+    private readonly HashSet<string> _servedHosts = new(StringComparer.OrdinalIgnoreCase);
 
-    public void ServeImage(string host, byte[] bytes, string mimeType)
+    public void Serve(string host, IReadOnlyDictionary<string, HtmlServedFile> files)
     {
-        if (_image is null)
+        if (_served is null)
         {
-            _core.AddWebResourceRequestedFilter($"https://{host}/*", CoreWebView2WebResourceContext.All);
             _core.WebResourceRequested += (_, e) =>
             {
-                if (_image is not { } image || !Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var url)
-                    || !string.Equals(url.Host, image.Host, StringComparison.OrdinalIgnoreCase))
-                    return;
-                e.Response = _core.Environment.CreateWebResourceResponse(new MemoryStream(image.Bytes, writable: false),
-                    200, "OK", $"Content-Type: {image.MimeType}\r\nCache-Control: no-store");
+                if (_served is not { } served) return;
+                var file = HtmlServedFile.Find(e.Request.Uri, served.Host, served.Files, out var onHost);
+                if (!onHost) return;
+                e.Response = file is null
+                    ? _core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "Cache-Control: no-store")
+                    : _core.Environment.CreateWebResourceResponse(new MemoryStream(file.Bytes, writable: false),
+                        200, "OK", $"Content-Type: {file.MimeType}\r\nCache-Control: no-store");
             };
         }
-        _image = (host, bytes, mimeType);
+        if (_servedHosts.Add(host))
+            _core.AddWebResourceRequestedFilter($"https://{host}/*", CoreWebView2WebResourceContext.All);
+        _served = (host, files);
     }
 
     public async Task SetDocumentScriptAsync(string script)

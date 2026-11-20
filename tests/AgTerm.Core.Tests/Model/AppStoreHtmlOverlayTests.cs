@@ -303,6 +303,18 @@ public class AppStoreHtmlOverlayTests : IDisposable
     }
 
     [Fact]
+    public void TheTreeReportsAMarkdownPageByItsFileOnly()
+    {
+        var page = OpenPage(new HtmlOverlay(new HtmlSource.Markdown(@"C:\tmp\notes\readme.md")));
+
+        var json = ControlJson.Serialize(Assert.Single(Node().HtmlOverlays!));
+
+        Assert.Equal("{\"markdown\":\"C:\\\\tmp\\\\notes\\\\readme.md\",\"state\":\"loading\"," +
+                     "\"javascript\":false,\"chromeless\":false,\"persistent\":false,\"browse\":false," +
+                     $"\"id\":\"{page.Id.ToString("D").ToUpperInvariant()}\"}}", json);
+    }
+
+    [Fact]
     public void TheTreeOmitsTheZoomWhenTheHostGivesNone()
     {
         OpenPage();

@@ -185,4 +185,39 @@ public class TerminalLinkOpenerTests
         Assert.Null(notice);
         Assert.Equal([@"C:\pics\cat.png"], asked);
     }
+
+    [Theory]
+    [InlineData(@"C:\docs\notes.md", @"C:\docs\notes.md")]
+    [InlineData("file:///C:/docs/notes.MARKDOWN", @"C:\docs\notes.MARKDOWN")]
+    public async Task A_shown_markdown_file_is_not_revealed(string target, string path)
+    {
+        var asked = new List<string>();
+        var notice = await new TerminalLinkOpener(_ => Assert.Fail("unexpected launch"), _ => true)
+            .OpenAsync(target, showImage: _ => throw new InvalidOperationException("unexpected picture"),
+                showMarkdown: value => { asked.Add(value); return Task.FromResult(true); });
+
+        Assert.Null(notice);
+        Assert.Equal([path], asked);
+    }
+
+    [Fact]
+    public async Task A_markdown_file_that_is_not_shown_is_revealed()
+    {
+        var started = new List<ProcessStartInfo>();
+        var notice = await new TerminalLinkOpener(started.Add, _ => true)
+            .OpenAsync(@"C:\docs\notes.md", showMarkdown: _ => Task.FromResult(false));
+
+        Assert.Null(notice);
+        Assert.Equal(AgTerm.Core.Model.HudLinkPolicy.ExplorerSelectArguments(@"C:\docs\notes.md"), Assert.Single(started).Arguments);
+    }
+
+    [Fact]
+    public async Task A_picture_is_not_offered_as_markdown()
+    {
+        var started = new List<ProcessStartInfo>();
+        await new TerminalLinkOpener(started.Add, _ => true)
+            .OpenAsync(@"C:\pics\cat.png", showMarkdown: _ => throw new InvalidOperationException("unexpected markdown"));
+
+        Assert.Single(started);
+    }
 }
