@@ -2,7 +2,7 @@ namespace AgTerm.Core.Keymap;
 
 /// <summary>A physical Windows key press: the three real modifier keys plus the base key, already
 /// normalized to keymap key names (a lowercased single character, or one of tab/space/return/
-/// delete/left/right/up/down).</summary>
+/// delete/left/right/up/down/pause).</summary>
 public readonly record struct PhysicalChord(bool Ctrl, bool Alt, bool Shift, string Key);
 
 /// <summary>
