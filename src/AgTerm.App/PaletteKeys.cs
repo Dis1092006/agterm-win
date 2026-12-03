@@ -8,11 +8,11 @@ public static class PaletteKeys
         ["a", "c", "v", "x", "z", "y", "delete", "left", "right", "up", "down"];
 
     /// <summary>Upstream runs menu shortcuts over an open palette. A chord needs Ctrl or Alt to leave the
-    /// query box, so typed text never runs a command, and the box keeps the Ctrl keys it edits text
+    /// query box, so typed text never runs a command (Pause types none), and the box keeps the Ctrl keys it edits text
     /// with even when the keymap binds them.</summary>
     public static bool PassesToWindow(PhysicalChord chord)
     {
-        if (!chord.Ctrl && !chord.Alt) return false;
+        if (!chord.Ctrl && !chord.Alt) return WindowsChordDecoder.TypesNoText(chord.Key);
         return chord.Alt || !TextEditingCtrlKeys.Contains(chord.Key);
     }
 

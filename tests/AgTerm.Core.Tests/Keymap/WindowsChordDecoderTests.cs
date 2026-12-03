@@ -49,6 +49,34 @@ public class WindowsChordDecoderTests
         Assert.Equal(C(Modifiers.Command | Modifiers.Shift, "f"), candidates[0]);
     }
 
+    [Theory]
+    [InlineData(false, "pause")]
+    [InlineData(true, "pause")]
+    public void Pause_is_a_hotkey_without_ctrl_or_alt(bool shift, string key)
+    {
+        var modifiers = shift ? Modifiers.Shift : Modifiers.None;
+        Assert.Equal(
+            [C(modifiers, key)],
+            WindowsChordDecoder.Candidates(new PhysicalChord(false, false, shift, key)));
+    }
+
+    [Theory]
+    [InlineData(false, "a")]
+    [InlineData(true, "a")]
+    [InlineData(false, "tab")]
+    [InlineData(false, "space")]
+    [InlineData(false, "return")]
+    [InlineData(false, "delete")]
+    [InlineData(false, "left")]
+    [InlineData(false, "right")]
+    [InlineData(false, "up")]
+    [InlineData(false, "down")]
+    [InlineData(true, "down")]
+    public void Every_other_bare_or_shifted_key_still_belongs_to_the_terminal(bool shift, string key)
+    {
+        Assert.Empty(WindowsChordDecoder.Candidates(new PhysicalChord(false, false, shift, key)));
+    }
+
     [Fact]
     public void A_bare_or_shift_only_key_is_not_a_hotkey()
     {
