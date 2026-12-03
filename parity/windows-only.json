@@ -24,6 +24,9 @@
     { "name": "copyOnSelect", "reason": "Picks where a mouse selection is copied: the app's selection buffer that middle-click pastes, that buffer and the Windows clipboard, or nowhere.     Upstream gets this from Ghostty's copy-on-select, which the port does not read." },
         { "name": "resumeAgentSessions", "reason": "Installs hooks in Claude Code, Copilot CLI and Codex that pin each agent session's resume command on its pane, so the agent session comes back after a relaunch. Upstream does this with zsh recipes. Off when absent." }
       ],
+  "keymapKeys": [
+    { "name": "pause", "reason": "Lets a keymap chord name the Pause key. Upstream has no Pause key name." }
+  ],
   "cli": [
     { "name": "agent-hook resume", "reason": "The command the agent resume hooks run. It pins the agent session's resume command on the pane at session start and clears it at a real exit, so the agent session comes back after a relaunch. It sends only the existing session.restore and tree commands." }
   ]

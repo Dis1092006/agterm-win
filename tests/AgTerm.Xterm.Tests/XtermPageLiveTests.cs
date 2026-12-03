@@ -1352,6 +1352,34 @@ public class XtermPageLiveTests
     }
 
     [Fact]
+    public async Task Pause_bound_to_a_builtin_chord_is_intercepted_and_not_sent_to_the_pty()
+    {
+        var (page, view) = await BootPageAsync();
+        var terminal = await _webView.RunAsync(_ => page.OpenTerminalAsync("pause-key"));
+        var data = new EventRecorder<string>();
+        var hits = new EventRecorder<PhysicalChord>();
+        terminal.DataReceived += data.Add;
+        page.ChordPressed += (_, chord) => hits.Add(chord);
+        await _webView.RunAsync(_ => page.SetInterceptChordsAsync([new(false, false, false, "pause")]));
+        await _webView.RunAsync(_ =>
+        {
+            terminal.FeedOutput(Encoding.UTF8.GetBytes("\u001b[>5u"));
+            return Task.FromResult(0);
+        });
+
+        await _webView.RunAsync(async _ => await view.CoreWebView2.ExecuteScriptAsync(
+            "agterm.dispatchKey(\"pause-key\", {key:'Pause', code:'Pause'})"));
+        await _webView.RunAsync(async _ => await view.CoreWebView2.ExecuteScriptAsync(
+            "agterm.dispatchKey(\"pause-key\", {key:'Pause', code:''})"));
+        var deadline = Environment.TickCount64 + 5000;
+        while (hits.Count < 2 && Environment.TickCount64 < deadline) await Task.Delay(25);
+        await Task.Delay(250);
+
+        Assert.Equal([new PhysicalChord(false, false, false, "pause"), new PhysicalChord(false, false, false, "pause")], hits);
+        Assert.Empty(data);
+    }
+
+    [Fact]
     public async Task Cyrillic_app_chords_route_search_other_alt_and_ctrl_shift_without_terminal_input()
     {
         var (page, view) = await BootPageAsync();

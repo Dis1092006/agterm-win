@@ -17,6 +17,14 @@ public class WindowsOnlySurfaceTests
         Assert.Equal(["theme", "icon"], ParitySurface.WindowsOnly("workspaceSnapshot"));
         Assert.Equal(["sidebarThemeStyle", "restoreScrollback", "overlayOpacity", "closeOnShellExit", "copyOnSelect", "resumeAgentSessions"], ParitySurface.WindowsOnly("settings"));
         Assert.Equal(["agent-hook resume"], ParitySurface.WindowsOnly("cli"));
+        Assert.Equal(["pause"], ParitySurface.WindowsOnly("keymapKeys"));
+    }
+
+    [Fact]
+    public void No_windows_only_keymap_key_is_declared_upstream()
+    {
+        Assert.All(ParitySurface.WindowsOnly("keymapKeys"),
+            name => Assert.False(ParitySurface.UpstreamDeclares(name)));
     }
 
     [Theory]

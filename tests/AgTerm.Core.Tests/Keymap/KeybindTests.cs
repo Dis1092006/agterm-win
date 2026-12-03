@@ -53,6 +53,13 @@ public class KeybindTests
     }
 
     [Fact]
+    public void PauseParsesBareAndWithAModifier()
+    {
+        Assert.Equal(new Chord(Modifiers.None, "pause"), Keybinds.Parse("pause")!.Single());
+        Assert.Equal(new Chord(Modifiers.Shift, "pause"), Keybinds.Parse("shift+pause")!.Single());
+    }
+
+    [Fact]
     public void BareSingleCharacterParses()
     {
         Assert.Equal(new Chord(Modifiers.None, "x"), Keybinds.Parse("x")![0]);

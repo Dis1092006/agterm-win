@@ -17,6 +17,8 @@ public class WindowsShortcutTextTests
     [InlineData(true, true, false, "up", "Ctrl+Alt+Up")]
     [InlineData(false, true, false, "+", "Alt+Plus")]
     [InlineData(false, true, false, "-", "Alt+Minus")]
+    [InlineData(false, false, false, "pause", "Pause")]
+    [InlineData(false, false, true, "pause", "Shift+Pause")]
     public void A_physical_chord_reads_the_windows_way(bool ctrl, bool alt, bool shift, string key, string expected)
     {
         Assert.Equal(expected, WindowsShortcutText.Format(new PhysicalChord(ctrl, alt, shift, key)));

@@ -1486,7 +1486,8 @@ puts the options right after the quoted name. A chord is never looked for after 
 A **chord** is modifier words joined by `+` then a base key: modifiers `ctrl`, `cmd`, `opt`, `shift`
 (also `control`, `command`, `option`, `alt`). On Windows `cmd` and `ctrl` are both Ctrl, `opt`/`alt` is
 Alt; there is no separate Windows-key modifier. The
-base key is a single character or `tab`/`space`/`return`/`delete`/`left`/`right`/`up`/`down`; `esc` is
+base key is a single character or `tab`/`space`/`return`/`delete`/`left`/`right`/`up`/`down`/`pause` (`pause` is a
+Windows-only name; a bound Pause no longer reaches the program in the pane); `esc` is
 not bindable. A key typed
 with Shift is written `shift+<base>` (`shift+/` = `?`, `shift+=` = `+`, `shift+5` = `%`) — the base key,
 not the shifted glyph. `+`/`>` can't be a bare key token (they are the separators), though those keys are
