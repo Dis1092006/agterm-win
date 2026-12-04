@@ -316,11 +316,11 @@ Facts from the spec (checks 2 and 5), do not re-derive:
 - Display name: `Layout Display Name` through `SHLoadIndirectString`, fallback `Layout Text`.
 - Character: `MapVirtualKeyExW(scan, 3, hkl)` then `ToUnicodeEx(vk, scan, state, buf, n, 4, hkl)`; flag `4` keeps the keyboard state. A result that is not exactly one character is `null`.
 - Active: `GetGUIThreadInfo(0)` gives the focus window; `GetKeyboardLayout(thread)`. The focus window of a pane belongs to the app's UI thread (spec check 2).
-- Switch: the spec measured `PostMessage(focus, WM_INPUTLANGCHANGEREQUEST = 0x50, 0, hkl)`. It only queues the request: the layout changes later, and a key pressed before that is typed in the old layout. Task 4.2 measures whether a synchronous call works instead. Switch only when the focus window's process is the current process.
-- `Activate` returns true when the request was made, not when the layout changed. The pane confirms a switch only when `ActiveId()` read right after `Activate` equals the requested layout (Part 5, Task 5.1). On the queued path that read still gives the old layout, so the switch is never confirmed and a full revert restores the text only.
+- Switch: the spec measured `PostMessage(focus, WM_INPUTLANGCHANGEREQUEST = 0x50, 0, hkl)`. It only queues the request: the layout changes later. Task 4.2 measured `SendMessageTimeoutW` instead: the layout reads new right after it, so the app uses that call (design file, check 8). Switch only when the focus window's process is the current process.
+- `Activate` returns true when the request was made, not when the layout changed. The pane confirms a switch only when `ActiveId()` read right after `Activate` equals the requested layout (Part 5, Task 5.1). With the synchronous call that read gives the new layout.
 - `DomScanCodes`: DOM `code` to scan code for the 48 character keys and `Space` (`Backquote` 0x29, `Digit1`-`Digit0` 0x02-0x0B, `Minus` 0x0C, `Equal` 0x0D, `KeyQ`-`KeyP` 0x10-0x19, `BracketLeft` 0x1A, `BracketRight` 0x1B, `Backslash` 0x2B, `KeyA`-`KeyL` 0x1E-0x26, `Semicolon` 0x27, `Quote` 0x28, `KeyZ`-`KeyM` 0x2C-0x32, `Comma` 0x33, `Period` 0x34, `Slash` 0x35, `IntlBackslash` 0x56, `Space` 0x39).
 
-- [ ] **Step 1: Failing tests.**
+- [x] **Step 1: Failing tests.**
 
 ```csharp
 // pure
@@ -334,17 +334,17 @@ Assert.Equal('Э', table.CharFor("Quote", true)); Assert.Null(table.CharFor("F5"
 // every Installed() table has an Id that InstalledInfo() also lists, with a non-empty DisplayName
 ```
 
-- [ ] **Steps 2-4.** `ActiveId` and `Activate` have no automated test: they need the focus. They are checked by hand in Task 4.2 and in Part 5.
+- [x] **Steps 2-4.** `ActiveId` and `Activate` have no automated test: they need the focus. They are checked by hand in Task 4.2 and in Part 5.
 
 ### Task 4.2: measure how the switch is confirmed
 
 A spike in an isolated instance, with the script pattern of the spec's check 2 (`SendInput` by scan code, read the pane with `agtermctl session text`). No production code beyond the choice it makes in `Activate`.
 
-- [ ] **Step 1:** From the UI thread call `ActivateKeyboardLayout(hkl, 0)` and read `GetKeyboardLayout` of the same thread in the next statement. Record whether it already reads the new layout, and whether the G key sent right after types the new character.
-- [ ] **Step 2:** The same with `PostMessage`: read the layout in the next statement and send the G key with no delay. Record what it types.
-- [ ] **Step 3:** Use the synchronous call if Step 1 confirms it. Otherwise keep `PostMessage` and write two limits into PLATFORM-NOTES in Part 5: a key pressed before Windows applies the switch is typed in the old layout, and a full revert does not restore the layout.
-- [ ] **Step 4:** Write both results into the spec, section "Checked before the plan", as check 8.
-- [ ] **Step 5: Bump version; commit; PR.**
+- [x] **Step 1:** From the UI thread call `ActivateKeyboardLayout(hkl, 0)` and read `GetKeyboardLayout` of the same thread in the next statement. Record whether it already reads the new layout, and whether the G key sent right after types the new character.
+- [x] **Step 2:** The same with `PostMessage`: read the layout in the next statement and send the G key with no delay. Record what it types.
+- [x] **Step 3:** Use the synchronous call if Step 1 confirms it. Otherwise keep `PostMessage` and write two limits into PLATFORM-NOTES in Part 5 (the measurement chose the synchronous `SendMessageTimeoutW`, so those two limits do not apply): a key pressed before Windows applies the switch is typed in the old layout, and a full revert does not restore the layout.
+- [x] **Step 4:** Write both results into the spec, section "Checked before the plan", as check 8.
+- [x] **Step 5: Bump version; commit; PR.**
 
 ---
 
