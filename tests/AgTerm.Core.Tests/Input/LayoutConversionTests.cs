@@ -7,6 +7,7 @@ public class LayoutConversionTests
     private const string En = "00000409";
     private const string Ru = "00000419";
     private const string Uk = "00000422";
+    private const string Th = "0000041E";
 
     private static readonly Dictionary<char, (string Code, bool Shift)> Keys = new()
     {
@@ -17,6 +18,7 @@ public class LayoutConversionTests
         ['t'] = ("KeyT", false),
         ['n'] = ("KeyN", false),
         ['v'] = ("KeyV", false),
+        ['j'] = ("KeyJ", false),
         ['1'] = ("Digit1", false),
         ['"'] = ("Quote", true),
         [' '] = ("Space", false),
@@ -408,6 +410,41 @@ public class LayoutConversionTests
         conversion.Step(LayoutStep.Revert, Line("❯ s"), three, null, Uk);
 
         Assert.Equal(typed, journal.Entries);
+    }
+
+    private IReadOnlyList<ILayoutTable> EnglishAndThai() => [FakeLayoutTable.English(), FakeLayoutTable.Thai()];
+
+    [Fact]
+    public void A_conversion_that_writes_a_multi_char_grapheme_is_not_made()
+    {
+        Type("dj");
+        var before = journal.Entries.ToArray();
+        var line = Line("❯ dj");
+
+        Assert.Null(conversion.Step(LayoutStep.Convert, line, EnglishAndThai(), null, En));
+        Assert.Null(conversion.Step(LayoutStep.Convert, line, EnglishAndThai(), null, En));
+        Assert.Equal(before, journal.Entries);
+    }
+
+    [Fact]
+    public void A_conversion_that_deletes_a_multi_char_grapheme_is_not_made()
+    {
+        Press("KeyD", 'ก');
+        Press("KeyJ", '่');
+        var before = journal.Entries.ToArray();
+
+        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ ก่"), EnglishAndThai(), null, Th));
+        Assert.Equal(before, journal.Entries);
+    }
+
+    [Fact]
+    public void A_grapheme_in_the_last_word_leaves_the_words_before_it_alone()
+    {
+        Type("ghbdtn dj");
+        IReadOnlyList<ILayoutTable> three = [FakeLayoutTable.English(), FakeLayoutTable.Russian(), FakeLayoutTable.Thai()];
+
+        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ ghbdtn dj"), three, [En, Th], En));
+        Assert.Equal("ghbdtn dj", JournalText());
     }
 
     [Fact]

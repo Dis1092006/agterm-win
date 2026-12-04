@@ -21,7 +21,7 @@ internal sealed class FakeLayoutTable : ILayoutTable
 
     public static FakeLayoutTable English() => new("00000409", Build(
         ("KeyG", "gG"), ("KeyH", "hH"), ("KeyB", "bB"), ("KeyD", "dD"), ("KeyT", "tT"), ("KeyN", "nN"),
-        ("KeyS", "sS"), ("Quote", "'\""), ("Digit1", "1!"), ("KeyV", "vV")));
+        ("KeyS", "sS"), ("Quote", "'\""), ("Digit1", "1!"), ("KeyV", "vV"), ("KeyJ", "jJ")));
 
     public static FakeLayoutTable Russian() => new("00000419", Build(
         ("KeyG", "пП"), ("KeyH", "рР"), ("KeyB", "иИ"), ("KeyD", "вВ"), ("KeyT", "еЕ"), ("KeyN", "тТ"),
@@ -30,6 +30,10 @@ internal sealed class FakeLayoutTable : ILayoutTable
     public static FakeLayoutTable Ukrainian() => new("00000422", Build(
         ("KeyG", "пП"), ("KeyH", "рР"), ("KeyB", "иИ"), ("KeyD", "вВ"), ("KeyT", "еЕ"), ("KeyN", "тТ"),
         ("KeyS", "іІ"), ("Quote", "єЄ"), ("Digit1", "1!"), ("KeyV", "мМ")));
+
+    /// <summary>Thai Kedmanee: KeyJ is a combining mark that joins the character before it into one grapheme.</summary>
+    public static FakeLayoutTable Thai() => new("0000041E", Build(
+        ("KeyD", "กฏ"), ("KeyJ", "่๋")));
 
     private static Dictionary<(string, bool), char> Build(params (string Code, string Chars)[] rows)
     {

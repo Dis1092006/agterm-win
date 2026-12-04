@@ -55,7 +55,14 @@ public sealed class LayoutConversion
         }
 
         var rewritten = converted.Entries.Concat(entries.Skip(end)).ToArray();
-        var result = new LayoutStepResult(entries.Count - start, TextOf(rewritten), null);
+        var deleted = TextFrom(entries, start);
+        var written = TextOf(rewritten);
+        if (HasMultiCharGrapheme(deleted) || HasMultiCharGrapheme(written))
+        {
+            return null;
+        }
+
+        var result = new LayoutStepResult(entries.Count - start, written, null);
 
         var current = series ?? new Series(entries.ToArray(), activeLayoutId);
         var activate = series is null ? LayoutToActivate(converted.Targets, activeLayoutId) : null;
@@ -183,6 +190,13 @@ public sealed class LayoutConversion
         var before = screen.Length - replaced.Length;
         return before == 0 ? !line.LineIsWrapped : screen[before - 1] == ' ';
     }
+
+    /// <summary>
+    /// A line editor may delete a whole grapheme with one DEL, while the journal counts one DEL per char.
+    /// Both sides are checked, so a conversion whose revert would be unsafe is never made.
+    /// </summary>
+    private static bool HasMultiCharGrapheme(string text) =>
+        new System.Globalization.StringInfo(text).LengthInTextElements != text.Length;
 
     private static bool IsSpace(KeyEntry entry) => entry.Char == ' ';
 
