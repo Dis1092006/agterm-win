@@ -96,23 +96,21 @@ public class PaneInputTests
     }
 
     [Fact]
-    public void External_holds_the_gate_against_Typed_and_Sequenced_from_other_threads()
+    public void External_holds_the_gate_between_its_pieces_against_Typed_and_Sequenced_from_other_threads()
     {
         var log = new Recorder();
-        var firstPieceInside = new ManualResetEventSlim();
-        var releaseWriter = new ManualResetEventSlim();
-        var input = Wire(log, text =>
-        {
-            if (text == "a")
-            {
-                firstPieceInside.Set();
-                Await(releaseWriter, "the writer release");
-            }
-            return true;
-        });
+        var betweenPieces = new ManualResetEventSlim();
+        var releaseBetween = new ManualResetEventSlim();
+        var input = Wire(log);
 
-        var external = Task.Run(() => input.External(write => { write("a"); write("b"); }));
-        Await(firstPieceInside, "the first piece to reach the writer");
+        var external = Task.Run(() => input.External(write =>
+        {
+            write("a");
+            betweenPieces.Set();
+            Await(releaseBetween, "the release between pieces");
+            write("b");
+        }));
+        Await(betweenPieces, "External to finish its first piece");
         var typedAbout = new ManualResetEventSlim();
         var sequencedAbout = new ManualResetEventSlim();
         var typed = OnOtherThread(() => input.Typed("T"), typedAbout);
@@ -123,7 +121,7 @@ public class PaneInputTests
 
         Assert.Equal(["external-event", "write:a"], log.Snapshot());
 
-        releaseWriter.Set();
+        releaseBetween.Set();
         Join(external, "External");
         Join(typed, "Typed");
         Join(sequenced, "Sequenced");
@@ -161,20 +159,21 @@ public class PaneInputTests
     }
 
     [Fact]
-    public void Atomic_runs_written_before_a_Typed_chunk_or_a_Sequenced_action_started_during_the_write()
+    public void Atomic_keeps_the_gate_while_written_runs()
     {
         var log = new Recorder();
-        var insideWrite = new ManualResetEventSlim();
-        var releaseWriter = new ManualResetEventSlim();
-        var input = Wire(log, _ =>
-        {
-            insideWrite.Set();
-            Await(releaseWriter, "the writer release");
-            return true;
-        });
+        var insideWritten = new ManualResetEventSlim();
+        var releaseWritten = new ManualResetEventSlim();
+        var input = Wire(log);
 
-        var atomic = Task.Run(() => input.Atomic(() => "xy", () => log.Add("written")));
-        Await(insideWrite, "the atomic write to reach the writer");
+        var atomic = Task.Run(() => input.Atomic(() => "xy", () =>
+        {
+            log.Add("written-begin");
+            insideWritten.Set();
+            Await(releaseWritten, "the written release");
+            log.Add("written-end");
+        }));
+        Await(insideWritten, "the written callback to start");
         var typedAbout = new ManualResetEventSlim();
         var sequencedAbout = new ManualResetEventSlim();
         var typed = OnOtherThread(() => input.Typed("T"), typedAbout);
@@ -183,16 +182,16 @@ public class PaneInputTests
         Await(sequencedAbout, "the Sequenced thread to start");
         Thread.Sleep(BlockedWindow);
 
-        Assert.Equal(["write:xy"], log.Snapshot());
+        Assert.Equal(["write:xy", "written-begin"], log.Snapshot());
 
-        releaseWriter.Set();
+        releaseWritten.Set();
         Join(atomic, "Atomic");
         Join(typed, "Typed");
         Join(sequenced, "Sequenced");
         var all = log.Snapshot();
-        Assert.Equal(["write:xy", "written"], all[..2]);
-        Assert.Contains("sequenced", all[2..]);
-        Assert.Contains("write:T", all[2..]);
+        Assert.Equal(["write:xy", "written-begin", "written-end"], all[..3]);
+        Assert.Contains("sequenced", all[3..]);
+        Assert.Contains("write:T", all[3..]);
     }
 
     [Fact]
