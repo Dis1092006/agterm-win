@@ -9,27 +9,30 @@ internal static class KeyboardRegistry
 {
     private const string LayoutsKey = @"SYSTEM\CurrentControlSet\Control\Keyboard Layouts";
 
-    public static string? KlidOfLayoutId(string layoutId)
-    {
-        using var layouts = Registry.LocalMachine.OpenSubKey(LayoutsKey);
-        if (layouts is null)
-        {
-            return null;
-        }
-        foreach (var klid in layouts.GetSubKeyNames())
-        {
-            using var layout = layouts.OpenSubKey(klid);
-            if (string.Equals(layout?.GetValue("Layout Id") as string, layoutId, StringComparison.OrdinalIgnoreCase))
-            {
-                return klid.ToUpperInvariant();
-            }
-        }
-        return null;
-    }
+    /// <summary>Layout ids change only when a layout is installed, so the map is read once per process instead of at every key press.</summary>
+    private static readonly Lazy<IReadOnlyDictionary<string, string>> KlidByLayoutId = new(ReadKlidByLayoutId);
+
+    public static string? KlidOfLayoutId(string layoutId) =>
+        KlidByLayoutId.Value.TryGetValue(layoutId, out var klid) ? klid : null;
 
     public static string? Value(string klid, string name)
     {
         using var layout = Registry.LocalMachine.OpenSubKey($@"{LayoutsKey}\{klid}");
         return layout?.GetValue(name) as string;
+    }
+
+    private static IReadOnlyDictionary<string, string> ReadKlidByLayoutId()
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        using var layouts = Registry.LocalMachine.OpenSubKey(LayoutsKey);
+        foreach (var klid in layouts?.GetSubKeyNames() ?? [])
+        {
+            using var layout = layouts!.OpenSubKey(klid);
+            if (layout?.GetValue("Layout Id") is string layoutId)
+            {
+                map.TryAdd(layoutId, klid.ToUpperInvariant());
+            }
+        }
+        return map;
     }
 }

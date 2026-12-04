@@ -21,6 +21,15 @@ public class LayoutListTests
     }
 
     [Fact]
+    public void VariantWithUnknownLayoutIdDoesNotReplaceTheOrdinaryLayoutOfItsLanguage()
+    {
+        var klids = new nint[] { unchecked((nint)0xF0020409), 0x04090409 }
+            .Select(hkl => (hkl, Klid.FromHandle(hkl, _ => null)));
+
+        Assert.Equal(2, LayoutList.FirstPerKlid(klids).Count);
+    }
+
+    [Fact]
     public void KlidsAreComparedIgnoringCase() =>
         Assert.Single(LayoutList.FirstPerKlid(new (nint, string)[] { (1, "0000040a"), (2, "0000040A") }));
 

@@ -38,6 +38,6 @@ internal sealed class WindowsLayoutTable : ILayoutTable
         state[VkShift] = shift ? KeyDown : (byte)0;
         var buffer = new char[4];
         var written = KeyboardNative.ToUnicodeEx(virtualKey, scan, state, buffer, buffer.Length, KeyboardNative.ToUnicodeKeepState, _hkl);
-        return written == 1 ? buffer[0] : null;
+        return ToUnicodeResult.SingleChar(written, buffer);
     }
 }

@@ -7,6 +7,8 @@ namespace AgTerm.Terminal.Keyboard;
 [SupportedOSPlatform("windows")]
 public sealed class WindowsKeyboardLayouts : IKeyboardLayouts
 {
+    private const uint SwitchTimeoutMs = 200;
+
     public IReadOnlyList<ILayoutTable> Installed() =>
         InstalledLayouts.Handles().Select(h => (ILayoutTable)new WindowsLayoutTable(h.Klid, h.Hkl)).ToList();
 
@@ -37,9 +39,10 @@ public sealed class WindowsKeyboardLayouts : IKeyboardLayouts
         return focus != 0 && OwnedByThisProcess(focus) && RequestSwitch(focus, installed[0].Hkl);
     }
 
-    /// <summary>The request is only queued: the layout changes later. Kept apart so a synchronous call can replace it.</summary>
+    /// <summary>The focus window belongs to the calling UI thread, so this is a direct window-procedure call; the timeout only bounds a focus window on another thread of the process.</summary>
     private static bool RequestSwitch(nint focus, nint hkl) =>
-        KeyboardNative.PostMessageW(focus, KeyboardNative.WmInputLangChangeRequest, 0, hkl);
+        KeyboardNative.SendMessageTimeoutW(
+            focus, KeyboardNative.WmInputLangChangeRequest, 0, hkl, KeyboardNative.SmtoAbortIfHung, SwitchTimeoutMs, out _) != 0;
 
     private static nint FocusWindow()
     {

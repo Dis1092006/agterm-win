@@ -11,6 +11,7 @@ internal static class KeyboardNative
     internal const uint ToUnicodeKeepState = 4;
 
     internal const uint WmInputLangChangeRequest = 0x50;
+    internal const uint SmtoAbortIfHung = 0x0002;
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct GuiThreadInfo
@@ -35,14 +36,15 @@ internal static class KeyboardNative
     [DllImport("user32.dll")]
     internal static extern IntPtr GetKeyboardLayout(uint threadId);
 
-    [DllImport("user32.dll", SetLastError = true)]
+    [DllImport("user32.dll")]
     internal static extern bool GetGUIThreadInfo(uint threadId, ref GuiThreadInfo info);
 
     [DllImport("user32.dll")]
     internal static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    internal static extern bool PostMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")]
+    internal static extern IntPtr SendMessageTimeoutW(
+        IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeoutMs, out IntPtr result);
 
     [DllImport("user32.dll")]
     internal static extern uint MapVirtualKeyExW(uint code, uint mapType, IntPtr layout);

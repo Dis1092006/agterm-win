@@ -13,8 +13,12 @@ public class KlidTests
         Assert.Equal("00010409", Klid.FromHkl(0xF0020409, layoutIdLookup: id => id == "0002" ? "00010409" : null));
 
     [Fact]
-    public void VariantMissingInTheRegistryFallsBackToTheLanguageLayout() =>
-        Assert.Equal("00000409", Klid.FromHkl(0xF0020409, layoutIdLookup: _ => null));
+    public void VariantMissingInTheRegistryGetsAnIdThatCannotCollideWithAnOrdinaryLayout() =>
+        Assert.Equal("F0020409", Klid.FromHkl(0xF0020409, layoutIdLookup: _ => null));
+
+    [Fact]
+    public void LegacyImeHandleIsTheWholeHandleAsEightHexDigits() =>
+        Assert.Equal("E0010411", Klid.FromHkl(0xE0010411, layoutIdLookup: _ => throw new InvalidOperationException()));
 
     [Fact]
     public void OrdinaryLayoutDoesNotTouchTheRegistry() =>
