@@ -448,6 +448,26 @@ public class LayoutConversionTests
     }
 
     [Fact]
+    public void A_conversion_that_writes_a_leading_combining_mark_is_not_made()
+    {
+        Type("j");
+        var before = journal.Entries.ToArray();
+
+        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ j"), EnglishAndThai(), null, En));
+        Assert.Equal(before, journal.Entries);
+    }
+
+    [Fact]
+    public void A_conversion_that_deletes_a_leading_combining_mark_is_not_made()
+    {
+        Press("KeyJ", '่');
+        var before = journal.Entries.ToArray();
+
+        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ ่"), EnglishAndThai(), null, Th));
+        Assert.Equal(before, journal.Entries);
+    }
+
+    [Fact]
     public void The_pty_input_is_the_deletes_and_then_the_text()
     {
         Assert.Equal("\u007f\u007f\u007fab", new LayoutStepResult(3, "ab", null).ToPtyInput());

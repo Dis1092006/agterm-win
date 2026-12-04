@@ -5,6 +5,8 @@ namespace AgTerm.Core.Input;
 /// </summary>
 public sealed class LayoutConversion
 {
+    private const string PrecedingChar = "a";
+
     private readonly TypingJournal journal;
     private Series? series;
 
@@ -194,9 +196,10 @@ public sealed class LayoutConversion
     /// <summary>
     /// A line editor may delete a whole grapheme with one DEL, while the journal counts one DEL per char.
     /// Both sides are checked, so a conversion whose revert would be unsafe is never made.
+    /// The text is judged after a preceding char, because a leading combining mark joins what stands before it on screen.
     /// </summary>
     private static bool HasMultiCharGrapheme(string text) =>
-        new System.Globalization.StringInfo(text).LengthInTextElements != text.Length;
+        new System.Globalization.StringInfo(PrecedingChar + text).LengthInTextElements != text.Length + 1;
 
     private static bool IsSpace(KeyEntry entry) => entry.Char == ' ';
 
