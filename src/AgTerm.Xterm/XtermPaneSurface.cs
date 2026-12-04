@@ -139,7 +139,7 @@ public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurfa
 
             if (!string.IsNullOrEmpty(options.InitialInput))
             {
-                pane.Pty.WriteText(KeystrokeText.ToPtyInput(options.InitialInput));
+                pane.Input.External(write => write(KeystrokeText.ToPtyInput(options.InitialInput)));
             }
 
             surface = new XtermPaneSurface(pane, token, options);
@@ -176,7 +176,7 @@ public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurfa
     public bool Inject(string text)
     {
         if (IsOutputStopped) return false;
-        KeystrokeText.Write(text, piece => Pane.Pty.WriteText(piece), Thread.Sleep);
+        Pane.Input.External(write => KeystrokeText.Write(text, write, Thread.Sleep));
         return true;
     }
 

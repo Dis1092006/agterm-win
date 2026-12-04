@@ -61,7 +61,8 @@ public sealed class TerminalPane : IDisposable
         OutputPump = outputPump;
         _ui = ui;
         _exited = AwaitExitAndFlushAsync();
-        terminal.DataReceived += data => pty.WriteText(data);
+        Input = new PaneInput(text => pty.WriteText(text));
+        terminal.DataReceived += Input.Typed;
         terminal.Resized += pty.Resize;
         terminal.TitleChanged += t => TitleChanged?.Invoke(t);
         terminal.CwdChanged += c => CwdChanged?.Invoke(c);
@@ -74,6 +75,9 @@ public sealed class TerminalPane : IDisposable
     public XtermTerminal Terminal { get; }
 
     public ConPtySession Pty { get; }
+
+    /// <summary>The ordered gate for every write to this pane's pty.</summary>
+    internal PaneInput Input { get; }
 
     internal TerminalOutputPump OutputPump { get; }
 
