@@ -2,7 +2,7 @@ namespace AgTerm.Core.Keymap;
 
 /// <summary>A physical Windows key press: the three real modifier keys plus the base key, already
 /// normalized to keymap key names (a lowercased single character, or one of tab/space/return/
-/// delete/left/right/up/down).</summary>
+/// delete/left/right/up/down/pause).</summary>
 public readonly record struct PhysicalChord(bool Ctrl, bool Alt, bool Shift, string Key);
 
 /// <summary>
@@ -21,14 +21,18 @@ public static class WindowsChordDecoder
     private const string PlusKey = "+";
     private const string EqualsKey = "=";
 
+    /// <summary>Pause types no text, so a bare or shifted press of it cannot be text meant for the
+    /// terminal or a text field. It is the one key a chord may bind without Ctrl or Alt.</summary>
+    public static bool TypesNoText(string key) => key == "pause";
+
     /// <summary>The keymap chords a physical press may mean, most-preferred first. A press with
     /// neither Ctrl nor Alt is not a hotkey (bare/shifted keys belong to the terminal and text
-    /// fields) and yields no candidates. An equals-key press also means plus, after its own
+    /// fields) and yields no candidates, except for a key that <see cref="TypesNoText"/>. An equals-key press also means plus, after its own
     /// binds: the keymap writes the character, which is the shifted equals key, and upstream's
     /// cmd++ fires from cmd+= as well, so a Windows user expects Alt+= for alt++.</summary>
     public static IReadOnlyList<Chord> Candidates(PhysicalChord physical)
     {
-        if (!physical.Ctrl && !physical.Alt) return Array.Empty<Chord>();
+        if (!physical.Ctrl && !physical.Alt && !TypesNoText(physical.Key)) return Array.Empty<Chord>();
 
         var candidates = ExactCandidates(physical);
         if (physical.Key == EqualsKey)

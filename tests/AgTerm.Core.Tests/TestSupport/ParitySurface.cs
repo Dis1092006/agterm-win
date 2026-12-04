@@ -49,6 +49,18 @@ public static class ParitySurface
         Load("docs/upstream/surface-v0.36.0.json").GetProperty("settings")
             .EnumerateArray().Select(e => e.GetProperty("name").GetString()!).ToList();
 
+    /// <summary>Whether any string value in the newest upstream snapshot equals <paramref name="text"/>.
+    /// The snapshot has no list of bindable keys, so a key is declared when it appears as a value.</summary>
+    public static bool UpstreamDeclares(string text) => Declares(Load("docs/upstream/surface-v0.40.0.json"), text);
+
+    private static bool Declares(JsonElement element, string text) => element.ValueKind switch
+    {
+        JsonValueKind.String => element.GetString() == text,
+        JsonValueKind.Array => element.EnumerateArray().Any(e => Declares(e, text)),
+        JsonValueKind.Object => element.EnumerateObject().Any(p => Declares(p.Value, text)),
+        _ => false,
+    };
+
     /// <summary>Names parity/windows-only.json adds to a section; empty when the file has no such
     /// section.</summary>
     public static IReadOnlyList<string> WindowsOnly(string section) =>

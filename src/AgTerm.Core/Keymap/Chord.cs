@@ -85,7 +85,7 @@ public static class Keybinds
     /// named keys the app-side runner can produce, so the parser rejects any other name. esc is
     /// reserved as the leader abort and is intentionally NOT bindable.</summary>
     public static readonly IReadOnlySet<string> BindableNamedKeys =
-        new HashSet<string>(new[] { "tab", "space", "return", "delete" }.Concat(BindableArrowKeys));
+        new HashSet<string>(new[] { "tab", "space", "return", "delete", "pause" }.Concat(BindableArrowKeys));
 
     /// <summary>
     /// Whether a chord is owned by the app's always-on key monitors (not a menu equivalent), so a

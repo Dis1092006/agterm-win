@@ -14,6 +14,8 @@ public sealed class PaletteKeysTests
     [InlineData(true, true, false, "n")]
     [InlineData(true, true, false, "up")]
     [InlineData(true, false, false, "`")]
+    [InlineData(false, false, false, "pause")]
+    [InlineData(false, false, true, "pause")]
     public void Window_chords_with_ctrl_or_alt_pass_from_the_palette_query(bool ctrl, bool alt, bool shift, string key)
     {
         Assert.True(PaletteKeys.PassesToWindow(new PhysicalChord(ctrl, alt, shift, key)));

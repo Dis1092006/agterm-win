@@ -118,6 +118,28 @@ public class HotkeyRouterTests
     }
 
     [Fact]
+    public void A_parsed_pause_binding_fires_bare_and_with_shift()
+    {
+        var (keymap, diagnostics) = KeymapParser.Parse("map pause toggle_split\nmap shift+pause toggle_scratch");
+        var router = new HotkeyRouter(keymap);
+
+        Assert.Empty(diagnostics);
+        Assert.DoesNotContain(WindowsChordShadowing.Diagnostics(keymap), d => d.Message.Contains("pause"));
+        Assert.Equal(BuiltinAction.ToggleSplit, router.Handle(Press("pause")));
+        Assert.Equal(BuiltinAction.ToggleScratch, router.Handle(Press("pause", shift: true)));
+    }
+
+    [Fact]
+    public void A_parsed_pause_binding_reaches_the_page_in_both_intercept_lists()
+    {
+        var (keymap, _) = KeymapParser.Parse("map pause toggle_split");
+        var router = new HotkeyRouter(keymap);
+
+        Assert.Contains(Press("pause"), router.InterceptChords);
+        Assert.Contains(Press("pause"), router.CreateManifest(1, _ => true).BuiltinSingles);
+    }
+
+    [Fact]
     public void CreateManifest_maps_custom_single_and_leader_with_generation_and_timeout()
     {
         var single = new CustomCommand("single", "echo single", "ctrl+k", Guid.NewGuid());

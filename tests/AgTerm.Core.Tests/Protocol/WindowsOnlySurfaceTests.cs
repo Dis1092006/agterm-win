@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AgTerm.Core.Keymap;
 using AgTerm.Core.Tests.TestSupport;
 
 namespace AgTerm.Core.Tests.Protocol;
@@ -17,6 +18,26 @@ public class WindowsOnlySurfaceTests
         Assert.Equal(["theme", "icon"], ParitySurface.WindowsOnly("workspaceSnapshot"));
         Assert.Equal(["sidebarThemeStyle", "restoreScrollback", "overlayOpacity", "closeOnShellExit", "copyOnSelect", "resumeAgentSessions"], ParitySurface.WindowsOnly("settings"));
         Assert.Equal(["agent-hook resume"], ParitySurface.WindowsOnly("cli"));
+        Assert.Equal(["pause"], ParitySurface.WindowsOnly("keymapKeys"));
+    }
+
+    [Fact]
+    public void The_bindable_named_keys_are_the_pin_plus_the_windows_only_keys()
+    {
+        // upstream agtermCore/Sources/agtermCore/Keybind.swift at 7df70fe: bindableNamedKeys, which
+        // folds in bindableArrowKeys. parity/surface.json does not carry this list.
+        string[] pin = ["tab", "space", "return", "delete", "left", "right", "up", "down"];
+
+        Assert.Equal(
+            pin.Concat(ParitySurface.WindowsOnly("keymapKeys")).Order(),
+            Keybinds.BindableNamedKeys.Order());
+    }
+
+    [Fact]
+    public void No_windows_only_keymap_key_is_declared_upstream()
+    {
+        Assert.All(ParitySurface.WindowsOnly("keymapKeys"),
+            name => Assert.False(ParitySurface.UpstreamDeclares(name)));
     }
 
     [Theory]

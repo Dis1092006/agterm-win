@@ -24,6 +24,20 @@ public sealed class KeybindingsCatalogTests
         Assert.Contains(overlay, Assert.Single(groups, group => group.Name == "Panes").Items);
     }
 
+    [Fact]
+    public void A_pause_binding_lists_as_a_bound_shortcut_without_a_conflict()
+    {
+        var (keymap, _) = KeymapParser.Parse("map pause toggle_split\nmap shift+pause toggle_scratch");
+        var rows = KeybindingsCatalog.Create(keymap).SelectMany(group => group.Items).ToArray();
+
+        var split = Assert.Single(rows, row => row.Id == "toggle_split");
+        Assert.Equal("Pause", split.Shortcut);
+        Assert.Equal("Override", split.Status);
+        var scratch = Assert.Single(rows, row => row.Id == "toggle_scratch");
+        Assert.Equal("Shift+Pause", scratch.Shortcut);
+        Assert.Equal("Override", scratch.Status);
+    }
+
     // upstream a2552826: the two membership editors, keyless
     [Theory]
     [InlineData("edit_flagged_sessions", "Edit Flagged Sessions…", "Sessions")]

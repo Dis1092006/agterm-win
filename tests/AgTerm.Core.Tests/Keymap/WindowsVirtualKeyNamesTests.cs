@@ -17,6 +17,7 @@ public class WindowsVirtualKeyNamesTests
     [InlineData(0x26, "up")]
     [InlineData(0x27, "right")]
     [InlineData(0x28, "down")]
+    [InlineData(0x13, "pause")]
     public void Letters_digits_and_named_keys_keep_their_names(int virtualKey, string name)
     {
         Assert.Equal(name, WindowsVirtualKeyNames.KeyName(virtualKey));

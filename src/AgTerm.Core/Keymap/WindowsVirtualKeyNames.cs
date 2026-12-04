@@ -21,6 +21,7 @@ public static class WindowsVirtualKeyNames
         0x20 => "space",
         0x0D => "return",
         0x08 => "delete",
+        0x13 => "pause",
         0x25 => "left",
         0x26 => "up",
         0x27 => "right",

@@ -1748,6 +1748,8 @@ function normalizeKey(key) {
       return "up";
     case "ArrowDown":
       return "down";
+    case "Pause":
+      return "pause";
     default:
       return null;
   }
