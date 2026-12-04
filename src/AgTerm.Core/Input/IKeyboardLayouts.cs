@@ -10,6 +10,6 @@ public interface IKeyboardLayouts
     /// <summary>The layout of the thread that owns the focus window. Null: no focus window.</summary>
     string? ActiveId();
 
-    /// <summary>True: the layout was switched, and ActiveId() read right after gives it. False: not installed or the focus window is not ours.</summary>
+    /// <summary>True: the request was handled; ActiveId() read right after shows whether the layout changed. False: not installed or the focus window is not ours.</summary>
     bool Activate(string id);
 }
