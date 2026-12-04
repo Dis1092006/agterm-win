@@ -247,6 +247,8 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
                 _surface = surface;
                 _appliedBaseFontSize = request.Options.BaseFontSize;
                 surface.Pane.Terminal.UserKeystroke += _ => Observe(_application.NoteQuickUserActivityAsync());
+                // a layout chord reaches the host as a step, not as a keystroke, and is still the user at the keyboard
+                surface.Pane.Terminal.LayoutStepRequested += (_, _) => Observe(_application.NoteQuickUserActivityAsync());
                 await _page.ApplyLayoutAsync(new TerminalLayout.Single(1, surface.PaneToken!, "Quick terminal"));
                 return surface;
             }

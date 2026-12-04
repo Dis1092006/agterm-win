@@ -25,6 +25,16 @@ public sealed class LayoutActionWiringSourceTests
         Assert.True(layoutCase < fallThrough, "the layout case must come before the case that dispatches to the main window");
     }
 
+    [Fact]
+    public void A_layout_step_in_the_quick_terminal_counts_as_user_activity()
+    {
+        var source = App("QuickTerminalWindow.cs");
+
+        Assert.Contains(
+            "surface.Pane.Terminal.LayoutStepRequested += (_, _) => Observe(_application.NoteQuickUserActivityAsync());",
+            source, StringComparison.Ordinal);
+    }
+
     private static string FindRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
