@@ -3605,6 +3605,9 @@ function openPane(paneId, opts) {
 
   // xterm's own paste handler sits on the textarea, below el: the capture here runs first
   el.addEventListener("paste", () => postPasted(paneId), true);
+  // composed text is not typed by recorded keys either, and xterm sends it from a timer after
+  // compositionend: without the reset a layout chord pressed in between would still see the word before it
+  el.addEventListener("compositionstart", () => postPasted(paneId), true);
   term.buffer.onBufferChange((buffer) =>
     post({ type: "bufferChanged", paneId, alternate: buffer.type === "alternate" }),
   );

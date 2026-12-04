@@ -235,6 +235,33 @@ public class XtermPageLayoutLiveTests
     }
 
     [Fact]
+    public async Task A_composition_resets_the_journal_before_a_layout_chord_pressed_ahead_of_its_text()
+    {
+        var (page, view) = await BootPageAsync();
+        var terminal = await _webView.RunAsync(_ => page.OpenTerminalAsync("layout-commit"));
+        var sequence = new EventRecorder<string>();
+        terminal.Pasted += () => sequence.Add("reset");
+        terminal.LayoutStepRequested += (_, _) => sequence.Add("step");
+        terminal.DataReceived += _ => sequence.Add("data");
+        await _webView.RunAsync(_ => page.SetHotkeyManifestAsync(LayoutManifest()));
+
+        // xterm sends the composed text from a timer after compositionend: the chord in the same script call runs first
+        await RunScriptAsync(view,
+            "(() => {" +
+            "const ta = document.querySelector('[data-pane-id=\"layout-commit\"] .xterm-helper-textarea');" +
+            "ta.focus();" +
+            "ta.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));" +
+            "ta.value = '\\u6f22';" +
+            "ta.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: '\\u6f22' }));" +
+            "ta.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '\\u6f22' }));" +
+            "agterm.dispatchKey(\"layout-commit\", {key:\"Pause\", code:\"Pause\"});" +
+            "})()");
+        await WaitForCountAsync(sequence, 3);
+
+        Assert.Equal(["reset", "step", "data"], sequence);
+    }
+
+    [Fact]
     public async Task A_builtin_chord_that_is_not_a_layout_chord_still_posts_chord()
     {
         var (page, view) = await BootPageAsync();
