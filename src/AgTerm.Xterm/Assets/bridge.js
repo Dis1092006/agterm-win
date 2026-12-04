@@ -3566,6 +3566,8 @@ function openPane(paneId, opts) {
         // a held key would convert one more word every repeat; each press is one step.
         // The text of a composition is not in the buffer yet, so the snapshot would miss it.
         if (!ev.repeat && !ev.isComposing) postLayoutStep(paneId, term, step);
+        // the program never saw the press, and a release record would also end the series in the journal
+        if (ev.code) pane.rewrittenKeys.set(ev.code, "");
       } else {
         post({
           type: "chord",

@@ -262,6 +262,36 @@ public class XtermPageLayoutLiveTests
     }
 
     [Fact]
+    public async Task The_release_of_a_layout_chord_is_consumed_even_after_its_modifier_was_released()
+    {
+        var (page, view) = await BootPageAsync();
+        var terminal = await _webView.RunAsync(_ => page.OpenTerminalAsync("layout-release"));
+        var steps = new EventRecorder<LayoutStep>();
+        var typed = new EventRecorder<string>();
+        terminal.LayoutStepRequested += (step, _) => steps.Add(step);
+        terminal.DataReceived += typed.Add;
+        var altL = new PhysicalChord(false, true, false, "l");
+        await _webView.RunAsync(_ => page.SetHotkeyManifestAsync(new HotkeyManifest(
+            1, 2000, [altL], [], [new LayoutChord(false, true, false, "l", "convert")])));
+        // in win32 input mode xterm encodes a key release as a record of its own
+        await FeedAsync(terminal, "\u001b[?9001hready");
+        await WaitForTextAsync(terminal, "ready");
+
+        await RunScriptAsync(view,
+            "(() => {" +
+            "agterm.dispatchKey(\"layout-release\", {key:\"l\", code:\"KeyL\", altKey:true});" +
+            "agterm.dispatchKey(\"layout-release\", {key:\"l\", code:\"KeyL\", altKey:true, repeat:true});" +
+            "agterm.textareaFor(\"layout-release\").dispatchEvent(new KeyboardEvent(\"keyup\", " +
+            "{key:\"l\", code:\"KeyL\", cancelable:true}));" +
+            "})()");
+        await WaitForCountAsync(steps, 1);
+        await Task.Delay(300);
+
+        Assert.Equal([LayoutStep.Convert], steps);
+        Assert.Empty(typed);
+    }
+
+    [Fact]
     public async Task A_builtin_chord_that_is_not_a_layout_chord_still_posts_chord()
     {
         var (page, view) = await BootPageAsync();
