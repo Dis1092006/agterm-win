@@ -3563,8 +3563,9 @@ function openPane(paneId, opts) {
       resetCustomLeader();
       const step = layoutStepOf(chord);
       if (step) {
-        // a held key would convert one more word every repeat; each press is one step
-        if (!ev.repeat) postLayoutStep(paneId, term, step);
+        // a held key would convert one more word every repeat; each press is one step.
+        // The text of a composition is not in the buffer yet, so the snapshot would miss it.
+        if (!ev.repeat && !ev.isComposing) postLayoutStep(paneId, term, step);
       } else {
         post({
           type: "chord",
@@ -4125,6 +4126,7 @@ window.agterm = {
         altKey: !!opts.altKey,
         shiftKey: !!opts.shiftKey,
         repeat: !!opts.repeat,
+        isComposing: !!opts.isComposing,
         cancelable: true,
       });
       const code = window.agterm.syntheticKeyCodeFromKey(opts.key);

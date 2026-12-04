@@ -994,6 +994,7 @@ Commands and fields that upstream does not have. `parity/windows-only.json` list
   - Measured by hand on 2026-12-04 with a real keyboard, Claude Code 2.1.336, the US and Russian layouts: after four steps and four reverts of a phrase the English layout came back, and in ten of ten tries the first letter typed right after Pause arrived in the new layout. This is one machine and one pair of layouts. When the switch is not confirmed, a full revert restores the text only.
   - A full revert restores the earlier layout only when the switch was confirmed and the layout is still the one the series set. When it restores, the result is exact only for ordinary keyboard layouts. The layout handle does not identify a profile of a TSF input method, so Windows chooses the profile when an input method was active before the series.
   - A binding of Pause or Shift+Pause in `keymap.conf` wins. The layout action then has no key, and the parser gives no diagnostic, as for the other late defaults.
+  - While an input method is composing text, the key does nothing: the composed text is not on the screen yet.
   - With an HTML overlay page focused, on the dashboard, over a session question and with the command palette open, the key does nothing. The actions are not in the command palette.
   - `keymap.run` runs custom commands only, so it does not run these actions. `keymap.list` lists them.
 - A theme per workspace: the command `workspace.theme`, the field `theme` of the workspace node in `tree`, and the field `theme` of the workspace in the window snapshot.

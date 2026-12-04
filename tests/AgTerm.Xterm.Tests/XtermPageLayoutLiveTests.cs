@@ -209,6 +209,32 @@ public class XtermPageLayoutLiveTests
     }
 
     [Fact]
+    public async Task A_layout_chord_during_an_input_method_composition_is_consumed_and_runs_no_step()
+    {
+        var (page, view) = await BootPageAsync();
+        var terminal = await _webView.RunAsync(_ => page.OpenTerminalAsync("layout-compose"));
+        var steps = new EventRecorder<LayoutStep>();
+        var chords = new EventRecorder<PhysicalChord>();
+        var typed = new EventRecorder<string>();
+        terminal.LayoutStepRequested += (step, _) => steps.Add(step);
+        terminal.DataReceived += typed.Add;
+        page.ChordPressed += (_, chord) => chords.Add(chord);
+        await _webView.RunAsync(_ => page.SetHotkeyManifestAsync(LayoutManifest()));
+
+        await RunScriptAsync(view,
+            "(() => {" +
+            "agterm.dispatchKey(\"layout-compose\", {key:\"Pause\", code:\"Pause\", isComposing:true});" +
+            "agterm.dispatchKey(\"layout-compose\", {key:\"Pause\", code:\"Pause\"});" +
+            "})()");
+        await WaitForCountAsync(steps, 1);
+        await Task.Delay(300);
+
+        Assert.Equal([LayoutStep.Convert], steps);
+        Assert.Empty(chords);
+        Assert.Empty(typed);
+    }
+
+    [Fact]
     public async Task A_builtin_chord_that_is_not_a_layout_chord_still_posts_chord()
     {
         var (page, view) = await BootPageAsync();
