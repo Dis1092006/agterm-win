@@ -124,6 +124,28 @@ public sealed class LiveSplitE2ETests : IDisposable
         _host.Host.RunLocked(() => Assert.NotNull(_host.Store.ControlTree().IdleMs));
     }
 
+    [Fact]
+    public async Task A_layout_step_counts_as_user_activity()
+    {
+        var page = await _page.Value;
+        XtermPaneSurface surface = null!;
+        _host.Host.RunLocked(() =>
+        {
+            surface = Assert.IsType<XtermPaneSurface>(_host.Store.ActiveSession!.Surface);
+            Assert.Null(_host.Store.ControlTree().IdleMs);
+        });
+        await _webView.RunAsync(_ => page.SetHotkeyManifestAsync(new HotkeyManifest(1, 1500, [], [])));
+        var paneId = JsonSerializer.Serialize(surface.PaneToken);
+
+        await _webView.RunAsync(async _ => await page.ExecuteScriptAsync(
+            "window.chrome.webview.postMessage({type:'layoutStep',paneId:" + paneId +
+            ",generation:1,step:'convert',textBeforeCursor:'x',lineWrapped:false})"));
+
+        var work = await _statusClears.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        await work.WaitAsync(TimeSpan.FromSeconds(5));
+        _host.Host.RunLocked(() => Assert.NotNull(_host.Store.ControlTree().IdleMs));
+    }
+
     /// <summary>Waits for the exact split surface created by the split command.</summary>
     private async Task<XtermPaneSurface> EnableSplitAndWaitForRealizationAsync()
     {

@@ -1944,6 +1944,13 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
 
     private void BindStatusClear(Guid sessionId, XtermPaneSurface surface)
     {
+        surface.Pane.Terminal.LayoutStepRequested += (_, _) => _ = _options.UserKeystrokeScheduler(() => Host.RunLocked(() =>
+        {
+            if (Volatile.Read(ref _shutdownStarted) != 0) return;
+            var session = Store.SessionWithId(sessionId);
+            if (OwnsMainPane(session, surface) || OwnsSplitPane(session, surface) || OwnsScratchPane(session, surface))
+                Store.NoteUserActivity();
+        }));
         surface.Pane.Terminal.UserKeystroke += keystroke => _ = _options.UserKeystrokeScheduler(() => Host.RunLocked(() =>
         {
             if (Volatile.Read(ref _shutdownStarted) != 0) return;
@@ -1962,6 +1969,12 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
     private void BindOverlay(Guid sessionId, XtermPaneSurface surface)
     {
         surface.Pane.Terminal.        UserKeystroke += keystroke => _ = _options.UserKeystrokeScheduler(() => Host.RunLocked(() =>
+        {
+            if (Volatile.Read(ref _shutdownStarted) == 0
+                && ReferenceEquals(Store.SessionWithId(sessionId)?.OverlaySurface, surface))
+                Store.NoteUserActivity();
+        }));
+        surface.Pane.Terminal.LayoutStepRequested += (_, _) => _ = _options.UserKeystrokeScheduler(() => Host.RunLocked(() =>
         {
             if (Volatile.Read(ref _shutdownStarted) == 0
                 && ReferenceEquals(Store.SessionWithId(sessionId)?.OverlaySurface, surface))
