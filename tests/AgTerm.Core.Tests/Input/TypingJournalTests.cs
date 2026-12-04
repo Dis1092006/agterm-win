@@ -43,7 +43,7 @@ public class TypingJournalTests
     [Fact]
     public void Data_without_a_keystroke_clears()
     {
-        TypeG();
+        journal.ReplaceTail(0, [new KeyEntry("KeyG", false, 'g')]);
         journal.Data("g");
         Assert.Empty(journal.Entries);
     }
@@ -142,8 +142,57 @@ public class TypingJournalTests
     {
         TypeG();
         journal.Keystroke("KeyG", "g", false, ctrl, alt, meta);
-        journal.Data(ctrl ? "\u0007" : "g");
+        journal.Data("g");
         Assert.Empty(journal.Entries);
+    }
+
+    [Fact]
+    public void AltGr_character_clears()
+    {
+        TypeG();
+        journal.Keystroke("KeyE", "€", false, true, true, false);
+        journal.Data("€");
+        Assert.Empty(journal.Entries);
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public void Backspace_with_a_modifier_clears_instead_of_removing_one(bool ctrl, bool alt, bool meta)
+    {
+        TypeG();
+        Type("KeyH", 'h');
+        journal.Keystroke("Backspace", "Backspace", false, ctrl, alt, meta);
+        journal.Data("\u007f");
+        Assert.Empty(journal.Entries);
+    }
+
+    [Fact]
+    public void Clear_drops_the_pending_keystroke()
+    {
+        journal.Keystroke("KeyG", "g", false, false, false, false);
+        journal.Clear();
+        journal.ReplaceTail(0, [new KeyEntry("KeyA", false, 'a')]);
+        journal.Data("g");
+        Assert.Empty(journal.Entries);
+    }
+
+    [Fact]
+    public void ReplaceTail_with_the_journals_own_entries_keeps_them()
+    {
+        TypeG();
+        Type("KeyH", 'h');
+        journal.ReplaceTail(0, journal.Entries);
+        Assert.Equal([new KeyEntry("KeyG", false, 'g'), new KeyEntry("KeyH", false, 'h')], journal.Entries);
+    }
+
+    [Fact]
+    public void Entries_cannot_be_mutated_through_a_cast()
+    {
+        TypeG();
+        Assert.False(journal.Entries is List<KeyEntry>);
+        Assert.Throws<NotSupportedException>(() => ((IList<KeyEntry>)journal.Entries).Clear());
     }
 
     [Fact]

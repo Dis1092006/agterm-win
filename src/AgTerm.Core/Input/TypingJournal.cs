@@ -12,10 +12,12 @@ public sealed class TypingJournal
     private const string FocusInReport = "\u001b[I";
     private const string FocusOutReport = "\u001b[O";
 
-    private readonly List<KeyEntry> entries = [];
+    private readonly List<KeyEntry> items = [];
     private PendingKey? pending;
 
-    public IReadOnlyList<KeyEntry> Entries => entries;
+    public TypingJournal() => Entries = items.AsReadOnly();
+
+    public IReadOnlyList<KeyEntry> Entries { get; }
 
     /// <summary>Raised by typing, Backspace and clearing; not by <see cref="ReplaceTail"/>.</summary>
     public event Action? Changed;
@@ -27,7 +29,7 @@ public sealed class TypingJournal
         pending = new PendingKey(
             code,
             shift,
-            Character: plain && key.Length == 1 && !char.IsSurrogate(key[0]) ? key[0] : null,
+            Character: plain && key.Length == 1 ? key[0] : null,
             IsBackspace: plain && key == "Backspace");
     }
 
@@ -59,49 +61,51 @@ public sealed class TypingJournal
     public void Clear()
     {
         pending = null;
-        if (entries.Count == 0)
+        if (items.Count == 0)
         {
             return;
         }
 
-        entries.Clear();
+        items.Clear();
         Changed?.Invoke();
     }
 
     /// <summary>Replaces the entries from index to the end; used by a conversion step.</summary>
-    public void ReplaceTail(int index, IReadOnlyList<KeyEntry> replacement)
+    public void ReplaceTail(int index, IReadOnlyList<KeyEntry> entries)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, entries.Count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, items.Count);
 
-        entries.RemoveRange(index, entries.Count - index);
-        entries.AddRange(replacement);
+        // the caller may pass this journal's own Entries, which the removal below would empty
+        var snapshot = entries.ToArray();
+        items.RemoveRange(index, items.Count - index);
+        items.AddRange(snapshot);
         DropOldestOverCap();
     }
 
     private void Append(KeyEntry entry)
     {
-        entries.Add(entry);
+        items.Add(entry);
         DropOldestOverCap();
         Changed?.Invoke();
     }
 
     private void RemoveLast()
     {
-        if (entries.Count == 0)
+        if (items.Count == 0)
         {
             return;
         }
 
-        entries.RemoveAt(entries.Count - 1);
+        items.RemoveAt(items.Count - 1);
         Changed?.Invoke();
     }
 
     private void DropOldestOverCap()
     {
-        if (entries.Count > Cap)
+        if (items.Count > Cap)
         {
-            entries.RemoveRange(0, entries.Count - Cap);
+            items.RemoveRange(0, items.Count - Cap);
         }
     }
 
