@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AgTerm.Core.Input;
 using AgTerm.Core.Model;
 
 namespace AgTerm.Xterm;
@@ -56,6 +57,18 @@ public sealed class XtermTerminal
 
     /// <summary>A keydown that the pane passed to xterm, classified as an interrupt, a submit or plain typing.</summary>
     public event Action<StatusKeystroke>? UserKeystroke;
+
+    /// <summary>A keydown passed to xterm, as the page read it. The journal pairs it with the next data message.</summary>
+    public event Action<string, string, bool, bool, bool, bool>? KeyTyped;
+
+    /// <summary>The page is about to send the data of a paste.</summary>
+    public event Action? Pasted;
+
+    /// <summary>The terminal switched between the normal and the alternate screen; the argument is true for the alternate one.</summary>
+    public event Action<bool>? BufferChanged;
+
+    /// <summary>The layout chord of the current manifest generation was pressed, with the line as the page read it.</summary>
+    public event Action<LayoutStep, LineSnapshot>? LayoutStepRequested;
 
     /// <summary>The fit addon recomputed cols/rows — forward to ConPTY resize.</summary>
     public event Action<int, int>? Resized;
@@ -149,7 +162,19 @@ public sealed class XtermTerminal
                 if (msg.Meta == true) modifiers |= KeyModifiers.Command;
                 if (msg.Alt == true) modifiers |= KeyModifiers.Option;
                 if (msg.Shift == true) modifiers |= KeyModifiers.Shift;
+                KeyTyped?.Invoke(code, key, msg.Shift == true, msg.Ctrl == true, msg.Alt == true, msg.Meta == true);
                 UserKeystroke?.Invoke(InterruptKeystroke.Classify(code, key, modifiers));
+                break;
+            case "pasted":
+                Pasted?.Invoke();
+                break;
+            case "bufferChanged" when msg.Alternate is { } alternate:
+                BufferChanged?.Invoke(alternate);
+                break;
+            case "layoutStep" when IsCurrentGeneration(msg.Generation)
+                    && ParseStep(msg.Step) is { } step && msg.TextBeforeCursor is { } textBeforeCursor
+                    && msg.LineWrapped is { } lineWrapped:
+                LayoutStepRequested?.Invoke(step, new LineSnapshot(textBeforeCursor, lineWrapped));
                 break;
             case "data" when msg.Data is not null:
                 DataReceived?.Invoke(msg.Data);
@@ -173,6 +198,16 @@ public sealed class XtermTerminal
                 break;
         }
     }
+
+    /// <summary>A step from a manifest the page has since replaced was chosen by chords that no longer mean it.</summary>
+    private bool IsCurrentGeneration(long? generation) => generation == _page.HotkeyGeneration;
+
+    private static LayoutStep? ParseStep(string? step) => step switch
+    {
+        "convert" => LayoutStep.Convert,
+        "revert" => LayoutStep.Revert,
+        _ => null,
+    };
 
     /// <summary>ExecuteScriptAsync returns the value JSON-encoded; a JS string arrives quoted.</summary>
     private static string? DecodeString(string jsonResult) =>

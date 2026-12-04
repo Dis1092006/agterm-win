@@ -41,6 +41,11 @@ public static class WindowsDefaultChords
         // now belongs to search, and Alt+Enter is the Windows convention for fullscreen anyway.
         BuiltinAction.ToggleFullscreen => Alt("return"),
 
+        // Pause types no text, so a program in the pane loses nothing a user can type by taking it
+        // (see WindowsChordDecoder.TypesNoText). Shift is the step back.
+        BuiltinAction.ConvertLayout => new(Modifiers.None, "pause"),
+        BuiltinAction.RevertLayout => new(Modifiers.Shift, "pause"),
+
         _ => null,
     };
 

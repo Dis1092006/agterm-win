@@ -20,6 +20,10 @@ public class WindowsDefaultChordTests
     private static IEnumerable<BuiltinAction> Bound =>
         BuiltinActions.All.Where(a => AgTerm.Core.Keymap.Keymap.Empty.EquivalentFor(a) is not null);
 
+    // the layout actions have no upstream chord to compare with
+    private static IEnumerable<BuiltinAction> BoundUpstream =>
+        Bound.Where(a => a.DefaultChord() is not null);
+
     [Fact]
     public void No_builtin_action_holds_a_bare_ctrl_chord()
     {
@@ -37,7 +41,7 @@ public class WindowsDefaultChordTests
     {
         // A shell never reads Ctrl+Shift+... or Ctrl+Alt+..., so those cost nothing and stay put:
         // every keystroke that still matches macOS is one less thing to relearn.
-        foreach (var action in Bound)
+        foreach (var action in BoundUpstream)
         {
             var upstream = WindowsChordDecoder.Effective(action.DefaultChord()!.Value);
             if (!upstream.Shift && !upstream.Alt) continue;
@@ -51,7 +55,7 @@ public class WindowsDefaultChordTests
         // Moving means swapping the modifier, never the letter: Ctrl+D stays a D chord. A user who
         // knows one of these can guess the rest. toggle_fullscreen is the one exception and carries
         // its reason in WindowsDefaultChords.
-        foreach (var action in Bound)
+        foreach (var action in BoundUpstream)
         {
             if (action is BuiltinAction.ToggleFullscreen) continue;
             var upstream = WindowsChordDecoder.Effective(action.DefaultChord()!.Value);
@@ -94,6 +98,15 @@ public class WindowsDefaultChordTests
             new List<CustomCommand>());
 
         Assert.Equal(new Chord(Modifiers.Command, "e"), keymap.EquivalentFor(BuiltinAction.ToggleSplit));
+    }
+
+    [Fact]
+    public void The_layout_actions_ship_on_pause_and_shift_pause()
+    {
+        Assert.Equal(new Chord(Modifiers.None, "pause"), WindowsDefaultChords.For(BuiltinAction.ConvertLayout));
+        Assert.Equal(new Chord(Modifiers.Shift, "pause"), WindowsDefaultChords.For(BuiltinAction.RevertLayout));
+        Assert.Equal(new PhysicalChord(false, false, false, "pause"), Physical(BuiltinAction.ConvertLayout));
+        Assert.Equal(new PhysicalChord(false, false, true, "pause"), Physical(BuiltinAction.RevertLayout));
     }
 
     [Fact]

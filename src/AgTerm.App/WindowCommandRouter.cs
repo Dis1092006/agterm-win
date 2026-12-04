@@ -14,6 +14,10 @@ public sealed class WindowCommandHandler
     public Func<bool> CanExecute { get; }
 
     public Func<Task> ExecuteAsync { get; }
+
+    /// <summary>For an action the window answers by taking the chord and doing nothing: its work runs
+    /// somewhere else, so the key must not reach the terminal or fall through to another action.</summary>
+    public static WindowCommandHandler Handled { get; } = new(() => true, () => Task.CompletedTask);
 }
 
 public readonly record struct WindowCommandState(bool Implemented, bool CanExecute);
@@ -69,6 +73,8 @@ public sealed class WindowCommandRouter
             [BuiltinAction.Dashboard] = true,
             [BuiltinAction.EditFlaggedSessions] = true,
             [BuiltinAction.EditFocusedWorkspaces] = true,
+            [BuiltinAction.ConvertLayout] = true,
+            [BuiltinAction.RevertLayout] = true,
         });
 
     private static readonly HashSet<BuiltinAction> ImplementedActions = ActionImplementations

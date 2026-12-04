@@ -6,6 +6,8 @@ namespace AgTerm.Core.Keymap;
 /// Parity pin: agterm 7df70fe, 41 actions; toggle_workspace_filter is adopted from upstream 6722755a,
 /// toggle_horizontal_split from eb29d556, which also moved dashboard from cmd+shift+d to cmd+shift+g;
 /// edit_flagged_sessions and edit_focused_workspaces (keyless) from a2552826; toggle_overlay from 7f450d17.
+/// convert_layout and revert_layout are Windows-only (parity/windows-only.json): upstream has no such
+/// action, so the surface gives them no chord and <see cref="WindowsDefaultChords"/> ships theirs.
 /// </summary>
 public enum BuiltinAction
 {
@@ -25,6 +27,7 @@ public enum BuiltinAction
     CustomCommandPalette, ShowAttention,
     Dashboard,
     EditFlaggedSessions, EditFocusedWorkspaces,
+    ConvertLayout, RevertLayout,
 }
 
 public static class BuiltinActions
@@ -77,6 +80,8 @@ public static class BuiltinActions
         (BuiltinAction.Dashboard, "dashboard"),
         (BuiltinAction.EditFlaggedSessions, "edit_flagged_sessions"),
         (BuiltinAction.EditFocusedWorkspaces, "edit_focused_workspaces"),
+        (BuiltinAction.ConvertLayout, "convert_layout"),
+        (BuiltinAction.RevertLayout, "revert_layout"),
     };
 
     private static readonly Dictionary<BuiltinAction, string> ToWire = Map.ToDictionary(p => p.Action, p => p.Wire);

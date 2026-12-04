@@ -18,6 +18,9 @@ public sealed class ModalActionGateTests
         BuiltinAction.ResetFontSize,
     ];
 
+    // a step runs in the focused terminal, which zoom leaves in place and the dashboard covers
+    private static readonly BuiltinAction[] LayoutActions = [BuiltinAction.ConvertLayout, BuiltinAction.RevertLayout];
+
     public static IEnumerable<object[]> AllActions => BuiltinActions.All.Select(a => new object[] { a });
 
     [Theory]
@@ -29,9 +32,9 @@ public sealed class ModalActionGateTests
 
     [Theory]
     [MemberData(nameof(AllActions))]
-    public void Zoom_blocks_every_action_except_close_zoom_full_screen_and_font_size(BuiltinAction action)
+    public void Zoom_blocks_every_action_except_close_zoom_full_screen_font_size_and_the_layout_actions(BuiltinAction action)
     {
-        Assert.Equal(AlwaysAllowed.Contains(action),
+        Assert.Equal(AlwaysAllowed.Contains(action) || LayoutActions.Contains(action),
             ModalActionGate.Allows(action, zoomActive: true, dashboardOpen: false));
     }
 
@@ -61,6 +64,8 @@ public sealed class ModalActionGateTests
     [InlineData(BuiltinAction.ToggleTerminalZoom)]
     [InlineData(BuiltinAction.ToggleFullscreen)]
     [InlineData(BuiltinAction.IncreaseFontSize)]
+    [InlineData(BuiltinAction.ConvertLayout)]
+    [InlineData(BuiltinAction.RevertLayout)]
     public void A_chord_still_enabled_in_zoom_does_not_pass_through(BuiltinAction action)
     {
         Assert.False(ModalActionGate.PassesThroughInZoom(action));
@@ -95,6 +100,9 @@ public sealed class ModalActionGateTests
         Assert.Contains(new PhysicalChord(false, true, false, "0"), chords);
         Assert.DoesNotContain(new PhysicalChord(false, true, false, "n"), chords);
         Assert.DoesNotContain(new PhysicalChord(false, true, false, "s"), chords);
+        // no terminal has the keyboard on the dashboard, so a layout step has nothing to convert
+        Assert.DoesNotContain(new PhysicalChord(false, false, false, "pause"), chords);
+        Assert.DoesNotContain(new PhysicalChord(false, false, true, "pause"), chords);
         Assert.All(chords, chord => Assert.Contains(chord, manifest.BuiltinSingles));
     }
 

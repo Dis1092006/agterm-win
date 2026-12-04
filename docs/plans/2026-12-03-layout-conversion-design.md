@@ -113,9 +113,9 @@ revert_layout:    git commit -m "ghbdtn мир|
 The chord message from the page carries the text left of the cursor on the cursor's line, read in the page at the moment of the key press. The step runs only when:
 
 - that text ends with the text of the word the step would replace, followed by everything the journal holds to the right of it;
-- the character before the word on the screen is a space, or the word starts in the first column of a line that xterm does not mark as wrapped (`isWrapped`). In the first column of a wrapped line the text can be the tail of a word from the line above.
+- the character before the word on the screen is a space or a no-break space, or the word starts in the first column of a line that xterm does not mark as wrapped (`isWrapped`). In the first column of a wrapped line the text can be the tail of a word from the line above.
 
-The screen alone decides where a word starts. The journal does not know it: after a reset or after the cap dropped entries, its first entries can be the tail of a longer word. The space of the prompt marker counts, so the first word of a fresh prompt is converted:
+The screen alone decides where a word starts. The journal does not know it: after a reset or after the cap dropped entries, its first entries can be the tail of a longer word. The space of the prompt marker counts, so the first word of a fresh prompt is converted. Claude Code 2.1.336 draws a no-break space (U+00A0) after `❯`, so a no-break space counts as a space here:
 
 ```
 open Claude Code, type ghbdtn:   ❯ ghbdtn|

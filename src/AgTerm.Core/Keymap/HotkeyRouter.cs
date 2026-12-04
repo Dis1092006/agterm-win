@@ -8,7 +8,8 @@ public sealed record HotkeyManifest(
     long Generation,
     int LeaderTimeoutMs,
     IReadOnlyList<PhysicalChord> BuiltinSingles,
-    IReadOnlyList<CustomHotkeyBinding> CustomBindings);
+    IReadOnlyList<CustomHotkeyBinding> CustomBindings,
+    IReadOnlyList<LayoutChord>? LayoutChords = null);
 
 public sealed record CustomHotkeyEvent(
     string PaneId,
@@ -106,8 +107,26 @@ public sealed class HotkeyRouter
             generation,
             leaderTimeoutMs,
             builtinSingles,
-            customBindings.ToArray());
+            customBindings.ToArray(),
+            LayoutChordsOf(builtinSingles).ToArray());
     }
+
+    /// <summary>The presses that fire a layout action, out of the builtin singles the page already
+    /// intercepts: a keymap reload moves both lists together, and a press another action wins (cmd
+    /// before ctrl on the same physical key) stays that action's.</summary>
+    private IEnumerable<LayoutChord> LayoutChordsOf(IReadOnlyCollection<PhysicalChord> builtinSingles) =>
+        from layout in LayoutSteps
+        from bind in _binds
+        where bind.Value == layout.Action
+        from press in WindowsChordDecoder.Presses(bind.Key)
+        where builtinSingles.Contains(press) && Handle(press) == layout.Action
+        select new LayoutChord(press.Ctrl, press.Alt, press.Shift, press.Key, layout.Step);
+
+    private static readonly (BuiltinAction Action, string Step)[] LayoutSteps =
+    {
+        (BuiltinAction.ConvertLayout, "convert"),
+        (BuiltinAction.RevertLayout, "revert"),
+    };
 
     private static bool PrefixesOverlap(
         IReadOnlyList<PhysicalChord> first,

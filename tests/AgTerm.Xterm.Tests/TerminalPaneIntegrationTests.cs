@@ -1,4 +1,5 @@
 using System.Text;
+using AgTerm.Core.Keymap;
 using AgTerm.Xterm;
 
 namespace AgTerm.Xterm.Tests;
@@ -170,5 +171,49 @@ public class TerminalPaneIntegrationTests
         Assert.Contains("pump-final-marker", text);
         Assert.True(pane.OutputPump.MaxObservedQueueBytes <= 1 * 1024 * 1024,
             $"OutputPump exceeded 1 MB budget: {pane.OutputPump.MaxObservedQueueBytes} bytes");
+    }
+
+    [Fact]
+    public async Task A_layout_chord_in_a_real_pane_converts_the_word_the_shell_echoed_and_the_end_of_the_process_empties_the_journal()
+    {
+        var page = await _webView.CreatePageAsync();
+        var layouts = new FakeKeyboardLayouts();
+        var activated = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        layouts.OnActivate = id =>
+        {
+            activated.TrySetResult(id);
+            return true;
+        };
+        var paneId = Guid.NewGuid().ToString("N");
+        using var pane = await _webView.RunAsync(async _ =>
+            await TerminalPane.OpenAsync(page, paneId, new TerminalPaneOptions { Argv = [Cmd] }, layouts: layouts));
+        await WaitForTextAsync(pane, ">");
+        pane.Pty.WriteText("prompt $G$S\r");
+        await WaitForTextAsync(pane, "> ");
+        // ConPTY turns on win32-input-mode, which sends every key as a record: the journal reads only plain characters
+        await _webView.RunAsync<object?>(_ =>
+        {
+            pane.Terminal.FeedOutput(Encoding.UTF8.GetBytes("\u001b[?9001l"));
+            return Task.FromResult<object?>(null);
+        });
+        var pause = new PhysicalChord(false, false, false, "pause");
+        await _webView.RunAsync(_ => page.SetHotkeyManifestAsync(new HotkeyManifest(
+            1, 2000, [pause], [], [new LayoutChord(false, false, false, "pause", "convert")])));
+
+        foreach (var (key, code) in new[] { ("g", "KeyG"), ("h", "KeyH"), ("b", "KeyB"), ("d", "KeyD"), ("t", "KeyT"), ("n", "KeyN") })
+        {
+            await _webView.RunAsync(_ => page.ExecuteScriptAsync(
+                $"agterm.dispatchKey(\"{paneId}\", {{key:\"{key}\", code:\"{code}\"}})"));
+        }
+        await WaitForTextAsync(pane, "> ghbdtn");
+        await _webView.RunAsync(_ => page.ExecuteScriptAsync(
+            $"agterm.dispatchKey(\"{paneId}\", {{key:\"Pause\", code:\"Pause\"}})"));
+
+        Assert.Equal("00000419", await activated.Task.WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.Equal("привет", new string(pane.TypedEntries.Select(e => e.Char).ToArray()));
+
+        pane.Kill();
+        await pane.Exited.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Empty(pane.TypedEntries);
     }
 }

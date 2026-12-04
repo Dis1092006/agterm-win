@@ -329,6 +329,27 @@ public class XtermPageTests
     }
 
     [Fact]
+    public async Task A_late_older_manifest_result_does_not_lower_the_host_generation()
+    {
+        var page = await InitializedAsync();
+        var results = new Dictionary<long, TaskCompletionSource<string>>
+        {
+            [7] = new(TaskCreationOptions.RunContinuationsAsynchronously),
+            [8] = new(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        _host.ScriptTask = script => script.Contains("\"generation\":7", StringComparison.OrdinalIgnoreCase) ? results[7].Task : results[8].Task;
+
+        var older = page.SetHotkeyManifestAsync(new AgTerm.Core.Keymap.HotkeyManifest(7, 1500, [], []));
+        var newer = page.SetHotkeyManifestAsync(new AgTerm.Core.Keymap.HotkeyManifest(8, 1500, [], []));
+        results[8].SetResult("true");
+        await newer;
+        results[7].SetResult("true");
+        await older;
+
+        Assert.Equal(8, page.HotkeyGeneration);
+    }
+
+    [Fact]
     public async Task SetHotkeyManifest_serializes_custom_bindings_and_routes_generation_stamped_event()
     {
         var page = await InitializedAsync();

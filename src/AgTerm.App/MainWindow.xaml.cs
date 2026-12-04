@@ -1234,6 +1234,9 @@ public sealed partial class MainWindow : Window
             [BuiltinAction.EditFocusedWorkspaces] = Async(
                 () => _latestSidebarSnapshot?.CurrentWorkspaceId is not null,
                 () => ToggleWindowPaletteAsync(WindowPaletteMode.FocusEditor)),
+            // a step needs the screen text of the key press, which only the page's layoutStep carries
+            [BuiltinAction.ConvertLayout] = WindowCommandHandler.Handled,
+            [BuiltinAction.RevertLayout] = WindowCommandHandler.Handled,
             [BuiltinAction.ToggleFullscreen] = Sync(
                 () => true,
                 _fullscreen.Toggle),

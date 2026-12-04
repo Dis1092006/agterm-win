@@ -19,6 +19,23 @@ public class WindowsOnlySurfaceTests
         Assert.Equal(["sidebarThemeStyle", "restoreScrollback", "overlayOpacity", "closeOnShellExit", "copyOnSelect", "resumeAgentSessions"], ParitySurface.WindowsOnly("settings"));
         Assert.Equal(["agent-hook resume"], ParitySurface.WindowsOnly("cli"));
         Assert.Equal(["pause"], ParitySurface.WindowsOnly("keymapKeys"));
+        Assert.Equal(["convert_layout", "revert_layout"], ParitySurface.WindowsOnly("keymapActions"));
+    }
+
+    [Fact]
+    public void No_windows_only_keymap_action_is_declared_upstream()
+    {
+        Assert.All(ParitySurface.WindowsOnly("keymapActions"),
+            name => Assert.DoesNotContain(name, ParitySurface.UpstreamKeymapActions().Select(a => a.Wire)));
+        Assert.All(ParitySurface.WindowsOnly("keymapActions"),
+            name => Assert.False(ParitySurface.UpstreamDeclares(name)));
+    }
+
+    [Fact]
+    public void Every_windows_only_keymap_action_is_a_builtin_action()
+    {
+        Assert.All(ParitySurface.WindowsOnly("keymapActions"),
+            name => Assert.True(BuiltinActions.TryParse(name, out _)));
     }
 
     [Fact]

@@ -116,6 +116,20 @@ public sealed class WindowPaletteProjectionTests
     }
 
     [Fact]
+    public void Commands_leave_out_the_layout_actions_even_when_the_window_can_run_them()
+    {
+        var states = StateProvider(enabled:
+            [BuiltinAction.ConvertLayout, BuiltinAction.RevertLayout, BuiltinAction.NewSession]);
+
+        var snapshot = WindowPaletteProjection.Create(
+            WindowPaletteMode.Commands, TestStores.Scratch(), Keymap.Empty, states);
+
+        Assert.Contains(snapshot.Items, item => item.Id == BuiltinAction.NewSession.WireName());
+        Assert.DoesNotContain(snapshot.Items, item => item.Id == BuiltinAction.ConvertLayout.WireName());
+        Assert.DoesNotContain(snapshot.Items, item => item.Id == BuiltinAction.RevertLayout.WireName());
+    }
+
+    [Fact]
     public void Commands_end_with_the_app_rows_and_the_installer_items_whatever_the_router_state()
     {
         var snapshot = WindowPaletteProjection.Create(
@@ -389,7 +403,7 @@ public sealed class WindowPaletteProjectionTests
         }
         Assert.Null(WindowPaletteProjection.ParseInstallerCommand(BuiltinAction.ToggleSplit.WireName()));
         Assert.Null(WindowPaletteProjection.ParseInstallerCommand("app:something-else"));
-        Assert.Equal(46, BuiltinActions.All.Count);
+        Assert.Equal(48, BuiltinActions.All.Count);
     }
 
     [Fact]

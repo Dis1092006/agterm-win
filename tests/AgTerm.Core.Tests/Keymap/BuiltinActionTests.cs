@@ -7,7 +7,8 @@ namespace AgTerm.Core.Tests.Keymap;
 public class BuiltinActionTests
 {
     // the pin's actions plus the ones parity/adopted.json takes from upstream, with upstream's chord;
-    // a pin action listed under keymapChords moved to upstream's chord
+    // a pin action listed under keymapChords moved to upstream's chord; the Windows-only actions have
+    // no surface chord, their default lives in WindowsDefaultChords
     private static List<(string Wire, string? DefaultChord)> SurfaceActions()
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(Repo.File("parity/surface.json")));
@@ -22,7 +23,8 @@ public class BuiltinActionTests
         var moved = ParitySurface.Adopted("keymapChords").ToHashSet(StringComparer.Ordinal);
         var adopted = ParitySurface.Adopted("keymapActions").ToHashSet(StringComparer.Ordinal);
         return pin.Select(a => moved.Contains(a.Item1) ? (a.Item1, upstream[a.Item1]) : a)
-            .Concat(ParitySurface.UpstreamKeymapActions().Where(a => adopted.Contains(a.Wire))).ToList();
+            .Concat(ParitySurface.UpstreamKeymapActions().Where(a => adopted.Contains(a.Wire)))
+            .Concat(ParitySurface.WindowsOnly("keymapActions").Select(wire => (wire, (string?)null))).ToList();
     }
 
     [Fact]
@@ -56,7 +58,7 @@ public class BuiltinActionTests
         var expected = SurfaceActions().Select(a => a.Wire).OrderBy(w => w, StringComparer.Ordinal);
         var actual = BuiltinActions.All.Select(a => a.WireName()).OrderBy(w => w, StringComparer.Ordinal);
         Assert.Equal(expected, actual);
-        Assert.Equal(46, BuiltinActions.All.Count);
+        Assert.Equal(48, BuiltinActions.All.Count);
     }
 
     [Fact]
@@ -99,6 +101,29 @@ public class BuiltinActionTests
         var defaults = BuiltinActions.All
             .Select(a => a.DefaultChord()).Where(c => c is not null).Select(c => c!.Value).ToList();
         Assert.Equal(defaults.Count, defaults.Distinct().Count());
+    }
+
+    [Fact]
+    public void The_layout_actions_have_wire_names_and_no_surface_chord()
+    {
+        Assert.Equal("convert_layout", BuiltinAction.ConvertLayout.WireName());
+        Assert.Equal("revert_layout", BuiltinAction.RevertLayout.WireName());
+        Assert.True(BuiltinActions.TryParse("convert_layout", out var convert));
+        Assert.Equal(BuiltinAction.ConvertLayout, convert);
+        Assert.True(BuiltinActions.TryParse("revert_layout", out var revert));
+        Assert.Equal(BuiltinAction.RevertLayout, revert);
+        Assert.Null(BuiltinAction.ConvertLayout.DefaultChord());
+        Assert.Null(BuiltinAction.RevertLayout.DefaultChord());
+    }
+
+    [Fact]
+    public void A_map_line_rebinds_a_layout_action_over_its_default()
+    {
+        var (keymap, diagnostics) = KeymapParser.Parse("map alt+l convert_layout");
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(new Chord(Modifiers.Option, "l"), keymap.EquivalentFor(BuiltinAction.ConvertLayout));
+        Assert.Equal(new Chord(Modifiers.Shift, "pause"), keymap.EquivalentFor(BuiltinAction.RevertLayout));
     }
 
     [Fact]

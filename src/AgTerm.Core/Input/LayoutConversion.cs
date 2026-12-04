@@ -191,8 +191,11 @@ public sealed class LayoutConversion
         }
 
         var before = screen.Length - replaced.Length;
-        return before == 0 ? !line.LineIsWrapped : screen[before - 1] == ' ';
+        return before == 0 ? !line.LineIsWrapped : IsSpaceOnScreen(screen[before - 1]);
     }
+
+    /// <summary>Claude Code draws a no-break space after its prompt marker, so the first word of a prompt follows U+00A0.</summary>
+    private static bool IsSpaceOnScreen(char c) => c is ' ' or '\u00A0';
 
     /// <summary>
     /// A line editor may delete a whole grapheme with one DEL, while the journal counts one DEL per char.

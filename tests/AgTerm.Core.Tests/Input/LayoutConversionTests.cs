@@ -127,6 +127,13 @@ public class LayoutConversionTests
     }
 
     [Fact]
+    public void A_no_break_space_after_the_prompt_marker_counts_as_a_space()
+    {
+        Type("ghbdtn");
+        Assert.Equal(new LayoutStepResult(6, "привет", Ru, null), Convert("❯\u00A0ghbdtn"));
+    }
+
+    [Fact]
     public void A_word_in_column_zero_is_converted_when_the_line_is_not_wrapped()
     {
         Type("ghbdtn");

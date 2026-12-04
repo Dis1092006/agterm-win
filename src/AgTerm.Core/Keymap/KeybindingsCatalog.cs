@@ -86,7 +86,8 @@ public static class KeybindingsCatalog
             or BuiltinAction.EditFocusedWorkspaces => "Workspaces",
         BuiltinAction.ToggleSplit or BuiltinAction.ToggleHorizontalSplit or BuiltinAction.ToggleScratch
             or BuiltinAction.ToggleTerminalZoom or BuiltinAction.ToggleOverlay
-            or BuiltinAction.FocusLeftPane or BuiltinAction.FocusRightPane or BuiltinAction.QuickTerminal => "Panes",
+            or BuiltinAction.FocusLeftPane or BuiltinAction.FocusRightPane or BuiltinAction.QuickTerminal
+            or BuiltinAction.ConvertLayout or BuiltinAction.RevertLayout => "Panes",
         BuiltinAction.PreviousSession or BuiltinAction.NextSession or BuiltinAction.PreviousAttentionSession
             or BuiltinAction.NextAttentionSession or BuiltinAction.FirstSession or BuiltinAction.LastSession => "Navigation",
         BuiltinAction.IncreaseFontSize or BuiltinAction.DecreaseFontSize or BuiltinAction.ResetFontSize
@@ -144,6 +145,8 @@ public static class KeybindingsCatalog
         BuiltinAction.CustomCommandPalette => "Run a Custom Command…",
         BuiltinAction.EditFlaggedSessions => "Edit Flagged Sessions…",
         BuiltinAction.EditFocusedWorkspaces => "Edit Focused Workspaces…",
+        BuiltinAction.ConvertLayout => "Convert Layout of Last Word",
+        BuiltinAction.RevertLayout => "Revert Layout Conversion",
         _ => throw new ArgumentOutOfRangeException(nameof(action)),
     };
 }

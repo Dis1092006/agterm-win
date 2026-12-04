@@ -36,7 +36,9 @@ public static class PaletteKeys
         BuiltinAction.CommandPalette or
         BuiltinAction.CustomCommandPalette or
         BuiltinAction.ShowAttention or
-        BuiltinAction.SelectTheme);
+        BuiltinAction.SelectTheme or
+        BuiltinAction.ConvertLayout or
+        BuiltinAction.RevertLayout);
 
     private const int VirtualKeyJ = 0x4A;
     private const int VirtualKeyK = 0x4B;

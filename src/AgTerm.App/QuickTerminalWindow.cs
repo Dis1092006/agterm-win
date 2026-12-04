@@ -247,6 +247,8 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
                 _surface = surface;
                 _appliedBaseFontSize = request.Options.BaseFontSize;
                 surface.Pane.Terminal.UserKeystroke += _ => Observe(_application.NoteQuickUserActivityAsync());
+                // a layout chord reaches the host as a step, not as a keystroke, and is still the user at the keyboard
+                surface.Pane.Terminal.LayoutStepRequested += (_, _) => Observe(_application.NoteQuickUserActivityAsync());
                 await _page.ApplyLayoutAsync(new TerminalLayout.Single(1, surface.PaneToken!, "Quick terminal"));
                 return surface;
             }
@@ -311,6 +313,8 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
             case BuiltinAction.IncreaseFontSize: Bind("increase_font_size:1"); break;
             case BuiltinAction.DecreaseFontSize: Bind("decrease_font_size:1"); break;
             case BuiltinAction.ResetFontSize: Bind("reset_font_size"); break;
+            // a plain chord carries no screen text, so it cannot run a step; the step runs from layoutStep
+            case BuiltinAction.ConvertLayout or BuiltinAction.RevertLayout: break;
             case { } action: ((App)Application.Current).DispatchQuickBuiltin(action); break;
         }
     }
