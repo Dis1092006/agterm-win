@@ -95,7 +95,7 @@ public class ConPtySessionTests : IDisposable
         var pty = Start(Cmd, "/c", "exit 0");
         await pty.Exited.WaitAsync(ChildBudget);
 
-        var deadline = Environment.TickCount64 + 10000;
+        var deadline = Environment.TickCount64 + (long)ChildBudget.TotalMilliseconds;
         var wrote = true;
         while (wrote && Environment.TickCount64 < deadline)
         {

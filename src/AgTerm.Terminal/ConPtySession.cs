@@ -283,7 +283,7 @@ public sealed class ConPtySession : IDisposable
     }
 
     /// <summary>Send text to the child as keystrokes (raw bytes into the pty input; the caller
-    /// maps Enter to CR per session.type semantics). False when nothing was written.</summary>
+    /// maps Enter to CR per session.type semantics). False when the session is disposed or the pipe is closed.</summary>
     public bool WriteText(string text) => Write(Encoding.UTF8.GetBytes(text));
 
     /// <summary>False when the session is disposed or the pipe is closed.</summary>
