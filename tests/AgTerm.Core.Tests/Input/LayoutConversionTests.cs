@@ -48,11 +48,13 @@ public class LayoutConversionTests
 
     private static LineSnapshot Line(string text, bool wrapped = false) => new(text, wrapped);
 
+    private static ActiveLayout? Active(string? id) => id is null ? null : new(id, id[4..] + id[4..]);
+
     private LayoutStepResult? Convert(string line, string? active = En, bool wrapped = false) =>
-        conversion.Step(LayoutStep.Convert, Line(line, wrapped), installed, null, active);
+        conversion.Step(LayoutStep.Convert, Line(line, wrapped), installed, null, Active(active));
 
     private LayoutStepResult? Revert(string line, string? active = Ru) =>
-        conversion.Step(LayoutStep.Revert, Line(line), installed, null, active);
+        conversion.Step(LayoutStep.Revert, Line(line), installed, null, Active(active));
 
     private string JournalText() => new(journal.Entries.Select(e => e.Char).ToArray());
 
@@ -61,17 +63,17 @@ public class LayoutConversionTests
     {
         Type("\"ghbdtn vbh");
 
-        Assert.Equal(new LayoutStepResult(3, "мир", Ru), Convert("❯ git commit -m \"ghbdtn vbh"));
-        conversion.SwitchConfirmed(Ru);
+        Assert.Equal(new LayoutStepResult(3, "мир", Ru, null), Convert("❯ git commit -m \"ghbdtn vbh"));
+        conversion.SwitchConfirmed(Active(Ru)!);
         Assert.Equal("\"ghbdtn мир", JournalText());
 
-        Assert.Equal(new LayoutStepResult(11, "Эпривет мир", null), Convert("❯ git commit -m \"ghbdtn мир"));
+        Assert.Equal(new LayoutStepResult(11, "Эпривет мир", null, null), Convert("❯ git commit -m \"ghbdtn мир"));
         Assert.Equal("Эпривет мир", JournalText());
 
-        Assert.Equal(new LayoutStepResult(11, "\"ghbdtn мир", null), Revert("❯ git commit -m Эпривет мир"));
+        Assert.Equal(new LayoutStepResult(11, "\"ghbdtn мир", null, null), Revert("❯ git commit -m Эпривет мир"));
         Assert.Equal("\"ghbdtn мир", JournalText());
 
-        Assert.Equal(new LayoutStepResult(3, "vbh", En), Revert("❯ git commit -m \"ghbdtn мир"));
+        Assert.Equal(new LayoutStepResult(3, "vbh", null, "04090409"), Revert("❯ git commit -m \"ghbdtn мир"));
         Assert.Equal("\"ghbdtn vbh", JournalText());
 
         Assert.Null(Revert("❯ git commit -m \"ghbdtn vbh"));
@@ -81,14 +83,14 @@ public class LayoutConversionTests
     public void The_first_word_of_a_fresh_prompt_is_converted()
     {
         Type("ghbdtn");
-        Assert.Equal(new LayoutStepResult(6, "привет", Ru), Convert("❯ ghbdtn"));
+        Assert.Equal(new LayoutStepResult(6, "привет", Ru, null), Convert("❯ ghbdtn"));
     }
 
     [Fact]
     public void A_trailing_space_is_kept_and_the_word_before_it_is_converted()
     {
         Type("ghbdtn ");
-        Assert.Equal(new LayoutStepResult(7, "привет ", Ru), Convert("❯ ghbdtn "));
+        Assert.Equal(new LayoutStepResult(7, "привет ", Ru, null), Convert("❯ ghbdtn "));
     }
 
     [Fact]
@@ -114,7 +116,7 @@ public class LayoutConversionTests
 
         Assert.Null(Convert("❯ ghbd"));
         Assert.Equal(before, journal.Entries);
-        Assert.Equal(new LayoutStepResult(6, "привет", Ru), Convert("❯ ghbdtn"));
+        Assert.Equal(new LayoutStepResult(6, "привет", Ru, null), Convert("❯ ghbdtn"));
     }
 
     [Fact]
@@ -128,7 +130,7 @@ public class LayoutConversionTests
     public void A_word_in_column_zero_is_converted_when_the_line_is_not_wrapped()
     {
         Type("ghbdtn");
-        Assert.Equal(new LayoutStepResult(6, "привет", Ru), Convert("ghbdtn", wrapped: false));
+        Assert.Equal(new LayoutStepResult(6, "привет", Ru, null), Convert("ghbdtn", wrapped: false));
     }
 
     [Fact]
@@ -139,7 +141,7 @@ public class LayoutConversionTests
 
         Assert.Null(Convert("ghbdtn", wrapped: true));
         Assert.Equal(before, journal.Entries);
-        Assert.Equal(new LayoutStepResult(6, "привет", Ru), Convert("ghbdtn", wrapped: false));
+        Assert.Equal(new LayoutStepResult(6, "привет", Ru, null), Convert("ghbdtn", wrapped: false));
     }
 
     [Fact]
@@ -155,7 +157,7 @@ public class LayoutConversionTests
         Press("KeyG", 'g');
         Press("KeyH", 'р');
 
-        Assert.Equal(new LayoutStepResult(2, "пh", null), Convert("❯ gр"));
+        Assert.Equal(new LayoutStepResult(2, "пh", null, null), Convert("❯ gр"));
     }
 
     [Fact]
@@ -190,7 +192,7 @@ public class LayoutConversionTests
         Convert("❯ ghbdtn");
 
         Assert.Null(Convert("❯ привет"));
-        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null), Revert("❯ привет"));
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null, null), Revert("❯ привет"));
     }
 
     [Fact]
@@ -200,7 +202,7 @@ public class LayoutConversionTests
         Convert("❯ ghbdtn vbh");
         Type(" vbh");
 
-        Assert.Equal(new LayoutStepResult(3, "мир", Ru), Convert("❯ ghbdtn мир vbh"));
+        Assert.Equal(new LayoutStepResult(3, "мир", Ru, null), Convert("❯ ghbdtn мир vbh"));
     }
 
     [Fact]
@@ -218,10 +220,10 @@ public class LayoutConversionTests
     {
         Type("ghbdtn vbh");
         Convert("❯ ghbdtn vbh");
-        conversion.SwitchConfirmed(Ru);
+        conversion.SwitchConfirmed(Active(Ru)!);
         Revert("❯ ghbdtn мир", Ru);
 
-        Assert.Equal(new LayoutStepResult(3, "мир", Ru), Convert("❯ ghbdtn vbh", En));
+        Assert.Equal(new LayoutStepResult(3, "мир", Ru, null), Convert("❯ ghbdtn vbh", En));
     }
 
     [Fact]
@@ -244,7 +246,7 @@ public class LayoutConversionTests
 
         Assert.Null(Revert("❯ привет ми"));
         Assert.Equal(before, journal.Entries);
-        Assert.Equal(new LayoutStepResult(10, "ghbdtn мир", null), Revert("❯ привет мир"));
+        Assert.Equal(new LayoutStepResult(10, "ghbdtn мир", null, null), Revert("❯ привет мир"));
     }
 
     [Fact]
@@ -254,7 +256,7 @@ public class LayoutConversionTests
         Convert("❯ ghbdtn vbh");
 
         Assert.Null(Convert("❯ stale"));
-        Assert.Equal(new LayoutStepResult(10, "привет мир", null), Convert("❯ ghbdtn мир"));
+        Assert.Equal(new LayoutStepResult(10, "привет мир", null, null), Convert("❯ ghbdtn мир"));
     }
 
     [Fact]
@@ -270,7 +272,7 @@ public class LayoutConversionTests
     public void With_one_installed_layout_nothing_is_converted()
     {
         Type("ghbdtn");
-        var result = conversion.Step(LayoutStep.Convert, Line("❯ ghbdtn"), [FakeLayoutTable.English()], null, En);
+        var result = conversion.Step(LayoutStep.Convert, Line("❯ ghbdtn"), [FakeLayoutTable.English()], null, Active(En));
 
         Assert.Null(result);
         Assert.Equal("ghbdtn", JournalText());
@@ -282,16 +284,16 @@ public class LayoutConversionTests
         Type("ghbdtn");
         IReadOnlyList<ILayoutTable> three = [FakeLayoutTable.English(), FakeLayoutTable.Russian(), FakeLayoutTable.Ukrainian()];
 
-        var result = conversion.Step(LayoutStep.Convert, Line("❯ ghbdtn"), three, [En, Uk], En);
+        var result = conversion.Step(LayoutStep.Convert, Line("❯ ghbdtn"), three, [En, Uk], Active(En));
 
-        Assert.Equal(new LayoutStepResult(6, "привет", Uk), result);
+        Assert.Equal(new LayoutStepResult(6, "привет", Uk, null), result);
     }
 
     [Fact]
     public void The_layout_is_not_activated_when_it_is_already_the_target()
     {
         Type("ghbdtn");
-        Assert.Equal(new LayoutStepResult(6, "привет", null), Convert("❯ ghbdtn", Ru));
+        Assert.Equal(new LayoutStepResult(6, "привет", null, null), Convert("❯ ghbdtn", Ru));
     }
 
     [Fact]
@@ -308,9 +310,9 @@ public class LayoutConversionTests
     {
         Type("ghbdtn");
         Convert("❯ ghbdtn");
-        conversion.SwitchConfirmed(Ru);
+        conversion.SwitchConfirmed(Active(Ru)!);
 
-        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null), Revert("❯ привет", Uk));
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null, null), Revert("❯ привет", Uk));
     }
 
     [Fact]
@@ -319,9 +321,9 @@ public class LayoutConversionTests
         Press("KeyG", 'g');
         Press("KeyH", 'р');
         Convert("❯ gр");
-        conversion.SwitchConfirmed(Ru);
+        conversion.SwitchConfirmed(Active(Ru)!);
 
-        Assert.Equal(new LayoutStepResult(2, "gр", null), Revert("❯ пh", Ru));
+        Assert.Equal(new LayoutStepResult(2, "gр", null, null), Revert("❯ пh", Ru));
     }
 
     [Fact]
@@ -330,7 +332,7 @@ public class LayoutConversionTests
         Type("ghbdtn");
         Convert("❯ ghbdtn");
 
-        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null), Revert("❯ привет", En));
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null, null), Revert("❯ привет", En));
     }
 
     [Fact]
@@ -339,7 +341,7 @@ public class LayoutConversionTests
         Type("ghbdtn");
         Convert("❯ ghbdtn");
 
-        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null), Revert("❯ привет", Ru));
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null, null), Revert("❯ привет", Ru));
     }
 
     [Fact]
@@ -347,19 +349,19 @@ public class LayoutConversionTests
     {
         Type("ghbdtn");
         Convert("❯ ghbdtn");
-        conversion.SwitchConfirmed(Uk);
+        conversion.SwitchConfirmed(Active(Uk)!);
 
-        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null), Revert("❯ привет", Uk));
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null, null), Revert("❯ привет", Uk));
     }
 
     [Fact]
     public void A_confirmation_outside_a_series_is_ignored()
     {
         Type("ghbdtn");
-        conversion.SwitchConfirmed(Ru);
+        conversion.SwitchConfirmed(Active(Ru)!);
         Convert("❯ ghbdtn");
 
-        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null), Revert("❯ привет", Ru));
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null, null), Revert("❯ привет", Ru));
     }
 
     [Fact]
@@ -367,23 +369,23 @@ public class LayoutConversionTests
     {
         Type("ghbdtn");
         Convert("❯ ghbdtn", active: null);
-        conversion.SwitchConfirmed(Ru);
+        conversion.SwitchConfirmed(Active(Ru)!);
 
-        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null), Revert("❯ привет", Ru));
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null, null), Revert("❯ привет", Ru));
     }
 
     [Fact]
     public void A_key_that_both_layouts_give_the_same_stays_in_a_converted_word()
     {
         Type("ghbdtn1");
-        Assert.Equal(new LayoutStepResult(7, "привет1", Ru), Convert("❯ ghbdtn1"));
+        Assert.Equal(new LayoutStepResult(7, "привет1", Ru, null), Convert("❯ ghbdtn1"));
     }
 
     [Fact]
     public void A_word_of_keys_that_both_layouts_give_the_same_has_no_target_layout()
     {
         Type(" 1");
-        Assert.Equal(new LayoutStepResult(1, "1", null), Convert("❯  1"));
+        Assert.Equal(new LayoutStepResult(1, "1", null, null), Convert("❯  1"));
     }
 
     [Fact]
@@ -392,10 +394,49 @@ public class LayoutConversionTests
         Type("ghbdtn vbh");
         Convert("❯ ghbdtn vbh");
         Convert("❯ ghbdtn мир");
-        conversion.SwitchConfirmed(Ru);
+        conversion.SwitchConfirmed(Active(Ru)!);
         Revert("❯ привет мир");
 
-        Assert.Equal(new LayoutStepResult(3, "vbh", En), Revert("❯ ghbdtn мир"));
+        Assert.Equal(new LayoutStepResult(3, "vbh", null, "04090409"), Revert("❯ ghbdtn мир"));
+    }
+
+    private LayoutStepResult? FullRevertAfterConfirmedSwitch(ActiveLayout before, ActiveLayout confirmed, ActiveLayout atRevert)
+    {
+        Type("ghbdtn");
+        conversion.Step(LayoutStep.Convert, Line("❯ ghbdtn"), installed, null, before);
+        conversion.SwitchConfirmed(confirmed);
+        return conversion.Step(LayoutStep.Revert, Line("❯ привет"), installed, null, atRevert);
+    }
+
+    [Fact]
+    public void A_full_revert_restores_the_exact_profile_that_was_active_before_the_series()
+    {
+        var ru = new ActiveLayout(Ru, "04190419");
+
+        var result = FullRevertAfterConfirmedSwitch(new ActiveLayout(En, "04090809"), ru, ru);
+
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null, "04090809"), result);
+    }
+
+    [Fact]
+    public void A_full_revert_does_not_restore_when_another_profile_of_the_same_layout_is_active()
+    {
+        var result = FullRevertAfterConfirmedSwitch(new ActiveLayout(En, "04090809"), new ActiveLayout(Ru, "04190419"), new ActiveLayout(Ru, "04190C19"));
+
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null, null), result);
+    }
+
+    [Fact]
+    public void A_full_revert_never_restores_a_profile_when_the_first_step_saw_no_active_layout()
+    {
+        var ru = new ActiveLayout(Ru, "04190419");
+        Type("ghbdtn");
+        conversion.Step(LayoutStep.Convert, Line("❯ ghbdtn"), installed, null, null);
+        conversion.SwitchConfirmed(ru);
+
+        var result = conversion.Step(LayoutStep.Revert, Line("❯ привет"), installed, null, ru);
+
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null, null), result);
     }
 
     [Fact]
@@ -405,9 +446,9 @@ public class LayoutConversionTests
         var typed = journal.Entries.ToArray();
         IReadOnlyList<ILayoutTable> three = [FakeLayoutTable.English(), FakeLayoutTable.Russian(), FakeLayoutTable.Ukrainian()];
 
-        conversion.Step(LayoutStep.Convert, Line("❯ і"), three, null, Uk);
+        conversion.Step(LayoutStep.Convert, Line("❯ і"), three, null, Active(Uk));
         Assert.Equal("s", JournalText());
-        conversion.Step(LayoutStep.Revert, Line("❯ s"), three, null, Uk);
+        conversion.Step(LayoutStep.Revert, Line("❯ s"), three, null, Active(Uk));
 
         Assert.Equal(typed, journal.Entries);
     }
@@ -421,8 +462,8 @@ public class LayoutConversionTests
         var before = journal.Entries.ToArray();
         var line = Line("❯ dj");
 
-        Assert.Null(conversion.Step(LayoutStep.Convert, line, EnglishAndThai(), null, En));
-        Assert.Null(conversion.Step(LayoutStep.Convert, line, EnglishAndThai(), null, En));
+        Assert.Null(conversion.Step(LayoutStep.Convert, line, EnglishAndThai(), null, Active(En)));
+        Assert.Null(conversion.Step(LayoutStep.Convert, line, EnglishAndThai(), null, Active(En)));
         Assert.Equal(before, journal.Entries);
     }
 
@@ -433,7 +474,7 @@ public class LayoutConversionTests
         Press("KeyJ", '่');
         var before = journal.Entries.ToArray();
 
-        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ ก่"), EnglishAndThai(), null, Th));
+        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ ก่"), EnglishAndThai(), null, Active(Th)));
         Assert.Equal(before, journal.Entries);
     }
 
@@ -443,7 +484,7 @@ public class LayoutConversionTests
         Type("ghbdtn dj");
         IReadOnlyList<ILayoutTable> three = [FakeLayoutTable.English(), FakeLayoutTable.Russian(), FakeLayoutTable.Thai()];
 
-        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ ghbdtn dj"), three, [En, Th], En));
+        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ ghbdtn dj"), three, [En, Th], Active(En)));
         Assert.Equal("ghbdtn dj", JournalText());
     }
 
@@ -453,7 +494,7 @@ public class LayoutConversionTests
         Type("j");
         var before = journal.Entries.ToArray();
 
-        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ j"), EnglishAndThai(), null, En));
+        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ j"), EnglishAndThai(), null, Active(En)));
         Assert.Equal(before, journal.Entries);
     }
 
@@ -463,13 +504,13 @@ public class LayoutConversionTests
         Press("KeyJ", '่');
         var before = journal.Entries.ToArray();
 
-        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ ่"), EnglishAndThai(), null, Th));
+        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ ่"), EnglishAndThai(), null, Active(Th)));
         Assert.Equal(before, journal.Entries);
     }
 
     [Fact]
     public void The_pty_input_is_the_deletes_and_then_the_text()
     {
-        Assert.Equal("\u007f\u007f\u007fab", new LayoutStepResult(3, "ab", null).ToPtyInput());
+        Assert.Equal("\u007f\u007f\u007fab", new LayoutStepResult(3, "ab", null, null).ToPtyInput());
     }
 }

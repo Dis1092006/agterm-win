@@ -16,24 +16,24 @@ public sealed class LayoutConversion
         journal.Changed += () => series = null;
     }
 
-    /// <summary>Null: do nothing. installed and activeLayoutId are read by the caller at the key press.</summary>
+    /// <summary>Null: do nothing. installed and active are read by the caller at the key press.</summary>
     public LayoutStepResult? Step(LayoutStep step, LineSnapshot line, IReadOnlyList<ILayoutTable> installed,
-        IReadOnlyList<string>? configuredPair, string? activeLayoutId) =>
+        IReadOnlyList<string>? configuredPair, ActiveLayout? active) =>
         step == LayoutStep.Convert
-            ? Convert(line, installed, configuredPair, activeLayoutId)
-            : Revert(line, activeLayoutId);
+            ? Convert(line, installed, configuredPair, active)
+            : Revert(line, active);
 
-    /// <summary>The caller saw the system layout become layoutId as the direct result of this series' request.</summary>
-    public void SwitchConfirmed(string layoutId)
+    /// <summary>The caller read the system layout right after its request and it is the layout this series asked for.</summary>
+    public void SwitchConfirmed(ActiveLayout now)
     {
-        if (series is { RequestedLayoutId: { } requested } current && SameLayout(requested, layoutId))
+        if (series is { RequestedLayoutId: { } requested } current && SameLayout(requested, now.Id))
         {
-            current.ConfirmedLayoutId = layoutId;
+            current.ConfirmedProfile = now.Profile;
         }
     }
 
     private LayoutStepResult? Convert(LineSnapshot line, IReadOnlyList<ILayoutTable> installed,
-        IReadOnlyList<string>? configuredPair, string? activeLayoutId)
+        IReadOnlyList<string>? configuredPair, ActiveLayout? active)
     {
         var entries = journal.Entries;
         var boundary = series?.Boundary ?? entries.Count;
@@ -64,10 +64,10 @@ public sealed class LayoutConversion
             return null;
         }
 
-        var result = new LayoutStepResult(entries.Count - start, written, null);
+        var result = new LayoutStepResult(entries.Count - start, written, null, null);
 
-        var current = series ?? new Series(entries.ToArray(), activeLayoutId);
-        var activate = series is null ? LayoutToActivate(converted.Targets, activeLayoutId) : null;
+        var current = series ?? new Series(entries.ToArray(), active);
+        var activate = series is null ? LayoutToActivate(converted.Targets, active?.Id) : null;
         current.RequestedLayoutId ??= activate;
         current.Boundary = start;
         series = current;
@@ -75,7 +75,7 @@ public sealed class LayoutConversion
         return result with { ActivateLayoutId = activate };
     }
 
-    private LayoutStepResult? Revert(LineSnapshot line, string? activeLayoutId)
+    private LayoutStepResult? Revert(LineSnapshot line, ActiveLayout? active)
     {
         if (series is not { } current)
         {
@@ -92,7 +92,7 @@ public sealed class LayoutConversion
         var wordEnd = WordEndFrom(entries, start);
         var next = SkipSpaces(entries, wordEnd);
         var restored = current.Originals.Skip(start).Take(wordEnd - start).Concat(entries.Skip(wordEnd)).ToArray();
-        var result = new LayoutStepResult(entries.Count - start, TextOf(restored), null);
+        var result = new LayoutStepResult(entries.Count - start, TextOf(restored), null, null);
 
         journal.ReplaceTail(start, restored);
         if (next < entries.Count)
@@ -102,12 +102,13 @@ public sealed class LayoutConversion
         }
 
         series = null;
-        return result with { ActivateLayoutId = LayoutBeforeSeries(current, activeLayoutId) };
+        return result with { RestoreProfile = ProfileBeforeSeries(current, active) };
     }
 
-    private static string? LayoutBeforeSeries(Series finished, string? activeLayoutId) =>
-        finished.ConfirmedLayoutId is { } confirmed && SameLayout(confirmed, activeLayoutId)
-            ? finished.ActiveLayoutIdBefore
+    /// <summary>Compared by profile, not by layout: another profile of the same layout is a choice of the user that a restore must not undo.</summary>
+    private static string? ProfileBeforeSeries(Series finished, ActiveLayout? active) =>
+        finished.ConfirmedProfile is { } confirmed && SameLayout(confirmed, active?.Profile)
+            ? finished.ActiveBefore?.Profile
             : null;
 
     private static string? LayoutToActivate(IReadOnlyList<ILayoutTable> targets, string? activeLayoutId)
@@ -211,16 +212,16 @@ public sealed class LayoutConversion
 
     private sealed record Converted(IReadOnlyList<KeyEntry> Entries, IReadOnlyList<ILayoutTable> Targets);
 
-    private sealed class Series(KeyEntry[] originals, string? activeLayoutIdBefore)
+    private sealed class Series(KeyEntry[] originals, ActiveLayout? activeBefore)
     {
         public KeyEntry[] Originals { get; } = originals;
 
-        public string? ActiveLayoutIdBefore { get; } = activeLayoutIdBefore;
+        public ActiveLayout? ActiveBefore { get; } = activeBefore;
 
         public int Boundary { get; set; }
 
         public string? RequestedLayoutId { get; set; }
 
-        public string? ConfirmedLayoutId { get; set; }
+        public string? ConfirmedProfile { get; set; }
     }
 }

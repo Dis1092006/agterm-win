@@ -237,8 +237,9 @@ public enum LayoutStep { Convert, Revert }
 /// What the page read at the key press.
 public readonly record struct LineSnapshot(string TextBeforeCursor, bool LineIsWrapped);
 
-/// DeleteCount DELs, then Text. ActivateLayoutId: the layout to switch the system to, or null.
-public sealed record LayoutStepResult(int DeleteCount, string Text, string? ActivateLayoutId)
+/// DeleteCount DELs, then Text. ActivateLayoutId: the layout (KLID) to switch the system to, or null.
+/// RestoreProfile: the exact input profile to go back to on a full revert, or null.
+public sealed record LayoutStepResult(int DeleteCount, string Text, string? ActivateLayoutId, string? RestoreProfile)
 {
     public string ToPtyInput();   // DeleteCount times 0x7f, then Text
 }
@@ -246,17 +247,19 @@ public sealed record LayoutStepResult(int DeleteCount, string Text, string? Acti
 public sealed class LayoutConversion
 {
     public LayoutConversion(TypingJournal journal);
-    /// Null: do nothing. installed and activeLayoutId are read by the caller at the key press.
+    /// Null: do nothing. installed and active are read by the caller at the key press.
     public LayoutStepResult? Step(LayoutStep step, LineSnapshot line, IReadOnlyList<ILayoutTable> installed,
-        IReadOnlyList<string>? configuredPair, string? activeLayoutId);
+        IReadOnlyList<string>? configuredPair, ActiveLayout? active);
     /// The caller saw the system layout become layoutId as the direct result of this series' request.
-    public void SwitchConfirmed(string layoutId);
+    public void SwitchConfirmed(ActiveLayout now);
 }
 ```
 
 The series ends on `TypingJournal.Changed`. After a step the journal holds the converted entries (`ReplaceTail`).
 
-A full revert restores the layout only when `SwitchConfirmed` was called in this series and `activeLayoutId` still equals the confirmed layout. Without the confirmation a full revert restores the text only: the active layout alone cannot tell the series' switch from the user's own choice.
+`ActiveLayout(Id, Profile)` is the KLID of the active layout and its exact input profile, the HKL as eight hex digits (Part 4). The KLID picks the pair and the layout to switch to. The profile is what a full revert restores: two profiles can share one KLID, as the US keyboard under en-US and en-GB.
+
+A full revert sets `RestoreProfile` only when `SwitchConfirmed` was called in this series and `active.Profile` still equals the confirmed profile. Without the confirmation a full revert restores the text only: the active layout alone cannot tell the series' switch from the user's own choice.
 
 - [ ] **Step 1: Failing tests.** Each line is one test; the journal is filled by typing through `Keystroke`/`Data`, the snapshot is given by hand.
 
@@ -265,7 +268,7 @@ typed `"ghbdtn vbh`, line `❯ git commit -m "ghbdtn vbh`
   Convert -> (3, "мир", activate ru);  line `...ghbdtn мир`
   Convert -> (11, "Эпривет мир", null)
   Revert  -> (11, "\"ghbdtn мир", null)
-  Revert  -> (3, "vbh", activate <the layout active before the series>)      // after SwitchConfirmed("ru"), active still ru
+  Revert  -> (3, "vbh", restore <the profile active before the series>)       // after SwitchConfirmed(ru), the confirmed profile still active
   Revert again -> null
 first word of a fresh prompt: typed `ghbdtn`, line `❯ ghbdtn` -> (6, "привет", ru)
 line does not end with the journal text (`❯ ` only, the program took the key) -> null
@@ -276,10 +279,10 @@ mixed word `gр` (g from en, р from ru) -> (2, "пh", ActivateLayoutId null)
 a word with an unexplained key -> null, and a second Convert does not go past it
 empty journal -> null; boundary at the first entry -> null
 a typed key after a step ends the series: the next Convert starts from the new last word
-full revert after SwitchConfirmed, when activeLayoutId is no longer the confirmed layout -> ActivateLayoutId null
-full revert when the first step did not switch (mixed word) -> ActivateLayoutId null
-full revert when the switch was requested but Windows never applied it (no SwitchConfirmed, activeLayoutId is still the layout from before the series) -> ActivateLayoutId null
-full revert when the request failed and the user chose the same layout by hand (no SwitchConfirmed, activeLayoutId is ru) -> ActivateLayoutId null, the text is restored
+full revert after SwitchConfirmed, when the active profile is no longer the confirmed one -> RestoreProfile null
+full revert when the first step did not switch (mixed word) -> RestoreProfile null
+full revert when the switch was requested but Windows never applied it (no SwitchConfirmed, the active layout is still the one from before the series) -> RestoreProfile null
+full revert when the request failed and the user chose the same layout by hand (no SwitchConfirmed, the active layout is ru) -> RestoreProfile null, the text is restored
 the snapshot is stale: typed `ghbdtn`, line `❯ ghbd` -> null and the journal is unchanged; the same step with line `❯ ghbdtn` -> (6, "привет", ru)
 ```
 
@@ -304,11 +307,14 @@ public sealed record KeyboardLayoutInfo(string Id, string DisplayName);
 
 public interface IKeyboardLayouts
 {
-    IReadOnlyList<ILayoutTable> Installed();            // read from Windows at each call (Review Focus 5)
-    IReadOnlyList<KeyboardLayoutInfo> InstalledInfo();
-    string? ActiveId();                                 // the layout of the thread that owns the focus window
-    bool Activate(string id);                           // false: not installed or the focus window is not ours
+    IReadOnlyList<ILayoutTable> Installed();            // read from Windows at each call (Review Focus 5); no IMEs, one per KLID
+    IReadOnlyList<KeyboardLayoutInfo> InstalledInfo();  // the same, only layouts with a real KLID: Settings saves ids from this list
+    ActiveLayout? Active();                             // the layout of the thread that owns the focus window, and its exact profile
+    bool Activate(string id);                           // by KLID; false: not installed or the focus window is not ours
+    bool ActivateProfile(string profile);               // the exact profile from Active(); false: no longer installed or the focus window is not ours
 }
+
+public sealed record ActiveLayout(string Id, string Profile);   // in AgTerm.Core: the KLID and the HKL as eight hex digits
 ```
 
 Facts from the spec (checks 2 and 5), do not re-derive:
@@ -316,11 +322,11 @@ Facts from the spec (checks 2 and 5), do not re-derive:
 - Display name: `Layout Display Name` through `SHLoadIndirectString`, fallback `Layout Text`.
 - Character: `MapVirtualKeyExW(scan, 3, hkl)` then `ToUnicodeEx(vk, scan, state, buf, n, 4, hkl)`; flag `4` keeps the keyboard state. A result that is not exactly one character is `null`.
 - Active: `GetGUIThreadInfo(0)` gives the focus window; `GetKeyboardLayout(thread)`. The focus window of a pane belongs to the app's UI thread (spec check 2).
-- Switch: the spec measured `PostMessage(focus, WM_INPUTLANGCHANGEREQUEST = 0x50, 0, hkl)`. It only queues the request: the layout changes later, and a key pressed before that is typed in the old layout. Task 4.2 measures whether a synchronous call works instead. Switch only when the focus window's process is the current process.
-- `Activate` returns true when the request was made, not when the layout changed. The pane confirms a switch only when `ActiveId()` read right after `Activate` equals the requested layout (Part 5, Task 5.1). On the queued path that read still gives the old layout, so the switch is never confirmed and a full revert restores the text only.
+- Switch: the spec measured `PostMessage(focus, WM_INPUTLANGCHANGEREQUEST = 0x50, 0, hkl)`. It only queues the request: the layout changes later. Task 4.2 measured `SendMessageTimeoutW` instead: the layout reads new right after it, so the app uses that call (design file, check 8). Switch only when the focus window's process is the current process.
+- `Activate` returns true when the request was made, not when the layout changed. The pane confirms a switch only when `Active()` read right after `Activate` has the requested layout as its `Id` (Part 5, Task 5.1). With the synchronous call that read gives the new layout.
 - `DomScanCodes`: DOM `code` to scan code for the 48 character keys and `Space` (`Backquote` 0x29, `Digit1`-`Digit0` 0x02-0x0B, `Minus` 0x0C, `Equal` 0x0D, `KeyQ`-`KeyP` 0x10-0x19, `BracketLeft` 0x1A, `BracketRight` 0x1B, `Backslash` 0x2B, `KeyA`-`KeyL` 0x1E-0x26, `Semicolon` 0x27, `Quote` 0x28, `KeyZ`-`KeyM` 0x2C-0x32, `Comma` 0x33, `Period` 0x34, `Slash` 0x35, `IntlBackslash` 0x56, `Space` 0x39).
 
-- [ ] **Step 1: Failing tests.**
+- [x] **Step 1: Failing tests.**
 
 ```csharp
 // pure
@@ -334,17 +340,17 @@ Assert.Equal('Э', table.CharFor("Quote", true)); Assert.Null(table.CharFor("F5"
 // every Installed() table has an Id that InstalledInfo() also lists, with a non-empty DisplayName
 ```
 
-- [ ] **Steps 2-4.** `ActiveId` and `Activate` have no automated test: they need the focus. They are checked by hand in Task 4.2 and in Part 5.
+- [x] **Steps 2-4.** `Active`, `Activate` and `ActivateProfile` have no automated test past the list lookup: they need the focus. They are checked by hand in Task 4.2 and in Part 5.
 
 ### Task 4.2: measure how the switch is confirmed
 
 A spike in an isolated instance, with the script pattern of the spec's check 2 (`SendInput` by scan code, read the pane with `agtermctl session text`). No production code beyond the choice it makes in `Activate`.
 
-- [ ] **Step 1:** From the UI thread call `ActivateKeyboardLayout(hkl, 0)` and read `GetKeyboardLayout` of the same thread in the next statement. Record whether it already reads the new layout, and whether the G key sent right after types the new character.
-- [ ] **Step 2:** The same with `PostMessage`: read the layout in the next statement and send the G key with no delay. Record what it types.
-- [ ] **Step 3:** Use the synchronous call if Step 1 confirms it. Otherwise keep `PostMessage` and write two limits into PLATFORM-NOTES in Part 5: a key pressed before Windows applies the switch is typed in the old layout, and a full revert does not restore the layout.
-- [ ] **Step 4:** Write both results into the spec, section "Checked before the plan", as check 8.
-- [ ] **Step 5: Bump version; commit; PR.**
+- [x] **Step 1:** Measured with `SendMessageTimeoutW(focus, WM_INPUTLANGCHANGEREQUEST, 0, hkl)` from another process instead of `ActivateKeyboardLayout(hkl, 0)` on the UI thread, which needs a build with a debug entry point and is not measured. Read `GetKeyboardLayout` of the thread in the next statement. Record whether it already reads the new layout, and whether the G key sent right after types the new character.
+- [x] **Step 2:** The same with `PostMessage`: read the layout in the next statement and send the G key with no delay. Record what it types.
+- [x] **Step 3:** Use the synchronous call if Step 1 confirms it. Otherwise keep `PostMessage` and write two limits into PLATFORM-NOTES in Part 5 (the measurement chose the synchronous `SendMessageTimeoutW`, but it was made from another process and with injected keys, so it does not show that the two limits are gone: manual checks 2 and 8 of Task 5.3 decide it in the running app with a real keyboard, and a limit that remains is written into PLATFORM-NOTES): a key pressed before Windows applies the switch is typed in the old layout, and a full revert does not restore the layout.
+- [x] **Step 4:** Write both results into the spec, section "Checked before the plan", as check 8.
+- [x] **Step 5: Bump version; commit; PR.**
 
 ---
 
@@ -376,10 +382,10 @@ A spike in an isolated instance, with the script pattern of the spec's check 2 (
 - `KeyTyped` -> `Input.Sequenced(journal.Keystroke)`.
 - `PaneInput.TypedWritten` -> `journal.Data`.
 - `ExternalWritten`, `WriteFailed`, `BufferChanged` (both directions) and the end of the pane's process -> `journal.Clear`, the last two through `Input.Sequenced`.
-- A step runs inside `HandleMessage`, on the thread that handles `data`, through `Input.Atomic`: read the layouts and the active id, call `LayoutConversion.Step`, return `ToPtyInput()`. The three outcomes of `Atomic`:
+- A step runs inside `HandleMessage`, on the thread that handles `data`, through `Input.Atomic`: read the layouts and `Active()`, call `LayoutConversion.Step`, return `ToPtyInput()`. The three outcomes of `Atomic`:
   - `Nothing` (the step returned null: the screen check failed or there is nothing to convert): the journal stays as it is, so a second press after the screen caught up converts the word.
   - `Failed`: the journal is already cleared by `WriteFailed`, and the layout is left alone.
-  - `Written`: the switch and its confirmation run in the `written` callback of `Atomic`, under the gate, so a `session.type` or the end of the process cannot clear the series between the write and the confirmation. In the callback, when `ActivateLayoutId` is set: call `IKeyboardLayouts.Activate(id)`; if it returned true and `ActiveId()` read in the next statement equals `id`, call `LayoutConversion.SwitchConfirmed(id)`. Nothing about the layout happens after `Atomic` returns.
+  - `Written`: the switch and its confirmation run in the `written` callback of `Atomic`, under the gate, so a `session.type` or the end of the process cannot clear the series between the write and the confirmation. In the callback, when `ActivateLayoutId` is set: call `IKeyboardLayouts.Activate(id)`; if it returned true and `Active()` read in the next statement has `Id` equal to `id`, call `LayoutConversion.SwitchConfirmed` with that value. When `RestoreProfile` is set: call `IKeyboardLayouts.ActivateProfile(profile)`. Nothing about the layout happens after `Atomic` returns.
 - While the alternate buffer is active a step writes nothing.
 
 - [ ] **Step 1: Failing tests** with a fake `IKeyboardLayouts` and a recording pty writer:
@@ -391,9 +397,9 @@ the writer returns false for the step -> journal empty, Activate never called, a
 a key press with no data (KeyTyped g), then Pasted, then data "g", line "❯ g" -> a step writes nothing
 live, in XtermPageLiveTests: each paste path posts `pasted` before the `data` of the paste
 a step with a stale snapshot ("❯ ghbd") -> nothing written, WriteFailed not raised; the same step with "❯ ghbdtn" -> 6 DEL + "привет"
-the fake's Activate returns true and ActiveId() then reads the target -> a full revert asks to activate the earlier layout
-the fake's Activate returns false, then the fake's ActiveId() reads the target (the user chose it) -> a full revert restores the text and never calls Activate
-the fake's Activate returns true but ActiveId() still reads the old layout -> the same: text only
+the fake's Activate returns true and Active() then reads the target -> a full revert calls ActivateProfile with the profile that was active before the series (en-GB, not en-US, when both are installed)
+the fake's Activate returns false, then the fake's Active() reads the target (the user chose it) -> a full revert restores the text and calls neither Activate nor ActivateProfile
+the fake's Activate returns true but Active() still reads the old layout -> the same: text only
 session.type from another thread starts while the step's write is in progress (a blocking fake writer) -> Activate and SwitchConfirmed ran before the journal was cleared; after the clear a revert does nothing
 session.type after typing and before the step -> the step writes nothing
 KeyTyped("KeyG","g"), then session.type "zz" from another thread, then data "g" -> journal empty, the step writes nothing
@@ -431,10 +437,10 @@ a layoutStep message whose generation is not HotkeyGeneration -> LayoutStepReque
 **Files:** `docs/PLATFORM-NOTES.md`, `plugins/agterm/skills/agterm/SKILL.md`, `reference.md` (the count "41 built-in actions" changes), plugin versions, `tests/AgTerm.Cli.Tests/SkillTextTests.cs`.
 
 - [ ] **Step 1: Failing `SkillTextTests`**: the skill names `convert_layout` and `revert_layout`.
-- [ ] **Step 2: Write.** PLATFORM-NOTES: what the actions do, that they run only from a chord, that the screen check is a heuristic, the two supported Claude Code scenarios, shell lines not supported yet, the wrapped-line limit.
+- [ ] **Step 2: Write.** PLATFORM-NOTES: what the actions do, that they run only from a chord, that the screen check is a heuristic, the two supported Claude Code scenarios, shell lines not supported yet, the wrapped-line limit, what manual checks 2 and 8 showed about the layout switch, and that a full revert restores an ordinary keyboard layout exactly but an input method only as far as its handle identifies it.
 - [ ] **Step 3: Manual checks in an isolated instance** (`AGTERM_STATE_DIR` and `WEBVIEW2_USER_DATA_FOLDER` set to scratch folders), with a real keyboard. Record each result in the PR description:
   1. Claude Code idle: type `ghbdtn`, Pause gives `привет`, the system layout is Russian.
-  2. Phrase: `ghbdtn vbh rfr ltkf`, four presses, then Shift+Pause four times returns the text and the English layout.
+  2. Phrase: `ghbdtn vbh rfr ltkf`, four presses, then Shift+Pause four times returns the text and the English layout. This is the first run of the switch on the app's own UI thread. If the English layout does not come back, the switch was not confirmed there: record it, and PLATFORM-NOTES says a full revert restores the text only.
   3. Claude Code while it works on a prompt: the same as 1.
   4. `?` on an empty prompt, then Pause: nothing changes.
   5. A word after Left arrow: nothing changes.
