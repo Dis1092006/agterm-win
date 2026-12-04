@@ -21,15 +21,15 @@ internal sealed class FakeLayoutTable : ILayoutTable
 
     public static FakeLayoutTable English() => new("00000409", Build(
         ("KeyG", "gG"), ("KeyH", "hH"), ("KeyB", "bB"), ("KeyD", "dD"), ("KeyT", "tT"), ("KeyN", "nN"),
-        ("KeyS", "sS"), ("Quote", "'\""), ("Digit1", "1!")));
+        ("KeyS", "sS"), ("Quote", "'\""), ("Digit1", "1!"), ("KeyV", "vV"), ("Space", "  ")));
 
     public static FakeLayoutTable Russian() => new("00000419", Build(
         ("KeyG", "пП"), ("KeyH", "рР"), ("KeyB", "иИ"), ("KeyD", "вВ"), ("KeyT", "еЕ"), ("KeyN", "тТ"),
-        ("KeyS", "ыЫ"), ("Quote", "эЭ"), ("Digit1", "1!")));
+        ("KeyS", "ыЫ"), ("Quote", "эЭ"), ("Digit1", "1!"), ("KeyV", "мМ"), ("Space", "  ")));
 
     public static FakeLayoutTable Ukrainian() => new("00000422", Build(
         ("KeyG", "пП"), ("KeyH", "рР"), ("KeyB", "иИ"), ("KeyD", "вВ"), ("KeyT", "еЕ"), ("KeyN", "тТ"),
-        ("KeyS", "іІ"), ("Quote", "єЄ"), ("Digit1", "1!")));
+        ("KeyS", "іІ"), ("Quote", "єЄ"), ("Digit1", "1!"), ("KeyV", "мМ"), ("Space", "  ")));
 
     private static Dictionary<(string, bool), char> Build(params (string Code, string Chars)[] rows)
     {
