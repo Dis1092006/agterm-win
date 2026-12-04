@@ -1,0 +1,475 @@
+using AgTerm.Core.Input;
+
+namespace AgTerm.Core.Tests.Input;
+
+public class LayoutConversionTests
+{
+    private const string En = "00000409";
+    private const string Ru = "00000419";
+    private const string Uk = "00000422";
+    private const string Th = "0000041E";
+
+    private static readonly Dictionary<char, (string Code, bool Shift)> Keys = new()
+    {
+        ['g'] = ("KeyG", false),
+        ['h'] = ("KeyH", false),
+        ['b'] = ("KeyB", false),
+        ['d'] = ("KeyD", false),
+        ['t'] = ("KeyT", false),
+        ['n'] = ("KeyN", false),
+        ['v'] = ("KeyV", false),
+        ['j'] = ("KeyJ", false),
+        ['1'] = ("Digit1", false),
+        ['"'] = ("Quote", true),
+        [' '] = ("Space", false),
+    };
+
+    private readonly TypingJournal journal = new();
+    private readonly LayoutConversion conversion;
+    private readonly IReadOnlyList<ILayoutTable> installed =
+        [FakeLayoutTable.English(), FakeLayoutTable.Russian()];
+
+    public LayoutConversionTests() => conversion = new LayoutConversion(journal);
+
+    private void Type(string text)
+    {
+        foreach (var c in text)
+        {
+            var (code, shift) = Keys[c];
+            Press(code, c, shift);
+        }
+    }
+
+    private void Press(string code, char c, bool shift = false)
+    {
+        journal.Keystroke(code, c.ToString(), shift, false, false, false);
+        journal.Data(c.ToString());
+    }
+
+    private static LineSnapshot Line(string text, bool wrapped = false) => new(text, wrapped);
+
+    private LayoutStepResult? Convert(string line, string? active = En, bool wrapped = false) =>
+        conversion.Step(LayoutStep.Convert, Line(line, wrapped), installed, null, active);
+
+    private LayoutStepResult? Revert(string line, string? active = Ru) =>
+        conversion.Step(LayoutStep.Revert, Line(line), installed, null, active);
+
+    private string JournalText() => new(journal.Entries.Select(e => e.Char).ToArray());
+
+    [Fact]
+    public void The_series_moves_the_boundary_left_and_back()
+    {
+        Type("\"ghbdtn vbh");
+
+        Assert.Equal(new LayoutStepResult(3, "мир", Ru), Convert("❯ git commit -m \"ghbdtn vbh"));
+        conversion.SwitchConfirmed(Ru);
+        Assert.Equal("\"ghbdtn мир", JournalText());
+
+        Assert.Equal(new LayoutStepResult(11, "Эпривет мир", null), Convert("❯ git commit -m \"ghbdtn мир"));
+        Assert.Equal("Эпривет мир", JournalText());
+
+        Assert.Equal(new LayoutStepResult(11, "\"ghbdtn мир", null), Revert("❯ git commit -m Эпривет мир"));
+        Assert.Equal("\"ghbdtn мир", JournalText());
+
+        Assert.Equal(new LayoutStepResult(3, "vbh", En), Revert("❯ git commit -m \"ghbdtn мир"));
+        Assert.Equal("\"ghbdtn vbh", JournalText());
+
+        Assert.Null(Revert("❯ git commit -m \"ghbdtn vbh"));
+    }
+
+    [Fact]
+    public void The_first_word_of_a_fresh_prompt_is_converted()
+    {
+        Type("ghbdtn");
+        Assert.Equal(new LayoutStepResult(6, "привет", Ru), Convert("❯ ghbdtn"));
+    }
+
+    [Fact]
+    public void A_trailing_space_is_kept_and_the_word_before_it_is_converted()
+    {
+        Type("ghbdtn ");
+        Assert.Equal(new LayoutStepResult(7, "привет ", Ru), Convert("❯ ghbdtn "));
+    }
+
+    [Fact]
+    public void Entries_are_converted_in_the_journal()
+    {
+        Type("ghbdtn");
+        Convert("❯ ghbdtn");
+        Assert.Equal([new KeyEntry("KeyG", false, 'п')], journal.Entries.Take(1));
+    }
+
+    [Fact]
+    public void A_line_that_does_not_end_with_the_journal_text_is_left_alone()
+    {
+        Type("ghbdtn");
+        Assert.Null(Convert("❯ "));
+    }
+
+    [Fact]
+    public void A_stale_snapshot_does_nothing_and_the_next_step_is_the_same_as_without_it()
+    {
+        Type("ghbdtn");
+        var before = journal.Entries.ToArray();
+
+        Assert.Null(Convert("❯ ghbd"));
+        Assert.Equal(before, journal.Entries);
+        Assert.Equal(new LayoutStepResult(6, "привет", Ru), Convert("❯ ghbdtn"));
+    }
+
+    [Fact]
+    public void A_char_before_the_word_that_is_not_a_space_stops_the_step()
+    {
+        Type("ghbdtn");
+        Assert.Null(Convert("foo€ghbdtn"));
+    }
+
+    [Fact]
+    public void A_word_in_column_zero_is_converted_when_the_line_is_not_wrapped()
+    {
+        Type("ghbdtn");
+        Assert.Equal(new LayoutStepResult(6, "привет", Ru), Convert("ghbdtn", wrapped: false));
+    }
+
+    [Fact]
+    public void A_word_in_column_zero_of_a_wrapped_line_stops_the_step()
+    {
+        Type("ghbdtn");
+        var before = journal.Entries.ToArray();
+
+        Assert.Null(Convert("ghbdtn", wrapped: true));
+        Assert.Equal(before, journal.Entries);
+        Assert.Equal(new LayoutStepResult(6, "привет", Ru), Convert("ghbdtn", wrapped: false));
+    }
+
+    [Fact]
+    public void A_word_longer_than_the_visible_line_stops_the_step()
+    {
+        Type("ghbdtn");
+        Assert.Null(Convert("hbdtn"));
+    }
+
+    [Fact]
+    public void A_mixed_word_is_converted_without_a_target_layout()
+    {
+        Press("KeyG", 'g');
+        Press("KeyH", 'р');
+
+        Assert.Equal(new LayoutStepResult(2, "пh", null), Convert("❯ gр"));
+    }
+
+    [Fact]
+    public void A_word_with_an_unexplained_key_is_not_converted_and_the_step_does_not_go_past_it()
+    {
+        Type("ghbdtn ");
+        Press("KeyX", 'x');
+        var before = journal.Entries.ToArray();
+
+        Assert.Null(Convert("❯ ghbdtn x"));
+        Assert.Null(Convert("❯ ghbdtn x"));
+        Assert.Equal(before, journal.Entries);
+    }
+
+    [Fact]
+    public void An_empty_journal_does_nothing()
+    {
+        Assert.Null(Convert("❯ "));
+    }
+
+    [Fact]
+    public void A_journal_of_spaces_only_does_nothing()
+    {
+        Type("  ");
+        Assert.Null(Convert("❯   "));
+    }
+
+    [Fact]
+    public void A_boundary_at_the_first_entry_does_nothing_and_keeps_the_series()
+    {
+        Type("ghbdtn");
+        Convert("❯ ghbdtn");
+
+        Assert.Null(Convert("❯ привет"));
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null), Revert("❯ привет"));
+    }
+
+    [Fact]
+    public void A_typed_key_after_a_step_ends_the_series()
+    {
+        Type("ghbdtn vbh");
+        Convert("❯ ghbdtn vbh");
+        Type(" vbh");
+
+        Assert.Equal(new LayoutStepResult(3, "мир", Ru), Convert("❯ ghbdtn мир vbh"));
+    }
+
+    [Fact]
+    public void A_typed_key_after_a_step_makes_revert_do_nothing()
+    {
+        Type("ghbdtn");
+        Convert("❯ ghbdtn");
+        Type(" ");
+
+        Assert.Null(Revert("❯ привет "));
+    }
+
+    [Fact]
+    public void Convert_after_a_full_revert_starts_again_from_the_last_word()
+    {
+        Type("ghbdtn vbh");
+        Convert("❯ ghbdtn vbh");
+        conversion.SwitchConfirmed(Ru);
+        Revert("❯ ghbdtn мир", Ru);
+
+        Assert.Equal(new LayoutStepResult(3, "мир", Ru), Convert("❯ ghbdtn vbh", En));
+    }
+
+    [Fact]
+    public void Revert_outside_a_series_does_nothing_and_leaves_the_journal()
+    {
+        Type("ghbdtn");
+        var before = journal.Entries.ToArray();
+
+        Assert.Null(Revert("❯ ghbdtn"));
+        Assert.Equal(before, journal.Entries);
+    }
+
+    [Fact]
+    public void A_revert_that_fails_the_screen_check_keeps_the_boundary()
+    {
+        Type("ghbdtn vbh");
+        Convert("❯ ghbdtn vbh");
+        Convert("❯ ghbdtn мир");
+        var before = journal.Entries.ToArray();
+
+        Assert.Null(Revert("❯ привет ми"));
+        Assert.Equal(before, journal.Entries);
+        Assert.Equal(new LayoutStepResult(10, "ghbdtn мир", null), Revert("❯ привет мир"));
+    }
+
+    [Fact]
+    public void A_convert_that_fails_does_not_move_the_boundary_or_end_the_series()
+    {
+        Type("ghbdtn vbh");
+        Convert("❯ ghbdtn vbh");
+
+        Assert.Null(Convert("❯ stale"));
+        Assert.Equal(new LayoutStepResult(10, "привет мир", null), Convert("❯ ghbdtn мир"));
+    }
+
+    [Fact]
+    public void A_series_that_cannot_start_does_not_leave_a_series_behind()
+    {
+        Type("ghbdtn");
+        Convert("❯ stale");
+
+        Assert.Null(Revert("❯ ghbdtn"));
+    }
+
+    [Fact]
+    public void With_one_installed_layout_nothing_is_converted()
+    {
+        Type("ghbdtn");
+        var result = conversion.Step(LayoutStep.Convert, Line("❯ ghbdtn"), [FakeLayoutTable.English()], null, En);
+
+        Assert.Null(result);
+        Assert.Equal("ghbdtn", JournalText());
+    }
+
+    [Fact]
+    public void The_configured_pair_picks_the_target_layout()
+    {
+        Type("ghbdtn");
+        IReadOnlyList<ILayoutTable> three = [FakeLayoutTable.English(), FakeLayoutTable.Russian(), FakeLayoutTable.Ukrainian()];
+
+        var result = conversion.Step(LayoutStep.Convert, Line("❯ ghbdtn"), three, [En, Uk], En);
+
+        Assert.Equal(new LayoutStepResult(6, "привет", Uk), result);
+    }
+
+    [Fact]
+    public void The_layout_is_not_activated_when_it_is_already_the_target()
+    {
+        Type("ghbdtn");
+        Assert.Equal(new LayoutStepResult(6, "привет", null), Convert("❯ ghbdtn", Ru));
+    }
+
+    [Fact]
+    public void Only_the_first_step_activates_a_layout()
+    {
+        Type("ghbdtn vbh");
+        Convert("❯ ghbdtn vbh");
+
+        Assert.Null(Convert("❯ ghbdtn мир", En)?.ActivateLayoutId);
+    }
+
+    [Fact]
+    public void A_full_revert_restores_the_layout_only_when_it_is_still_the_confirmed_one()
+    {
+        Type("ghbdtn");
+        Convert("❯ ghbdtn");
+        conversion.SwitchConfirmed(Ru);
+
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null), Revert("❯ привет", Uk));
+    }
+
+    [Fact]
+    public void A_full_revert_of_a_series_that_did_not_switch_activates_nothing()
+    {
+        Press("KeyG", 'g');
+        Press("KeyH", 'р');
+        Convert("❯ gр");
+        conversion.SwitchConfirmed(Ru);
+
+        Assert.Equal(new LayoutStepResult(2, "gр", null), Revert("❯ пh", Ru));
+    }
+
+    [Fact]
+    public void A_full_revert_without_a_confirmation_when_windows_never_applied_the_switch_restores_the_text_only()
+    {
+        Type("ghbdtn");
+        Convert("❯ ghbdtn");
+
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null), Revert("❯ привет", En));
+    }
+
+    [Fact]
+    public void A_full_revert_without_a_confirmation_when_the_user_chose_the_layout_restores_the_text_only()
+    {
+        Type("ghbdtn");
+        Convert("❯ ghbdtn");
+
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null), Revert("❯ привет", Ru));
+    }
+
+    [Fact]
+    public void A_confirmation_for_a_layout_the_series_did_not_ask_for_is_ignored()
+    {
+        Type("ghbdtn");
+        Convert("❯ ghbdtn");
+        conversion.SwitchConfirmed(Uk);
+
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null), Revert("❯ привет", Uk));
+    }
+
+    [Fact]
+    public void A_confirmation_outside_a_series_is_ignored()
+    {
+        Type("ghbdtn");
+        conversion.SwitchConfirmed(Ru);
+        Convert("❯ ghbdtn");
+
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null), Revert("❯ привет", Ru));
+    }
+
+    [Fact]
+    public void A_full_revert_with_an_unknown_layout_before_the_series_activates_nothing()
+    {
+        Type("ghbdtn");
+        Convert("❯ ghbdtn", active: null);
+        conversion.SwitchConfirmed(Ru);
+
+        Assert.Equal(new LayoutStepResult(6, "ghbdtn", null), Revert("❯ привет", Ru));
+    }
+
+    [Fact]
+    public void A_key_that_both_layouts_give_the_same_stays_in_a_converted_word()
+    {
+        Type("ghbdtn1");
+        Assert.Equal(new LayoutStepResult(7, "привет1", Ru), Convert("❯ ghbdtn1"));
+    }
+
+    [Fact]
+    public void A_word_of_keys_that_both_layouts_give_the_same_has_no_target_layout()
+    {
+        Type(" 1");
+        Assert.Equal(new LayoutStepResult(1, "1", null), Convert("❯  1"));
+    }
+
+    [Fact]
+    public void A_confirmation_after_a_later_step_still_counts_for_the_full_revert()
+    {
+        Type("ghbdtn vbh");
+        Convert("❯ ghbdtn vbh");
+        Convert("❯ ghbdtn мир");
+        conversion.SwitchConfirmed(Ru);
+        Revert("❯ привет мир");
+
+        Assert.Equal(new LayoutStepResult(3, "vbh", En), Revert("❯ ghbdtn мир"));
+    }
+
+    [Fact]
+    public void Revert_restores_the_typed_entries_and_does_not_convert_back()
+    {
+        Press("KeyS", 'і');
+        var typed = journal.Entries.ToArray();
+        IReadOnlyList<ILayoutTable> three = [FakeLayoutTable.English(), FakeLayoutTable.Russian(), FakeLayoutTable.Ukrainian()];
+
+        conversion.Step(LayoutStep.Convert, Line("❯ і"), three, null, Uk);
+        Assert.Equal("s", JournalText());
+        conversion.Step(LayoutStep.Revert, Line("❯ s"), three, null, Uk);
+
+        Assert.Equal(typed, journal.Entries);
+    }
+
+    private IReadOnlyList<ILayoutTable> EnglishAndThai() => [FakeLayoutTable.English(), FakeLayoutTable.Thai()];
+
+    [Fact]
+    public void A_conversion_that_writes_a_multi_char_grapheme_is_not_made()
+    {
+        Type("dj");
+        var before = journal.Entries.ToArray();
+        var line = Line("❯ dj");
+
+        Assert.Null(conversion.Step(LayoutStep.Convert, line, EnglishAndThai(), null, En));
+        Assert.Null(conversion.Step(LayoutStep.Convert, line, EnglishAndThai(), null, En));
+        Assert.Equal(before, journal.Entries);
+    }
+
+    [Fact]
+    public void A_conversion_that_deletes_a_multi_char_grapheme_is_not_made()
+    {
+        Press("KeyD", 'ก');
+        Press("KeyJ", '่');
+        var before = journal.Entries.ToArray();
+
+        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ ก่"), EnglishAndThai(), null, Th));
+        Assert.Equal(before, journal.Entries);
+    }
+
+    [Fact]
+    public void A_grapheme_in_the_last_word_leaves_the_words_before_it_alone()
+    {
+        Type("ghbdtn dj");
+        IReadOnlyList<ILayoutTable> three = [FakeLayoutTable.English(), FakeLayoutTable.Russian(), FakeLayoutTable.Thai()];
+
+        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ ghbdtn dj"), three, [En, Th], En));
+        Assert.Equal("ghbdtn dj", JournalText());
+    }
+
+    [Fact]
+    public void A_conversion_that_writes_a_leading_combining_mark_is_not_made()
+    {
+        Type("j");
+        var before = journal.Entries.ToArray();
+
+        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ j"), EnglishAndThai(), null, En));
+        Assert.Equal(before, journal.Entries);
+    }
+
+    [Fact]
+    public void A_conversion_that_deletes_a_leading_combining_mark_is_not_made()
+    {
+        Press("KeyJ", '่');
+        var before = journal.Entries.ToArray();
+
+        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ ่"), EnglishAndThai(), null, Th));
+        Assert.Equal(before, journal.Entries);
+    }
+
+    [Fact]
+    public void The_pty_input_is_the_deletes_and_then_the_text()
+    {
+        Assert.Equal("\u007f\u007f\u007fab", new LayoutStepResult(3, "ab", null).ToPtyInput());
+    }
+}
