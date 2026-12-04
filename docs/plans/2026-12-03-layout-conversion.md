@@ -340,7 +340,7 @@ Assert.Equal('Э', table.CharFor("Quote", true)); Assert.Null(table.CharFor("F5"
 
 A spike in an isolated instance, with the script pattern of the spec's check 2 (`SendInput` by scan code, read the pane with `agtermctl session text`). No production code beyond the choice it makes in `Activate`.
 
-- [x] **Step 1:** From the UI thread call `ActivateKeyboardLayout(hkl, 0)` and read `GetKeyboardLayout` of the same thread in the next statement. Record whether it already reads the new layout, and whether the G key sent right after types the new character.
+- [x] **Step 1:** Measured with `SendMessageTimeoutW(focus, WM_INPUTLANGCHANGEREQUEST, 0, hkl)` from another process instead of `ActivateKeyboardLayout(hkl, 0)` on the UI thread, which needs a build with a debug entry point and is not measured. Read `GetKeyboardLayout` of the thread in the next statement. Record whether it already reads the new layout, and whether the G key sent right after types the new character.
 - [x] **Step 2:** The same with `PostMessage`: read the layout in the next statement and send the G key with no delay. Record what it types.
 - [x] **Step 3:** Use the synchronous call if Step 1 confirms it. Otherwise keep `PostMessage` and write two limits into PLATFORM-NOTES in Part 5 (the measurement chose the synchronous `SendMessageTimeoutW`, so those two limits do not apply): a key pressed before Windows applies the switch is typed in the old layout, and a full revert does not restore the layout.
 - [x] **Step 4:** Write both results into the spec, section "Checked before the plan", as check 8.
