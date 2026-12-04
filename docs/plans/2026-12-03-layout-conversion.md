@@ -348,7 +348,7 @@ A spike in an isolated instance, with the script pattern of the spec's check 2 (
 
 - [x] **Step 1:** Measured with `SendMessageTimeoutW(focus, WM_INPUTLANGCHANGEREQUEST, 0, hkl)` from another process instead of `ActivateKeyboardLayout(hkl, 0)` on the UI thread, which needs a build with a debug entry point and is not measured. Read `GetKeyboardLayout` of the thread in the next statement. Record whether it already reads the new layout, and whether the G key sent right after types the new character.
 - [x] **Step 2:** The same with `PostMessage`: read the layout in the next statement and send the G key with no delay. Record what it types.
-- [x] **Step 3:** Use the synchronous call if Step 1 confirms it. Otherwise keep `PostMessage` and write two limits into PLATFORM-NOTES in Part 5 (the measurement chose the synchronous `SendMessageTimeoutW`, so those two limits do not apply): a key pressed before Windows applies the switch is typed in the old layout, and a full revert does not restore the layout.
+- [x] **Step 3:** Use the synchronous call if Step 1 confirms it. Otherwise keep `PostMessage` and write two limits into PLATFORM-NOTES in Part 5 (the measurement chose the synchronous `SendMessageTimeoutW`, but it was made from another process and with injected keys, so it does not show that the two limits are gone: manual checks 2 and 8 of Task 5.3 decide it in the running app with a real keyboard, and a limit that remains is written into PLATFORM-NOTES): a key pressed before Windows applies the switch is typed in the old layout, and a full revert does not restore the layout.
 - [x] **Step 4:** Write both results into the spec, section "Checked before the plan", as check 8.
 - [x] **Step 5: Bump version; commit; PR.**
 
@@ -437,10 +437,10 @@ a layoutStep message whose generation is not HotkeyGeneration -> LayoutStepReque
 **Files:** `docs/PLATFORM-NOTES.md`, `plugins/agterm/skills/agterm/SKILL.md`, `reference.md` (the count "41 built-in actions" changes), plugin versions, `tests/AgTerm.Cli.Tests/SkillTextTests.cs`.
 
 - [ ] **Step 1: Failing `SkillTextTests`**: the skill names `convert_layout` and `revert_layout`.
-- [ ] **Step 2: Write.** PLATFORM-NOTES: what the actions do, that they run only from a chord, that the screen check is a heuristic, the two supported Claude Code scenarios, shell lines not supported yet, the wrapped-line limit.
+- [ ] **Step 2: Write.** PLATFORM-NOTES: what the actions do, that they run only from a chord, that the screen check is a heuristic, the two supported Claude Code scenarios, shell lines not supported yet, the wrapped-line limit, what manual checks 2 and 8 showed about the layout switch, and that a full revert restores an ordinary keyboard layout exactly but an input method only as far as its handle identifies it.
 - [ ] **Step 3: Manual checks in an isolated instance** (`AGTERM_STATE_DIR` and `WEBVIEW2_USER_DATA_FOLDER` set to scratch folders), with a real keyboard. Record each result in the PR description:
   1. Claude Code idle: type `ghbdtn`, Pause gives `привет`, the system layout is Russian.
-  2. Phrase: `ghbdtn vbh rfr ltkf`, four presses, then Shift+Pause four times returns the text and the English layout.
+  2. Phrase: `ghbdtn vbh rfr ltkf`, four presses, then Shift+Pause four times returns the text and the English layout. This is the first run of the switch on the app's own UI thread. If the English layout does not come back, the switch was not confirmed there: record it, and PLATFORM-NOTES says a full revert restores the text only.
   3. Claude Code while it works on a prompt: the same as 1.
   4. `?` on an empty prompt, then Pause: nothing changes.
   5. A word after Left arrow: nothing changes.
