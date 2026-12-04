@@ -1525,8 +1525,9 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
 `keymap.conf` in an editor, then `agtermctl keymap reload`.
 
-`convert_layout` replaces the last typed word of the focused pane with the same keys typed in the other keyboard layout (`ghbdtn` becomes `привет`), and each further press converts the next word to the left. `revert_layout` takes the last step back. They run only from their chords: `keymap run` runs custom commands only, `keymap list` lists both, and the command palette does not. A bound Pause no longer reaches the program in the pane. A user binding of `pause` or `shift+pause` in `keymap.conf` wins, and the action then has no key.
-They convert only text typed in the pane since the last reset, in a program that receives plain characters, such as the Claude Code prompt. They do nothing on a shell line (PowerShell, cmd), after pasted text, after the cursor moved, on the alternate screen (vim, less), or when the text left of the cursor does not match what was typed.
+`convert_layout` replaces the last typed word of the focused pane with the same keys typed in the other keyboard layout (`ghbdtn` becomes `привет`), and each further press converts the next word to the left. `revert_layout` takes the last step back. They run only from their chords: `keymap run` runs custom commands only, `keymap list` lists both, and the command palette does not. A bound Pause no longer reaches the program in the pane. A user binding of `pause` or `shift+pause` in `keymap.conf` wins, and the action then has no key. Any typed key ends the series, so `revert_layout` after further typing does nothing.
+
+They convert only text typed in the pane, in a program that receives plain characters, such as the Claude Code prompt. Pasted text, and text typed before a paste or a cursor move, is not converted. They do nothing on a shell line (PowerShell, cmd), on the alternate screen (vim, less), or when the text left of the cursor does not match what was typed.
 
 ## config
 
