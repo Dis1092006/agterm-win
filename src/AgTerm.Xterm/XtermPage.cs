@@ -321,6 +321,9 @@ public sealed class XtermPage
     public Task SetExternalInputOwnerAsync(bool ownsInput) =>
         _host.ExecuteScriptAsync($"agterm.setExternalInputOwner({(ownsInput ? "true" : "false")})");
 
+    /// <summary>The generation of the manifest the page accepted last. A step message with another generation is stale.</summary>
+    public long HotkeyGeneration { get; private set; }
+
     public async Task<bool> SetHotkeyManifestAsync(
         Core.Keymap.HotkeyManifest manifest,
         IReadOnlyList<Core.Keymap.PhysicalChord>? zoomPassthroughSingles = null,
@@ -338,12 +341,16 @@ public sealed class XtermPage
             manifest.LeaderTimeoutMs,
             manifest.BuiltinSingles,
             manifest.CustomBindings,
+            LayoutChords = manifest.LayoutChords ?? Array.Empty<Core.Keymap.LayoutChord>(),
             ZoomPassthroughSingles = zoomPassthroughSingles ?? Array.Empty<Core.Keymap.PhysicalChord>(),
             DashboardPassthroughSingles = dashboardPassthroughSingles ?? Array.Empty<Core.Keymap.PhysicalChord>(),
         }, RendererSettingsScriptLiteral);
         var raw = await _host.ExecuteScriptAsync($"agterm.setHotkeyManifest({payload})")
             .ConfigureAwait(false);
-        return JsonSerializer.Deserialize<bool?>(raw) == true;
+        var accepted = JsonSerializer.Deserialize<bool?>(raw) == true;
+        if (accepted)
+            HotkeyGeneration = manifest.Generation;
+        return accepted;
     }
 
     internal Task<string> ExecuteScriptAsync(string script) => _host.ExecuteScriptAsync(script);
@@ -767,6 +774,10 @@ internal sealed record BridgeMessage
     [JsonPropertyName("rightPaneId")] public string? RightPaneId { get; init; }
     [JsonPropertyName("ratio")] public double? Ratio { get; init; }
     [JsonPropertyName("text")] public string? Text { get; init; }
+    [JsonPropertyName("step")] public string? Step { get; init; }
+    [JsonPropertyName("textBeforeCursor")] public string? TextBeforeCursor { get; init; }
+    [JsonPropertyName("lineWrapped")] public bool? LineWrapped { get; init; }
+    [JsonPropertyName("alternate")] public bool? Alternate { get; init; }
     [JsonPropertyName("bracketed")] public bool? Bracketed { get; init; }
     [JsonPropertyName("needle")] public string? Needle { get; init; }
     [JsonPropertyName("count")] public int? Count { get; init; }

@@ -8,7 +8,8 @@ public sealed record HotkeyManifest(
     long Generation,
     int LeaderTimeoutMs,
     IReadOnlyList<PhysicalChord> BuiltinSingles,
-    IReadOnlyList<CustomHotkeyBinding> CustomBindings);
+    IReadOnlyList<CustomHotkeyBinding> CustomBindings,
+    IReadOnlyList<LayoutChord>? LayoutChords = null);
 
 public sealed record CustomHotkeyEvent(
     string PaneId,

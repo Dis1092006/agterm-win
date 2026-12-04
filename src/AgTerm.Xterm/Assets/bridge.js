@@ -12,6 +12,10 @@
 //                                              {type:'chord', paneId, generation, ctrl, alt, shift, key}
 //                                              {type:'customHotkey', paneId, generation, customCommandId, ctrl, alt, shift, key}
 //                                              {type:'pasteRequested', paneId}   right-click paste
+//                                              {type:'layoutStep', paneId, generation, step:'convert'|'revert', textBeforeCursor, lineWrapped}
+//                                                instead of 'chord' for a key of the manifest's layoutChords
+//                                              {type:'pasted', paneId}            before the data of every paste
+//                                              {type:'bufferChanged', paneId, alternate}
 //                                              {type:'terminalLink', paneId, url, allowPathFallback} Ctrl+click, host-validated
 //                                              {type:'switcher', paneId?, key}   Ctrl-Tab switcher: key is
 //                                                tab|reverseTab|escape|controlReleased
@@ -23,7 +27,7 @@
 //     text/selection/selectAll/serialize/serializeForRestore/fit/search/searchClose/paste/setFontSize/getFontSize/focus —
 //     each takes paneId first; every call on an unknown paneId returns null. Page-global:
 //     agterm.setHotkeyManifest({generation,leaderTimeoutMs,builtinSingles,customBindings,
-//       zoomPassthroughSingles,dashboardPassthroughSingles}) — atomic hotkey table.
+//       zoomPassthroughSingles,dashboardPassthroughSingles,layoutChords:[{ctrl,alt,shift,key,step}]}) — atomic hotkey table.
 //     agterm.setChords([{ctrl,alt,shift,key}]) — compatibility built-in-only hotkey table.
 //     agterm.setSwitcherActive(bool): whether the window's Ctrl-Tab switch is still in progress.
 //     agterm.applyRendererSettings(settings), agterm.getRendererSettings(paneId),
@@ -55,6 +59,7 @@ let programmaticFocusPaneId = null;
 let highestAcceptedLayoutGeneration = null;
 let interceptChords = []; // [{ctrl, alt, shift, key}] — hotkeys the HOST owns; see 'chords' below
 let hotkeyGeneration = 0;
+let layoutChords = []; // [{ctrl, alt, shift, key, step}] — the builtin chords that run a layout step
 // a Ctrl-Tab switch in progress: assumed from the page's own Ctrl+Tab, cleared by the Ctrl release or
 // by the host (a switch that did not begin, or one that ended in the window)
 let switcherActive = false;
@@ -2901,6 +2906,13 @@ function validatePhysicalChord(chord) {
   );
 }
 
+function validateLayoutChord(chord) {
+  return (
+    validatePhysicalChord(chord) &&
+    (chord.step === "convert" || chord.step === "revert")
+  );
+}
+
 function setHotkeyManifest(manifest) {
   if (!manifest || typeof manifest !== "object") return false;
   if (!Number.isSafeInteger(manifest.generation) || manifest.generation < 0)
@@ -2917,6 +2929,9 @@ function setHotkeyManifest(manifest) {
     (manifest.dashboardPassthroughSingles !== undefined &&
       (!Array.isArray(manifest.dashboardPassthroughSingles) ||
         !manifest.dashboardPassthroughSingles.every(validatePhysicalChord))) ||
+    (manifest.layoutChords !== undefined &&
+      (!Array.isArray(manifest.layoutChords) ||
+        !manifest.layoutChords.every(validateLayoutChord))) ||
     !Array.isArray(manifest.customBindings)
   )
     return false;
@@ -2948,11 +2963,33 @@ function setHotkeyManifest(manifest) {
   dashboardPassthroughChords = (manifest.dashboardPassthroughSingles || []).map(
     (chord) => ({ ...chord }),
   );
+  layoutChords = (manifest.layoutChords || []).map((chord) => ({ ...chord }));
   customHotkeyBindings = customBindings;
   return true;
 }
 
 const post = (msg) => window.chrome.webview.postMessage(msg);
+
+function layoutStepOf(chord) {
+  return layoutChords.find((candidate) => samePhysicalChord(candidate, chord))?.step;
+}
+
+// The line is read at the key press, untrimmed: a trailing space is part of the word's end on screen.
+function postLayoutStep(paneId, term, step) {
+  const buffer = term.buffer.active;
+  const line = buffer.getLine(buffer.baseY + buffer.cursorY);
+  post({
+    type: "layoutStep",
+    paneId,
+    generation: hotkeyGeneration,
+    step,
+    textBeforeCursor: line ? line.translateToString(false, 0, buffer.cursorX) : "",
+    lineWrapped: line ? line.isWrapped : false,
+  });
+}
+
+// The host clears the typing journal on it: it arrives before the data of the paste it announces.
+const postPasted = (paneId) => post({ type: "pasted", paneId });
 
 // Copy on select (docs/PLATFORM-NOTES.md "Selection buffer and middle-click paste"): a left press
 // in a pane arms it, and the release - anywhere, a drag can leave the pane - hands the finished
@@ -3333,11 +3370,13 @@ function openPane(paneId, opts) {
   const sendReadlinePaste = (code) => {
     if (!pane.readline) return false;
     if (pane.readlinePaste === "shift-insert") {
+      postPasted(paneId);
       pane.term.input("\x1b[2;2~", true);
       if (code) pane.rewrittenKeys.set(code, "");
       return true;
     }
     if (pane.readlinePaste === "ctrl-v" && win32Encodes()) {
+      postPasted(paneId);
       pane.term.input(win32CtrlLetter("KeyV", true), true);
       if (code) pane.rewrittenKeys.set(code, win32CtrlLetter("KeyV", false));
       else pane.term.input(win32CtrlLetter("KeyV", false), true);
@@ -3522,15 +3561,20 @@ function openPane(paneId, opts) {
       interceptChords.some((c) => samePhysicalChord(c, chord));
     if (builtinHit) {
       resetCustomLeader();
-      post({
-        type: "chord",
-        paneId,
-        generation: hotkeyGeneration,
-        ctrl: ev.ctrlKey,
-        alt: ev.altKey,
-        shift: ev.shiftKey,
-        key,
-      });
+      const step = layoutStepOf(chord);
+      if (step) {
+        postLayoutStep(paneId, term, step);
+      } else {
+        post({
+          type: "chord",
+          paneId,
+          generation: hotkeyGeneration,
+          ctrl: ev.ctrlKey,
+          alt: ev.altKey,
+          shift: ev.shiftKey,
+          key,
+        });
+      }
       handled = true;
     } else if (!handled && !customWasArmed) {
       handled = processCustomChord(paneId, chord, true);
@@ -3556,6 +3600,12 @@ function openPane(paneId, opts) {
     if (ev.preventDefault) ev.preventDefault();
     return false;
   });
+
+  // xterm's own paste handler sits on the textarea, below el: the capture here runs first
+  el.addEventListener("paste", () => postPasted(paneId), true);
+  term.buffer.onBufferChange((buffer) =>
+    post({ type: "bufferChanged", paneId, alternate: buffer.type === "alternate" }),
+  );
 
   // user input → pty (xterm encodes Enter as CR, arrows as VT sequences, and — once an app
   // pushes the kitty keyboard protocol — keys in their CSI u form; see vtExtensions above)
@@ -3971,6 +4021,7 @@ window.agterm = {
     }),
   paste: (paneId, text) =>
     withPane(paneId, (p) => {
+      postPasted(paneId);
       p.term.paste(text);
       return true;
     }),
@@ -3997,6 +4048,7 @@ window.agterm = {
     customHotkeyBindings = [];
     zoomPassthroughChords = [];
     dashboardPassthroughChords = [];
+    layoutChords = [];
     return interceptChords.length;
   },
   setHotkeyManifest,
