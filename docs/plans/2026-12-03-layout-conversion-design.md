@@ -20,7 +20,7 @@ The main case is the prompt of Claude Code, where the mistake is sometimes one w
 ## Non-goals
 
 - Automatic detection of a wrong layout while typing.
-- Converting text that was not typed in this pane since the last reset: pasted text, text recalled from history, text left of a moved cursor.
+- Converting text that was not typed in this pane since the last reset: pasted text (the page reports a paste before its data, and the journal is cleared), text recalled from history, text left of a moved cursor.
 - Converting a selection.
 - PowerShell and cmd lines in the first version.
 - Layouts with dead keys or AltGr levels beyond plain keys, and IME input. A word that holds such a key is not converted (see "Keys that are not converted").
@@ -80,6 +80,8 @@ A word can be mixed: with English and Russian, `gр` becomes `пh`, one key goes
 ### Keys that are not converted
 
 If an entry's character matches neither layout of the pair (a dead key, an AltGr level, Caps Lock producing a case the table does not predict), the word that holds it is not converted and the step stops there: the shortcut does nothing for this word and does not go past it.
+
+A step is also refused when the text it would delete or the text it would write holds a character that joins the one before it into one grapheme (a combining mark, as `d` `j` in Thai Kedmanee give `ก่`). The step sends one DEL per journal entry, and a line editor that deletes by grapheme would remove more than that. Both sides are checked, so a conversion whose revert would be unsafe does not happen either.
 
 ### The series: a boundary that moves by words
 

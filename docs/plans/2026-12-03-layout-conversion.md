@@ -370,6 +370,8 @@ A spike in an isolated instance, with the script pattern of the spec's check 2 (
 
 **The host drops a stale step.** `XtermTerminal.HandleMessage` raises `LayoutStepRequested` only when the message's `generation` equals `XtermPage.HotkeyGeneration`.
 
+**A paste is reported before its data.** The page posts `{type:"pasted", paneId}` before the `data` of a paste, on every path it pastes by: `agterm.paste`, the textarea `paste` event, right-click and middle-click paste, and the key it sends to PSReadLine's Paste function. `XtermTerminal` raises `Pasted`, and the pane runs `Input.Sequenced(journal.Clear)`. `Clear` also drops the pending keystroke, so a key that produced no data cannot explain a pasted character. Without this a paste of one character after such a key is recorded as that key, the screen check passes, and a step rewrites pasted text.
+
 **Everything that touches the journal runs under the `PaneInput` gate, in message order:**
 - `KeyTyped` -> `Input.Sequenced(journal.Keystroke)`.
 - `PaneInput.TypedWritten` -> `journal.Data`.
@@ -386,6 +388,8 @@ A spike in an isolated instance, with the script pattern of the spec's check 2 (
 typed g,h,b,d,t,n; LayoutStepRequested(Convert, ("❯ ghbdtn", false)) -> pty got 6 DEL + "привет"; Activate("00000419") called once
 a step then a typed key "x": the pty got the replacement before "x"
 the writer returns false for the step -> journal empty, Activate never called, a second step writes nothing   (Review Focus 4)
+a key press with no data (KeyTyped g), then Pasted, then data "g", line "❯ g" -> a step writes nothing
+live, in XtermPageLiveTests: each paste path posts `pasted` before the `data` of the paste
 a step with a stale snapshot ("❯ ghbd") -> nothing written, WriteFailed not raised; the same step with "❯ ghbdtn" -> 6 DEL + "привет"
 the fake's Activate returns true and ActiveId() then reads the target -> a full revert asks to activate the earlier layout
 the fake's Activate returns false, then the fake's ActiveId() reads the target (the user chose it) -> a full revert restores the text and never calls Activate
