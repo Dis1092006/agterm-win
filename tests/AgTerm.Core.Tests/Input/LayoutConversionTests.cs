@@ -17,6 +17,7 @@ public class LayoutConversionTests
         ['t'] = ("KeyT", false),
         ['n'] = ("KeyN", false),
         ['v'] = ("KeyV", false),
+        ['1'] = ("Digit1", false),
         ['"'] = ("Quote", true),
         [' '] = ("Space", false),
     };
@@ -367,6 +368,46 @@ public class LayoutConversionTests
         conversion.SwitchConfirmed(Ru);
 
         Assert.Equal(new LayoutStepResult(6, "ghbdtn", null), Revert("❯ привет", Ru));
+    }
+
+    [Fact]
+    public void A_key_that_both_layouts_give_the_same_stays_in_a_converted_word()
+    {
+        Type("ghbdtn1");
+        Assert.Equal(new LayoutStepResult(7, "привет1", Ru), Convert("❯ ghbdtn1"));
+    }
+
+    [Fact]
+    public void A_word_of_keys_that_both_layouts_give_the_same_has_no_target_layout()
+    {
+        Type(" 1");
+        Assert.Equal(new LayoutStepResult(1, "1", null), Convert("❯  1"));
+    }
+
+    [Fact]
+    public void A_confirmation_after_a_later_step_still_counts_for_the_full_revert()
+    {
+        Type("ghbdtn vbh");
+        Convert("❯ ghbdtn vbh");
+        Convert("❯ ghbdtn мир");
+        conversion.SwitchConfirmed(Ru);
+        Revert("❯ привет мир");
+
+        Assert.Equal(new LayoutStepResult(3, "vbh", En), Revert("❯ ghbdtn мир"));
+    }
+
+    [Fact]
+    public void Revert_restores_the_typed_entries_and_does_not_convert_back()
+    {
+        Press("KeyS", 'і');
+        var typed = journal.Entries.ToArray();
+        IReadOnlyList<ILayoutTable> three = [FakeLayoutTable.English(), FakeLayoutTable.Russian(), FakeLayoutTable.Ukrainian()];
+
+        conversion.Step(LayoutStep.Convert, Line("❯ і"), three, null, Uk);
+        Assert.Equal("s", JournalText());
+        conversion.Step(LayoutStep.Revert, Line("❯ s"), three, null, Uk);
+
+        Assert.Equal(typed, journal.Entries);
     }
 
     [Fact]
