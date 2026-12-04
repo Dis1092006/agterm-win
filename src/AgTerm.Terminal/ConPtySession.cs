@@ -283,27 +283,31 @@ public sealed class ConPtySession : IDisposable
     }
 
     /// <summary>Send text to the child as keystrokes (raw bytes into the pty input; the caller
-    /// maps Enter to CR per session.type semantics).</summary>
-    public void WriteText(string text) => Write(Encoding.UTF8.GetBytes(text));
+    /// maps Enter to CR per session.type semantics). False when nothing was written.</summary>
+    public bool WriteText(string text) => Write(Encoding.UTF8.GetBytes(text));
 
-    public void Write(byte[] data)
+    /// <summary>False when the session is disposed or the pipe is closed.</summary>
+    public bool Write(byte[] data)
     {
         lock (_writeGate)
         {
-            if (Volatile.Read(ref _disposed) != 0) return;
+            if (Volatile.Read(ref _disposed) != 0) return false;
             try
             {
                 _input.Write(data, 0, data.Length);
                 _input.Flush();
                 _agentMonitor?.NotifyActivity();
+                return true;
             }
             catch (IOException)
             {
                 // child gone mid-write — the exit watcher reports it
+                return false;
             }
             catch (ObjectDisposedException) when (Volatile.Read(ref _disposed) != 0)
             {
                 // Dispose closed the input while this write waited on a full pipe
+                return false;
             }
         }
     }

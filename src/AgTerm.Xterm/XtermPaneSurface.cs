@@ -176,7 +176,7 @@ public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurfa
     public bool Inject(string text)
     {
         if (IsOutputStopped) return false;
-        KeystrokeText.Write(text, Pane.Pty.WriteText, Thread.Sleep);
+        KeystrokeText.Write(text, piece => Pane.Pty.WriteText(piece), Thread.Sleep);
         return true;
     }
 

@@ -70,6 +70,43 @@ public class ConPtySessionTests : IDisposable
     }
 
     [Fact]
+    public void Write_reports_true_while_the_child_runs()
+    {
+        var pty = Start(Cmd, "/k", "echo ready-marker");
+        WaitForOutput("ready-marker");
+
+        Assert.True(pty.WriteText("rem x\r"));
+        Assert.True(pty.Write([0x20]));
+    }
+
+    [Fact]
+    public void Write_reports_false_after_dispose()
+    {
+        var pty = Start(Cmd, "/k");
+        pty.Dispose();
+
+        Assert.False(pty.WriteText("x"));
+        Assert.False(pty.Write([0x20]));
+    }
+
+    [Fact]
+    public async Task Write_reports_false_once_the_child_has_exited_and_its_pipe_is_closed()
+    {
+        var pty = Start(Cmd, "/c", "exit 0");
+        await pty.Exited.WaitAsync(ChildBudget);
+
+        var deadline = Environment.TickCount64 + 10000;
+        var wrote = true;
+        while (wrote && Environment.TickCount64 < deadline)
+        {
+            wrote = pty.WriteText("x");
+            if (wrote) Thread.Sleep(25);
+        }
+
+        Assert.False(wrote);
+    }
+
+    [Fact]
     public void A_fresh_pseudoconsole_clears_the_screen()
     {
         Start(Cmd, "/c", "echo fresh-marker");

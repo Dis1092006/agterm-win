@@ -61,7 +61,7 @@ public sealed class TerminalPane : IDisposable
         OutputPump = outputPump;
         _ui = ui;
         _exited = AwaitExitAndFlushAsync();
-        terminal.DataReceived += pty.WriteText;
+        terminal.DataReceived += data => pty.WriteText(data);
         terminal.Resized += pty.Resize;
         terminal.TitleChanged += t => TitleChanged?.Invoke(t);
         terminal.CwdChanged += c => CwdChanged?.Invoke(c);
