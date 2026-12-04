@@ -81,7 +81,7 @@ public static class KeymapParser
     /// Actions whose shipped default sits on a chord an older keymap.conf may already use (upstream
     /// eb29d556): cmd+shift+d belonged to dashboard before toggle_horizontal_split took it, and
     /// cmd+shift+g was free before dashboard took it; cmd+shift+j was free before toggle_overlay took it (upstream
-    /// 7f450d17). A file that explicitly binds that chord to
+    /// 7f450d17); pause and shift+pause were free before convert_layout and revert_layout took them. A file that explicitly binds that chord to
     /// something else, by a map line or a custom command, keeps it: the action ships keyless instead
     /// of invalidating the file, unless the file maps the action itself.
     /// </summary>
@@ -91,9 +91,14 @@ public static class KeymapParser
         foreach (var o in overrides) lastWins[o.Action] = o.Chord;
 
         var vacated = new HashSet<BuiltinAction>();
-        foreach (var action in new[] { BuiltinAction.ToggleHorizontalSplit, BuiltinAction.Dashboard, BuiltinAction.ToggleOverlay })
+        BuiltinAction[] lateDefaults =
+        [
+            BuiltinAction.ToggleHorizontalSplit, BuiltinAction.Dashboard, BuiltinAction.ToggleOverlay,
+            BuiltinAction.ConvertLayout, BuiltinAction.RevertLayout,
+        ];
+        foreach (var action in lateDefaults)
         {
-            if (action.DefaultChord() is not { } chord || lastWins.ContainsKey(action)) continue;
+            if (WindowsDefaultChords.ShippedFor(action) is not { } chord || lastWins.ContainsKey(action)) continue;
             var usedByAnotherMap = lastWins.Any(pair => pair.Key != action && pair.Value == chord);
             var usedByACommand = commands.Any(command =>
                 command.Shortcut.Length > 0 && Keybinds.Parse(command.Shortcut) is { Length: > 0 } keybind

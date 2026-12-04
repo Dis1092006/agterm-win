@@ -142,4 +142,29 @@ public class KeymapCompatTests
         else
             Assert.Equal("cmd+shift+j", Assert.Single(keymap.Commands).Shortcut);
     }
+
+    // a file written while Pause was a bindable key but nothing shipped on it may already use it
+    [Theory]
+    [InlineData("map pause toggle_split\n", BuiltinAction.ConvertLayout)]
+    [InlineData("map shift+pause toggle_scratch\n", BuiltinAction.RevertLayout)]
+    [InlineData("command \"Pause\" shift+pause echo ok\n", BuiltinAction.RevertLayout)]
+    public void AnExistingPauseBindingIsNotBrokenByTheLayoutDefaults(string text, BuiltinAction vacated)
+    {
+        var (keymap, diagnostics) = Parse(text);
+
+        Assert.Empty(diagnostics);
+        Assert.Null(keymap.EquivalentFor(vacated));
+        Assert.Contains(vacated, keymap.UnboundDefaults);
+    }
+
+    [Fact]
+    public void AMapLineForALayoutActionKeepsTheOtherOnItsDefault()
+    {
+        var (keymap, diagnostics) = Parse("map pause convert_layout\nmap alt+l revert_layout\n");
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(new Chord(Modifiers.None, "pause"), keymap.EquivalentFor(BuiltinAction.ConvertLayout));
+        Assert.Equal(new Chord(Modifiers.Option, "l"), keymap.EquivalentFor(BuiltinAction.RevertLayout));
+        Assert.Empty(keymap.UnboundDefaults);
+    }
 }

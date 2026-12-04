@@ -112,7 +112,8 @@ public class HotkeyRouterTests
         Assert.Contains(new PhysicalChord(false, true, false, "p"), chords);   // Alt+P (upstream ⌃P)
         Assert.Contains(new PhysicalChord(true, true, false, "up"), chords);   // ⌘⌥↑, unmoved
         Assert.Equal(chords.Count, chords.Distinct().Count());
-        Assert.DoesNotContain(chords, c => c is { Ctrl: false, Alt: false });  // nothing unmodified
+        // nothing unmodified, except Pause: it types no text
+        Assert.DoesNotContain(chords, c => c is { Ctrl: false, Alt: false } && !WindowsChordDecoder.TypesNoText(c.Key));
         // the shell keeps every bare Ctrl chord: none of them is intercepted on the way
         Assert.DoesNotContain(chords, c => c is { Ctrl: true, Alt: false, Shift: false });
     }
@@ -137,6 +138,99 @@ public class HotkeyRouterTests
 
         Assert.Contains(Press("pause"), router.InterceptChords);
         Assert.Contains(Press("pause"), router.CreateManifest(1, _ => true).BuiltinSingles);
+    }
+
+    private static IReadOnlyList<LayoutChord> LayoutChordsOf(string keymapText, Func<BuiltinAction, bool>? canExecute = null)
+    {
+        var (keymap, _) = KeymapParser.Parse(keymapText);
+        return new HotkeyRouter(keymap).CreateManifest(1, canExecute ?? (_ => true)).LayoutChords!;
+    }
+
+    // the keymap grammar cannot write a chord on the plus key (the line splits on every plus)
+    private static KeymapTable KeymapWithLayoutChords(Chord convert, Chord? revert)
+    {
+        var overrides = new Dictionary<BuiltinAction, Chord> { [BuiltinAction.ConvertLayout] = convert };
+        if (revert is { } chord) overrides[BuiltinAction.RevertLayout] = chord;
+        return new KeymapTable(overrides, new List<CustomCommand>());
+    }
+
+    [Fact]
+    public void The_default_manifest_names_pause_and_shift_pause_as_layout_chords()
+    {
+        Assert.Equal(
+            [new LayoutChord(false, false, false, "pause", "convert"), new LayoutChord(false, false, true, "pause", "revert")],
+            LayoutChordsOf(""));
+    }
+
+    [Fact]
+    public void A_remap_moves_the_layout_chord()
+    {
+        Assert.Equal(
+            [new LayoutChord(false, true, false, "l", "convert"), new LayoutChord(false, false, true, "pause", "revert")],
+            LayoutChordsOf("map alt+l convert_layout"));
+    }
+
+    [Fact]
+    public void A_vacated_layout_action_has_no_layout_chord()
+    {
+        Assert.Equal(
+            [new LayoutChord(false, false, true, "pause", "revert")],
+            LayoutChordsOf("map pause toggle_split"));
+    }
+
+    [Fact]
+    public void Layout_chords_are_a_subset_of_the_builtin_singles()
+    {
+        var manifest = new HotkeyRouter(KeymapWithLayoutChords(
+            new Chord(Modifiers.Option, "l"), new Chord(Modifiers.Control | Modifiers.Option, "+"))).CreateManifest(1, _ => true);
+
+        Assert.All(manifest.LayoutChords!, chord =>
+            Assert.Contains(new PhysicalChord(chord.Ctrl, chord.Alt, chord.Shift, chord.Key), manifest.BuiltinSingles));
+    }
+
+    [Fact]
+    public void A_layout_action_the_window_cannot_execute_has_no_layout_chord()
+    {
+        var chords = LayoutChordsOf("", action => action != BuiltinAction.ConvertLayout);
+
+        Assert.Equal([new LayoutChord(false, false, true, "pause", "revert")], chords);
+    }
+
+    [Fact]
+    public void A_chord_that_stands_for_plus_gives_a_layout_chord_for_each_press()
+    {
+        var keymap = KeymapWithLayoutChords(new Chord(Modifiers.Control | Modifiers.Option, "+"), null);
+        var chords = new HotkeyRouter(keymap).CreateManifest(1, _ => true).LayoutChords!;
+
+        Assert.Equal(
+            [new LayoutChord(true, true, false, "+", "convert"), new LayoutChord(true, true, false, "=", "convert"),
+                new LayoutChord(true, true, true, "=", "convert"), new LayoutChord(false, false, true, "pause", "revert")],
+            chords);
+    }
+
+    [Fact]
+    public void A_press_another_action_wins_is_not_a_layout_chord()
+    {
+        // ctrl+shift+n and cmd+shift+n fold onto the same physical key, and cmd is tried first
+        var chords = LayoutChordsOf("map ctrl+shift+n convert_layout");
+
+        Assert.Equal([new LayoutChord(false, false, true, "pause", "revert")], chords);
+    }
+
+    [Fact]
+    public void A_press_a_custom_command_names_is_not_a_layout_chord()
+    {
+        var overrides = new Dictionary<BuiltinAction, Chord>
+        {
+            [BuiltinAction.ConvertLayout] = new Chord(Modifiers.Control | Modifiers.Option, "+"),
+        };
+        var command = new CustomCommand("equals", "echo equals", "ctrl+alt+=", Guid.NewGuid());
+        var manifest = new HotkeyRouter(new KeymapTable(overrides, [command])).CreateManifest(1, _ => true);
+
+        Assert.DoesNotContain(manifest.LayoutChords!, chord => chord == new LayoutChord(true, true, false, "=", "convert"));
+        Assert.Contains(manifest.LayoutChords!, chord => chord == new LayoutChord(true, true, true, "=", "convert"));
+        Assert.All(manifest.LayoutChords!, chord =>
+            Assert.Contains(new PhysicalChord(chord.Ctrl, chord.Alt, chord.Shift, chord.Key), manifest.BuiltinSingles));
     }
 
     [Fact]

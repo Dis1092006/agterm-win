@@ -9,7 +9,7 @@ public sealed class KeybindingsCatalogTests
     {
         var groups = KeybindingsCatalog.Create(AgTerm.Core.Keymap.Keymap.Empty);
         var rows = groups.SelectMany(group => group.Items).ToArray();
-        Assert.Equal(47, rows.Length);
+        Assert.Equal(49, rows.Length);
         foreach (var action in BuiltinActions.All)
             Assert.Single(rows, row => row.Id == action.WireName());
         var session = Assert.Single(rows, row => row.Id == "new_session");
@@ -36,6 +36,46 @@ public sealed class KeybindingsCatalogTests
         var scratch = Assert.Single(rows, row => row.Id == "toggle_scratch");
         Assert.Equal("Shift+Pause", scratch.Shortcut);
         Assert.Equal("Override", scratch.Status);
+    }
+
+    private static KeybindingRow LayoutRow(AgTerm.Core.Keymap.Keymap keymapTable, string id) =>
+        KeybindingsCatalog.Create(keymapTable).SelectMany(group => group.Items).Single(row => row.Id == id);
+
+    [Theory]
+    [InlineData("convert_layout", "Convert Layout of Last Word", "Pause")]
+    [InlineData("revert_layout", "Revert Layout Conversion", "Shift+Pause")]
+    public void Lists_the_layout_actions_in_panes_on_their_default_chords(string id, string title, string shortcut)
+    {
+        var groups = KeybindingsCatalog.Create(AgTerm.Core.Keymap.Keymap.Empty);
+        var owner = Assert.Single(groups, g => g.Items.Any(row => row.Id == id));
+        var row = Assert.Single(owner.Items, row => row.Id == id);
+
+        Assert.Equal("Panes", owner.Name);
+        Assert.Equal(title, row.Title);
+        Assert.Equal(shortcut, row.Shortcut);
+        Assert.Equal("Default", row.Status);
+    }
+
+    [Fact]
+    public void A_map_line_for_a_layout_action_makes_it_an_override()
+    {
+        var (keymap, _) = KeymapParser.Parse("map alt+l convert_layout");
+
+        var row = LayoutRow(keymap, "convert_layout");
+        Assert.Equal("Alt+L", row.Shortcut);
+        Assert.Equal("Override", row.Status);
+        Assert.Equal("Default", LayoutRow(keymap, "revert_layout").Status);
+    }
+
+    [Fact]
+    public void A_layout_action_whose_chord_the_file_uses_elsewhere_is_unbound()
+    {
+        var (keymap, _) = KeymapParser.Parse("map pause toggle_split");
+
+        var row = LayoutRow(keymap, "convert_layout");
+        Assert.Equal("", row.Shortcut);
+        Assert.Equal("Unbound", row.Status);
+        Assert.Equal("Override", LayoutRow(keymap, "toggle_split").Status);
     }
 
     // upstream a2552826: the two membership editors, keyless
