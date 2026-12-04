@@ -322,7 +322,9 @@ public sealed class XtermPage
         _host.ExecuteScriptAsync($"agterm.setExternalInputOwner({(ownsInput ? "true" : "false")})");
 
     /// <summary>The generation of the manifest the page accepted last. A step message with another generation is stale.</summary>
-    public long HotkeyGeneration { get; private set; }
+    public long HotkeyGeneration => Volatile.Read(ref _hotkeyGeneration);
+
+    private long _hotkeyGeneration;
 
     public async Task<bool> SetHotkeyManifestAsync(
         Core.Keymap.HotkeyManifest manifest,
@@ -349,8 +351,19 @@ public sealed class XtermPage
             .ConfigureAwait(false);
         var accepted = JsonSerializer.Deserialize<bool?>(raw) == true;
         if (accepted)
-            HotkeyGeneration = manifest.Generation;
+            RaiseHotkeyGeneration(manifest.Generation);
         return accepted;
+    }
+
+    /// <summary>Two publishes can be in flight and finish in either order. The page keeps the newest
+    /// accepted generation, so the host must too, or every layout step would look stale.</summary>
+    private void RaiseHotkeyGeneration(long generation)
+    {
+        long seen;
+        while (generation > (seen = Volatile.Read(ref _hotkeyGeneration)))
+        {
+            if (Interlocked.CompareExchange(ref _hotkeyGeneration, generation, seen) == seen) return;
+        }
     }
 
     internal Task<string> ExecuteScriptAsync(string script) => _host.ExecuteScriptAsync(script);
