@@ -32,7 +32,7 @@ public sealed class ModalActionGateTests
 
     [Theory]
     [MemberData(nameof(AllActions))]
-    public void Zoom_blocks_every_action_except_close_zoom_full_screen_and_font_size(BuiltinAction action)
+    public void Zoom_blocks_every_action_except_close_zoom_full_screen_font_size_and_the_layout_actions(BuiltinAction action)
     {
         Assert.Equal(AlwaysAllowed.Contains(action) || LayoutActions.Contains(action),
             ModalActionGate.Allows(action, zoomActive: true, dashboardOpen: false));
