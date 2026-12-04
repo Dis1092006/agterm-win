@@ -110,18 +110,23 @@ public class PaneInputTests
             Await(releaseBetween, "the release between pieces");
             write("b");
         }));
-        Await(betweenPieces, "External to finish its first piece");
-        var typedAbout = new ManualResetEventSlim();
-        var sequencedAbout = new ManualResetEventSlim();
-        var typed = OnOtherThread(() => input.Typed("T"), typedAbout);
-        var sequenced = OnOtherThread(() => input.Sequenced(() => log.Add("sequenced")), sequencedAbout);
-        Await(typedAbout, "the Typed thread to start");
-        Await(sequencedAbout, "the Sequenced thread to start");
-        Thread.Sleep(BlockedWindow);
-
-        Assert.Equal(["external-event", "write:a"], log.Snapshot());
-
-        releaseBetween.Set();
+        Task typed, sequenced;
+        try
+        {
+            Await(betweenPieces, "External to finish its first piece");
+            var typedAbout = new ManualResetEventSlim();
+            var sequencedAbout = new ManualResetEventSlim();
+            typed = OnOtherThread(() => input.Typed("T"), typedAbout);
+            sequenced = OnOtherThread(() => input.Sequenced(() => log.Add("sequenced")), sequencedAbout);
+            Await(typedAbout, "the Typed thread to start");
+            Await(sequencedAbout, "the Sequenced thread to start");
+            Thread.Sleep(BlockedWindow);
+            Assert.Equal(["external-event", "write:a"], log.Snapshot());
+        }
+        finally
+        {
+            releaseBetween.Set();
+        }
         Join(external, "External");
         Join(typed, "Typed");
         Join(sequenced, "Sequenced");
@@ -173,18 +178,23 @@ public class PaneInputTests
             Await(releaseWritten, "the written release");
             log.Add("written-end");
         }));
-        Await(insideWritten, "the written callback to start");
-        var typedAbout = new ManualResetEventSlim();
-        var sequencedAbout = new ManualResetEventSlim();
-        var typed = OnOtherThread(() => input.Typed("T"), typedAbout);
-        var sequenced = OnOtherThread(() => input.Sequenced(() => log.Add("sequenced")), sequencedAbout);
-        Await(typedAbout, "the Typed thread to start");
-        Await(sequencedAbout, "the Sequenced thread to start");
-        Thread.Sleep(BlockedWindow);
-
-        Assert.Equal(["write:xy", "written-begin"], log.Snapshot());
-
-        releaseWritten.Set();
+        Task typed, sequenced;
+        try
+        {
+            Await(insideWritten, "the written callback to start");
+            var typedAbout = new ManualResetEventSlim();
+            var sequencedAbout = new ManualResetEventSlim();
+            typed = OnOtherThread(() => input.Typed("T"), typedAbout);
+            sequenced = OnOtherThread(() => input.Sequenced(() => log.Add("sequenced")), sequencedAbout);
+            Await(typedAbout, "the Typed thread to start");
+            Await(sequencedAbout, "the Sequenced thread to start");
+            Thread.Sleep(BlockedWindow);
+            Assert.Equal(["write:xy", "written-begin"], log.Snapshot());
+        }
+        finally
+        {
+            releaseWritten.Set();
+        }
         Join(atomic, "Atomic");
         Join(typed, "Typed");
         Join(sequenced, "Sequenced");
@@ -235,15 +245,20 @@ public class PaneInputTests
             Await(releaseSequenced, "the Sequenced release");
             log.Add("sequenced-end");
         }));
-        Await(insideSequenced, "the Sequenced action to start");
-        var typedAbout = new ManualResetEventSlim();
-        var typed = OnOtherThread(() => input.Typed("T"), typedAbout);
-        Await(typedAbout, "the Typed thread to start");
-        Thread.Sleep(BlockedWindow);
-
-        Assert.Equal(["sequenced-begin"], log.Snapshot());
-
-        releaseSequenced.Set();
+        Task typed;
+        try
+        {
+            Await(insideSequenced, "the Sequenced action to start");
+            var typedAbout = new ManualResetEventSlim();
+            typed = OnOtherThread(() => input.Typed("T"), typedAbout);
+            Await(typedAbout, "the Typed thread to start");
+            Thread.Sleep(BlockedWindow);
+            Assert.Equal(["sequenced-begin"], log.Snapshot());
+        }
+        finally
+        {
+            releaseSequenced.Set();
+        }
         Join(sequenced, "Sequenced");
         Join(typed, "Typed");
         Assert.Equal(["sequenced-begin", "sequenced-end", "typed-event:T", "write:T"], log.Snapshot());
