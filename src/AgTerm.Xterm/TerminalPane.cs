@@ -1,5 +1,7 @@
+using AgTerm.Core.Input;
 using AgTerm.Core.Model;
 using AgTerm.Terminal;
+using AgTerm.Terminal.Keyboard;
 
 namespace AgTerm.Xterm;
 
@@ -47,21 +49,27 @@ public sealed class TerminalPane : IDisposable
     private int _outputStopped;
     private int _terminated;
     private readonly Task<int> _exited;
+    private readonly PaneLayoutConversion _layoutConversion;
 
     private TerminalPane(
         XtermPage page,
         XtermTerminal terminal,
         ConPtySession pty,
         TerminalOutputPump outputPump,
-        SynchronizationContext ui)
+        SynchronizationContext ui,
+        IKeyboardLayouts? layouts = null,
+        Func<IReadOnlyList<string>?>? configuredPair = null)
     {
         Page = page;
         Terminal = terminal;
         Pty = pty;
         OutputPump = outputPump;
         _ui = ui;
-        _exited = AwaitExitAndFlushAsync();
         Input = new PaneInput(text => pty.WriteText(text));
+        _layoutConversion = new PaneLayoutConversion(
+            Input, layouts ?? SystemLayouts(), configuredPair ?? (() => null));
+        _layoutConversion.Attach(terminal);
+        _exited = AwaitExitAndFlushAsync();
         terminal.DataReceived += Input.Typed;
         terminal.Resized += pty.Resize;
         terminal.TitleChanged += t => TitleChanged?.Invoke(t);
@@ -80,6 +88,9 @@ public sealed class TerminalPane : IDisposable
     internal PaneInput Input { get; }
 
     internal TerminalOutputPump OutputPump { get; }
+
+    /// <summary>What the journal holds now; for tests.</summary>
+    internal IReadOnlyList<KeyEntry> TypedEntries => _layoutConversion.JournalEntries;
 
     /// <summary>Completes with the child's exit code.</summary>
     public Task<int> Exited => _exited;
@@ -102,7 +113,9 @@ public sealed class TerminalPane : IDisposable
         XtermPage page,
         string paneId,
         TerminalPaneOptions options,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IKeyboardLayouts? layouts = null,
+        Func<IReadOnlyList<string>?>? configuredPair = null)
     {
         var ui = SynchronizationContext.Current
             ?? throw new InvalidOperationException("TerminalPane.OpenAsync requires the WebView2 UI thread");
@@ -159,7 +172,7 @@ public sealed class TerminalPane : IDisposable
                     }
                 },
             });
-            pane = new TerminalPane(page, terminal, pty, outputPump, ui);
+            pane = new TerminalPane(page, terminal, pty, outputPump, ui, layouts, configuredPair);
 
             cancellationToken.ThrowIfCancellationRequested();
             return pane;
@@ -186,6 +199,11 @@ public sealed class TerminalPane : IDisposable
             throw;
         }
     }
+
+    private static IKeyboardLayouts SystemLayouts() =>
+        OperatingSystem.IsWindows()
+            ? new WindowsKeyboardLayouts()
+            : throw new PlatformNotSupportedException("A terminal pane runs on a ConPTY, which only Windows has.");
 
     /// <summary>Marshal work onto the WebView2 UI thread (all XtermTerminal calls are thread-affine
     /// there). Callers off the UI thread may block on the returned task; blocking ON the UI thread
@@ -272,6 +290,7 @@ public sealed class TerminalPane : IDisposable
     private async Task<int> AwaitExitAndFlushAsync()
     {
         var exitCode = await Pty.Exited.ConfigureAwait(false);
+        _layoutConversion.ProcessExited();
         await Pty.OutputCompleted.ConfigureAwait(false);
 
         try

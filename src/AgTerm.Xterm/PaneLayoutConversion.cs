@@ -67,7 +67,7 @@ internal sealed class PaneLayoutConversion
             {
                 result = _alternateScreen ? null : _conversion.Step(
                     step, line, _layouts.Installed(), _configuredPair(), _layouts.Active());
-                return result?.ToPtyInput() is { Length: > 0 } text ? text : null;
+                return result?.ToPtyInput();
             },
             () => SwitchLayout(result!));
     }
@@ -76,8 +76,9 @@ internal sealed class PaneLayoutConversion
     {
         if (result.ActivateLayoutId is { } id)
         {
-            // true only says the request was handled: the layout counts as switched when the next read shows it
-            if (_layouts.Activate(id) && _layouts.Active() is { } now && SameLayout(now.Id, id))
+            // true only says the request was handled: the next read shows whether the layout changed, and the
+            // conversion confirms the switch only when that read is the layout it asked for
+            if (_layouts.Activate(id) && _layouts.Active() is { } now)
             {
                 _conversion.SwitchConfirmed(now);
             }
@@ -88,6 +89,4 @@ internal sealed class PaneLayoutConversion
             _layouts.ActivateProfile(profile);
         }
     }
-
-    private static bool SameLayout(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 }

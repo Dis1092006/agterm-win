@@ -121,6 +121,25 @@ public class XtermPageLayoutLiveTests
     }
 
     [Fact]
+    public async Task A_cursor_moved_past_the_text_is_reported_with_the_blank_cells_it_passed()
+    {
+        var (page, view) = await BootPageAsync();
+        var terminal = await _webView.RunAsync(_ => page.OpenTerminalAsync("layout-padding"));
+        var steps = new EventRecorder<LineSnapshot>();
+        terminal.LayoutStepRequested += (_, line) => steps.Add(line);
+        await _webView.RunAsync(_ => page.SetHotkeyManifestAsync(LayoutManifest()));
+        await FeedAsync(terminal, "❯ gh\u001b[3C");
+        await WaitForTextAsync(terminal, "❯ gh");
+        var column = await _webView.RunAsync(_ => terminal.ReadCursorColumnAsync());
+        Assert.Equal(7, column);
+
+        await RunScriptAsync(view, DispatchKeys("layout-padding", Plain("Pause", "Pause")));
+        await WaitForCountAsync(steps, 1);
+
+        Assert.Equal(new LineSnapshot("❯ gh   ", false), steps[0]);
+    }
+
+    [Fact]
     public async Task A_wrapped_line_is_reported_as_wrapped()
     {
         var (page, view) = await BootPageAsync();
@@ -195,6 +214,42 @@ public class XtermPageLayoutLiveTests
         await Task.Delay(200);
 
         Assert.Equal([Pause], chords);
+        Assert.Empty(steps);
+    }
+
+    [Theory]
+    [InlineData("""[{ctrl:false,alt:false,shift:false,key:"pause",step:"sideways"}]""", "false")]
+    [InlineData("""[{ctrl:false,alt:false,shift:false,key:"pause"}]""", "false")]
+    [InlineData("""[{ctrl:false,alt:false,key:"pause",step:"convert"}]""", "false")]
+    [InlineData("\"pause\"", "false")]
+    [InlineData("""[{ctrl:false,alt:false,shift:false,key:"pause",step:"revert"}]""", "true")]
+    public async Task The_page_accepts_a_manifest_only_when_every_layout_chord_is_well_formed(string layoutChords, string accepted)
+    {
+        var (_, view) = await BootPageAsync();
+
+        var result = await _webView.RunAsync(async _ => await view.CoreWebView2.ExecuteScriptAsync(
+            "agterm.setHotkeyManifest({generation:5,leaderTimeoutMs:1000,builtinSingles:[],customBindings:[]," +
+            $"layoutChords:{layoutChords}}})"));
+
+        Assert.Equal(accepted, result);
+    }
+
+    [Fact]
+    public async Task The_compatibility_chord_table_drops_the_layout_chords()
+    {
+        var (page, view) = await BootPageAsync();
+        var terminal = await _webView.RunAsync(_ => page.OpenTerminalAsync("layout-compat"));
+        var steps = new EventRecorder<LayoutStep>();
+        var chords = new EventRecorder<PhysicalChord>();
+        terminal.LayoutStepRequested += (step, _) => steps.Add(step);
+        page.ChordPressed += (_, chord) => chords.Add(chord);
+        await _webView.RunAsync(_ => page.SetHotkeyManifestAsync(LayoutManifest()));
+        await _webView.RunAsync(_ => page.SetInterceptChordsAsync([Pause]));
+
+        await RunScriptAsync(view, DispatchKeys("layout-compat", Plain("Pause", "Pause")));
+        await WaitForCountAsync(chords, 1);
+        await Task.Delay(200);
+
         Assert.Empty(steps);
     }
 
