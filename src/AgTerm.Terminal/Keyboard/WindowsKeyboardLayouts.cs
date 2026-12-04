@@ -27,7 +27,7 @@ public sealed class WindowsKeyboardLayouts : IKeyboardLayouts
         return new ActiveLayout(Klid.FromHandle(hkl, KeyboardRegistry.KlidOfLayoutId), LayoutHandle.ProfileOf(hkl));
     }
 
-    public bool Activate(string id) => Request(handles => LayoutList.HandleForKlid(handles, id));
+    public bool Activate(string id) => Request(handles => LayoutList.HandleForSelectableKlid(handles, id));
 
     public bool ActivateProfile(string profile) => Request(handles => LayoutList.HandleForProfile(handles, profile));
 

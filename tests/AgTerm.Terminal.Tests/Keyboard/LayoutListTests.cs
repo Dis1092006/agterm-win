@@ -89,6 +89,14 @@ public class LayoutListTests
     }
 
     [Fact]
+    public void ActivateByKlidSkipsAProfileThatIsAnInputMethod()
+    {
+        var handles = LayoutList.Describe([0x04090804, Us], _ => null);
+
+        Assert.Equal(Us, LayoutList.HandleForSelectableKlid(handles, "00000409"));
+    }
+
+    [Fact]
     public void ActivateByProfilePicksExactlyThatHandle()
     {
         var handles = new[] { H(Us, "00000409"), H(UsGb, "00000409") };

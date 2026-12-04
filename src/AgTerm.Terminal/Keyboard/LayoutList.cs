@@ -16,6 +16,10 @@ internal static class LayoutList
     public static nint? HandleForKlid(IEnumerable<LayoutHandle> handles, string klid) =>
         handles.Where(h => string.Equals(h.Klid, klid, StringComparison.OrdinalIgnoreCase)).Select(h => (nint?)h.Hkl).FirstOrDefault();
 
+    /// <summary>Among the layouts the conversion tables come from: a profile dropped as an input method must not be the one that is switched to.</summary>
+    public static nint? HandleForSelectableKlid(IEnumerable<LayoutHandle> handles, string klid) =>
+        HandleForKlid(Selectable(handles), klid);
+
     public static nint? HandleForProfile(IEnumerable<LayoutHandle> handles, string profile) =>
         handles.Where(h => string.Equals(h.Profile, profile, StringComparison.OrdinalIgnoreCase)).Select(h => (nint?)h.Hkl).FirstOrDefault();
     /// <summary>The US keyboard installed under two languages has two handles and one KLID.</summary>

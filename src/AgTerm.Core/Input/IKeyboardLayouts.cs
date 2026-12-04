@@ -11,9 +11,9 @@ public interface IKeyboardLayouts
     /// <summary>The layout of the thread that owns the focus window, IMEs included. Null: no focus window.</summary>
     ActiveLayout? Active();
 
-    /// <summary>By KLID: the first installed profile with that layout. True: the layout was switched, and Active() read right after gives it. False: not installed or the focus window is not ours.</summary>
+    /// <summary>By KLID: the first installed profile with that layout. True: the request was handled; Active() read right after shows whether the layout changed. False: not installed or the focus window is not ours.</summary>
     bool Activate(string id);
 
-    /// <summary>The exact profile from Active(). False: no longer in the list, or the focus window is not ours.</summary>
+    /// <summary>The exact profile from Active(). True: the request was handled; Active() read right after shows whether the profile changed. False: no longer in the list, or the focus window is not ours.</summary>
     bool ActivateProfile(string profile);
 }

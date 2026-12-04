@@ -51,6 +51,26 @@ public class LayoutIdCacheTests
     }
 
     [Fact]
+    public void AFailedRebuildLeavesTheOldCountSoTheNextMissRebuildsAgain()
+    {
+        var cache = new LayoutIdCache(() => count, () =>
+        {
+            if (Interlocked.Increment(ref reads) == 2)
+            {
+                throw new IOException("registry busy");
+            }
+            return map;
+        });
+        Assert.Null(cache.Find("0003"));
+        count = 4;
+        map = new() { ["0003"] = "00020409" };
+
+        Assert.Throws<IOException>(() => cache.Find("0003"));
+
+        Assert.Equal("00020409", cache.Find("0003"));
+    }
+
+    [Fact]
     public void ManyThreadsAskingForTheSameIdReadOnce()
     {
         readDelayMs = 50;

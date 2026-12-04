@@ -31,9 +31,12 @@ internal sealed class LayoutIdCache(Func<int> subKeyCount, Func<IReadOnlyDiction
         }
     }
 
+    /// <summary>The count is stored only after a successful read: a failed rebuild must not hide a new layout from later misses.</summary>
     private void Rebuild()
     {
-        countAtBuild = subKeyCount();
-        map = read();
+        var count = subKeyCount();
+        var fresh = read();
+        countAtBuild = count;
+        map = fresh;
     }
 }
