@@ -437,8 +437,8 @@ a layoutStep message whose generation is not HotkeyGeneration -> LayoutStepReque
 **Files:** `docs/PLATFORM-NOTES.md`, `plugins/agterm/skills/agterm/SKILL.md`, `reference.md` (the count "41 built-in actions" changes), plugin versions, `tests/AgTerm.Cli.Tests/SkillTextTests.cs`.
 
 - [x] **Step 1: Failing `SkillTextTests`**: the skill names `convert_layout` and `revert_layout`.
-- [ ] **Step 2: Write.** PLATFORM-NOTES: what the actions do, that they run only from a chord, that the screen check is a heuristic, the two supported Claude Code scenarios, shell lines not supported yet, the wrapped-line limit, what manual checks 2 and 8 showed about the layout switch, and that a full revert restores an ordinary keyboard layout exactly but an input method only as far as its handle identifies it.
-- [ ] **Step 3: Manual checks in an isolated instance** (`AGTERM_STATE_DIR` and `WEBVIEW2_USER_DATA_FOLDER` set to scratch folders), with a real keyboard. Record each result in the PR description:
+- [x] **Step 2: Write.** PLATFORM-NOTES: what the actions do, that they run only from a chord, that the screen check is a heuristic, the two supported Claude Code scenarios, shell lines not supported yet, the wrapped-line limit, what manual checks 2 and 8 showed about the layout switch, and that a full revert restores an ordinary keyboard layout exactly but an input method only as far as its handle identifies it.
+- [x] **Step 3: Manual checks in an isolated instance** (`AGTERM_STATE_DIR` and `WEBVIEW2_USER_DATA_FOLDER` set to scratch folders), with a real keyboard. Record each result in the PR description:
   1. Claude Code idle: type `ghbdtn`, Pause gives `привет`, the system layout is Russian.
   2. Phrase: `ghbdtn vbh rfr ltkf`, four presses, then Shift+Pause four times returns the text and the English layout. This is the first run of the switch on the app's own UI thread. If the English layout does not come back, the switch was not confirmed there: record it, and PLATFORM-NOTES says a full revert restores the text only.
   3. Claude Code while it works on a prompt: the same as 1.
