@@ -1,0 +1,70 @@
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using AgTerm.Core.Input;
+
+namespace AgTerm.Terminal.Keyboard;
+
+[SupportedOSPlatform("windows")]
+public sealed class WindowsKeyboardLayouts : IKeyboardLayouts
+{
+    public IReadOnlyList<ILayoutTable> Installed() =>
+        InstalledLayouts.Handles().Select(h => (ILayoutTable)new WindowsLayoutTable(h.Klid, h.Hkl)).ToList();
+
+    public IReadOnlyList<KeyboardLayoutInfo> InstalledInfo() =>
+        InstalledLayouts.Handles().Select(h => new KeyboardLayoutInfo(h.Klid, DisplayName(h.Klid))).ToList();
+
+    public string? ActiveId()
+    {
+        var focus = FocusWindow();
+        if (focus == 0)
+        {
+            return null;
+        }
+        var hkl = KeyboardNative.GetKeyboardLayout(KeyboardNative.GetWindowThreadProcessId(focus, out _));
+        return Klid.FromHandle(hkl, KeyboardRegistry.KlidOfLayoutId);
+    }
+
+    public bool Activate(string id)
+    {
+        var installed = InstalledLayouts.Handles()
+            .Where(h => string.Equals(h.Klid, id, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (installed.Count == 0)
+        {
+            return false;
+        }
+        var focus = FocusWindow();
+        return focus != 0 && OwnedByThisProcess(focus) && RequestSwitch(focus, installed[0].Hkl);
+    }
+
+    /// <summary>The request is only queued: the layout changes later. Kept apart so a synchronous call can replace it.</summary>
+    private static bool RequestSwitch(nint focus, nint hkl) =>
+        KeyboardNative.PostMessageW(focus, KeyboardNative.WmInputLangChangeRequest, 0, hkl);
+
+    private static nint FocusWindow()
+    {
+        var info = new KeyboardNative.GuiThreadInfo { Size = Marshal.SizeOf<KeyboardNative.GuiThreadInfo>() };
+        return KeyboardNative.GetGUIThreadInfo(0, ref info) ? info.Focus : 0;
+    }
+
+    private static bool OwnedByThisProcess(nint window)
+    {
+        KeyboardNative.GetWindowThreadProcessId(window, out var processId);
+        return processId == Environment.ProcessId;
+    }
+
+    private static string DisplayName(string klid)
+    {
+        var indirect = KeyboardRegistry.Value(klid, "Layout Display Name");
+        var resolved = indirect is null ? null : ResolveIndirect(indirect);
+        return LayoutList.ChooseDisplayName(resolved, KeyboardRegistry.Value(klid, "Layout Text"), klid);
+    }
+
+    private static string? ResolveIndirect(string source)
+    {
+        var buffer = new char[256];
+        return KeyboardNative.SHLoadIndirectString(source, buffer, (uint)buffer.Length, 0) >= 0
+            ? new string(buffer).TrimEnd('\0')
+            : null;
+    }
+}
