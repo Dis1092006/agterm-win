@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using AgTerm.Core.Install;
+using AgTerm.Core.Keymap;
 using AgTerm.Core.Model;
 
 namespace AgTerm.Cli.Tests;
@@ -25,6 +26,20 @@ public class SkillTextTests
             Assert.Contains(field, pick);
         Assert.Contains("trailing", pick);
         Assert.Contains("idle", pick);
+    }
+
+    [Fact]
+    public void Skill_names_the_layout_actions_with_their_default_chords()
+    {
+        var reference = ReadSkill("reference.md");
+        var names = reference[reference.IndexOf("Built-in action names for `map`", StringComparison.Ordinal)..];
+        names = names[..names.IndexOf("## config", StringComparison.Ordinal)];
+        foreach (var text in new[] { "`convert_layout`", "`revert_layout`", "`pause`", "`shift+pause`" })
+            Assert.Contains(text, names);
+        var skill = ReadSkill("SKILL.md");
+        Assert.Contains("`convert_layout`", skill);
+        Assert.Contains("`revert_layout`", skill);
+        Assert.Contains($"every one of the {BuiltinActions.All.Count} built-in actions", reference);
     }
 
     [Fact]

@@ -1384,7 +1384,7 @@ later, so right after `keymap reload` the list already shows the new file. `--js
 ```
 
 - `path` is the `keymap.conf` the keymap was loaded from, the file `keymap reload` reads.
-- `actions[]` has every one of the 41 built-in actions, bound or not, in the app's order. `chord` is the Windows
+- `actions[]` has every one of the 48 built-in actions, bound or not, in the app's order. `chord` is the Windows
   spelling of the `keymap.conf` syntax: the modifiers `ctrl`, `alt`, `shift` in that order, then the key.
   `cmd` and `ctrl` both mean Ctrl, so `new_window` shows `ctrl+alt+n`. The string can be pasted into a `map` line.
   `chord` is left out for an action with no chord. `overridden` is `true` only when the action's Windows key
@@ -1520,10 +1520,13 @@ environment form for any of them:
 Built-in action names for `map` include: `new_window`, `new_workspace`, `new_session`,
 `open_directory`, `rename_session`, `duplicate_session`, `close_session`, `reopen_recent`, `undo_close`, `clear_status`, `increase_font_size`,
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `toggle_sidebar`, `quick_terminal`,
-`session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `edit_flagged_sessions`, `edit_focused_workspaces` (no default chord), and the navigation actions (`previous_session`, `next_session`,
+`session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `edit_flagged_sessions`, `edit_focused_workspaces` (no default chord), `convert_layout` and `revert_layout` (default chords `pause` and `shift+pause`), and the navigation actions (`previous_session`, `next_session`,
 `first_session`, `last_session`, `previous_attention_session`, `next_attention_session`,
 `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
 `keymap.conf` in an editor, then `agtermctl keymap reload`.
+
+`convert_layout` replaces the last typed word of the focused pane with the same keys typed in the other keyboard layout (`ghbdtn` becomes `привет`), and each further press converts the next word to the left. `revert_layout` takes the last step back. They run only from their chords: `keymap run` runs custom commands only, `keymap list` lists both, and the command palette does not. A bound Pause no longer reaches the program in the pane. A user binding of `pause` or `shift+pause` in `keymap.conf` wins, and the action then has no key.
+They convert only text typed in the pane since the last reset, in a program that receives plain characters, such as the Claude Code prompt. They do nothing on a shell line (PowerShell, cmd), after pasted text, after the cursor moved, on the alternate screen (vim, less), or when the text left of the cursor does not match what was typed.
 
 ## config
 
