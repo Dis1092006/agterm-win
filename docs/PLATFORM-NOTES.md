@@ -289,6 +289,8 @@ On Windows, `cmd` maps to Ctrl when an upstream default chord is decoded. `keyle
 | `Dashboard`                | `dashboard`                  | `Implemented` | `cmd+shift+g`           | `cmd+shift+g`          | `ctrl+shift+g`         |
 | `EditFlaggedSessions`      | `edit_flagged_sessions`      | `Implemented` | `keyless`               | `keyless`              | `keyless`              |
 | `EditFocusedWorkspaces`    | `edit_focused_workspaces`    | `Implemented` | `keyless`               | `keyless`              | `keyless`              |
+| `ConvertLayout`            | `convert_layout`             | `Implemented` | `keyless`               | `pause`                | `pause`                |
+| `RevertLayout`             | `revert_layout`              | `Implemented` | `keyless`               | `shift+pause`          | `shift+pause`          |
 
 <!-- phase5-action-matrix:end -->
 
