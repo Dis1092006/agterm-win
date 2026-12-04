@@ -50,7 +50,7 @@ public class WindowsKeyboardLayoutsTests(Xunit.Abstractions.ITestOutputHelper ou
     [SkippableFact]
     public void DeadKeyIsNullAndLeavesNothingPendingForTheNextKey()
     {
-        var before = InstalledLayouts.Handles().Select(h => h.Hkl).ToList();
+        var before = InstalledLayouts.All().Select(h => h.Hkl).ToList();
         using (var loaded = TestLayoutLoader.Require(TestLayoutLoader.UsInternational))
         {
             var table = _layouts.Installed().Single(t => t.Id == TestLayoutLoader.UsInternational);
@@ -63,7 +63,7 @@ public class WindowsKeyboardLayoutsTests(Xunit.Abstractions.ITestOutputHelper ou
             Assert.Equal('e', e);
         }
 
-        Assert.Equal(before, InstalledLayouts.Handles().Select(h => h.Hkl));
+        Assert.Equal(before, InstalledLayouts.All().Select(h => h.Hkl));
     }
 
     [SkippableFact]
@@ -89,4 +89,16 @@ public class WindowsKeyboardLayoutsTests(Xunit.Abstractions.ITestOutputHelper ou
     [Fact]
     public void ActivatingAnUninstalledLayoutIsRefused() =>
         Assert.False(_layouts.Activate("0000FFFF"));
+
+    [Fact]
+    public void ActivatingAnUnknownProfileIsRefused() =>
+        Assert.False(_layouts.ActivateProfile("FFFFFFFF"));
+
+    [Fact]
+    public void InstalledInfoOffersOnlyRealKlidsThatInstalledAlsoHas()
+    {
+        var installed = _layouts.Installed().Select(t => t.Id).ToList();
+
+        Assert.All(_layouts.InstalledInfo(), i => Assert.Contains(i.Id, installed));
+    }
 }

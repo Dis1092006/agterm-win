@@ -27,4 +27,16 @@ public class KlidTests
     [Fact]
     public void SignExtendedHandleUsesItsLowThirtyTwoBits() =>
         Assert.Equal("00010409", Klid.FromHandle(unchecked((nint)(long)(int)0xF0020409), id => id == "0002" ? "00010409" : null));
+
+    [Fact]
+    public void ResolvedVariantHasARealKlid() =>
+        Assert.Equal(new LayoutId("00010409", true), Klid.Resolve(0xF0020409, id => id == "0002" ? "00010409" : null));
+
+    [Fact]
+    public void UnresolvedVariantIsTemporary() =>
+        Assert.Equal(new LayoutId("F0020409", false), Klid.Resolve(0xF0020409, _ => null));
+
+    [Fact]
+    public void OrdinaryLayoutHasARealKlid() =>
+        Assert.Equal(new LayoutId("00000419", true), Klid.Resolve(0x04190419, _ => null));
 }

@@ -10,12 +10,13 @@ public sealed class WindowsKeyboardLayouts : IKeyboardLayouts
     private const uint SwitchTimeoutMs = 200;
 
     public IReadOnlyList<ILayoutTable> Installed() =>
-        InstalledLayouts.Handles().Select(h => (ILayoutTable)new WindowsLayoutTable(h.Klid, h.Hkl)).ToList();
+        InstalledLayouts.Selectable().Select(h => (ILayoutTable)new WindowsLayoutTable(h.Klid, h.Hkl)).ToList();
 
+    /// <summary>Only layouts with a real KLID: Settings saves the ids from this list.</summary>
     public IReadOnlyList<KeyboardLayoutInfo> InstalledInfo() =>
-        InstalledLayouts.Handles().Select(h => new KeyboardLayoutInfo(h.Klid, DisplayName(h.Klid))).ToList();
+        LayoutList.Offered(InstalledLayouts.Selectable()).Select(h => new KeyboardLayoutInfo(h.Klid, DisplayName(h.Klid))).ToList();
 
-    public string? ActiveId()
+    public ActiveLayout? Active()
     {
         var focus = FocusWindow();
         if (focus == 0)
@@ -23,20 +24,21 @@ public sealed class WindowsKeyboardLayouts : IKeyboardLayouts
             return null;
         }
         var hkl = KeyboardNative.GetKeyboardLayout(KeyboardNative.GetWindowThreadProcessId(focus, out _));
-        return Klid.FromHandle(hkl, KeyboardRegistry.KlidOfLayoutId);
+        return new ActiveLayout(Klid.FromHandle(hkl, KeyboardRegistry.KlidOfLayoutId), LayoutHandle.ProfileOf(hkl));
     }
 
-    public bool Activate(string id)
+    public bool Activate(string id) => Request(handles => LayoutList.HandleForKlid(handles, id));
+
+    public bool ActivateProfile(string profile) => Request(handles => LayoutList.HandleForProfile(handles, profile));
+
+    private static bool Request(Func<IReadOnlyList<LayoutHandle>, nint?> choose)
     {
-        var installed = InstalledLayouts.Handles()
-            .Where(h => string.Equals(h.Klid, id, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        if (installed.Count == 0)
+        if (choose(InstalledLayouts.All()) is not { } hkl)
         {
             return false;
         }
         var focus = FocusWindow();
-        return focus != 0 && OwnedByThisProcess(focus) && RequestSwitch(focus, installed[0].Hkl);
+        return focus != 0 && OwnedByThisProcess(focus) && RequestSwitch(focus, hkl);
     }
 
     /// <summary>The focus window belongs to the calling UI thread, so this is a direct window-procedure call; the timeout only bounds a focus window on another thread of the process.</summary>

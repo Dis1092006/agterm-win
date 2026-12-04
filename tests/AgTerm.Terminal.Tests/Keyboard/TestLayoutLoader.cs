@@ -17,25 +17,36 @@ public sealed class TestLayoutLoader : IDisposable
 
     public bool LoadedByThisHelper => _loaded != 0;
 
-    /// <summary>Skips the calling test when the layout is neither installed nor loadable here.</summary>
+    /// <summary>Skips the calling test when the layout is neither installed nor loaded by this call.</summary>
     public static TestLayoutLoader Require(string klid)
     {
-        if (InstalledLayouts.Handles().Any(h => string.Equals(h.Klid, klid, StringComparison.OrdinalIgnoreCase)))
+        var before = InstalledLayouts.All();
+        if (before.Any(h => string.Equals(h.Klid, klid, StringComparison.OrdinalIgnoreCase)))
         {
             return new TestLayoutLoader(0);
         }
-        var hkl = LoadKeyboardLayoutW(klid, KlfNoTellShell);
-        SkipTestException.If(hkl == 0, $"Keyboard layout {klid} is not installed and cannot be loaded here.");
-        return new TestLayoutLoader(hkl);
+        var returned = LoadKeyboardLayoutW(klid, KlfNoTellShell);
+        var ours = IsLoadedByHelper(klid, returned, before.Select(h => h.Hkl).ToList(), KlidOfHandle);
+        SkipTestException.If(!ours, $"Keyboard layout {klid} is not installed and was not loaded here.");
+        return new TestLayoutLoader(returned);
     }
+
+    /// <summary>LoadKeyboardLayout may hand back the system default layout when the requested one is unavailable; unloading that would remove a layout the user has.</summary>
+    internal static bool IsLoadedByHelper(string requestedKlid, nint returned, IReadOnlyCollection<nint> before, Func<nint, string> klidOf) =>
+        returned != 0
+        && !before.Contains(returned)
+        && string.Equals(klidOf(returned), requestedKlid, StringComparison.OrdinalIgnoreCase);
 
     public void Dispose()
     {
-        if (_loaded != 0)
+        if (_loaded != 0 && !UnloadKeyboardLayout(_loaded))
         {
-            UnloadKeyboardLayout(_loaded);
+            throw new InvalidOperationException(
+                $"UnloadKeyboardLayout failed for handle 0x{unchecked((uint)_loaded):X8}; the layout stays loaded for the whole Windows session.");
         }
     }
+
+    private static string KlidOfHandle(nint hkl) => Klid.FromHandle(hkl, KeyboardRegistry.KlidOfLayoutId);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern nint LoadKeyboardLayoutW(string klid, uint flags);

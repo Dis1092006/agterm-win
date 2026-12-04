@@ -5,9 +5,13 @@ namespace AgTerm.Terminal.Keyboard;
 [SupportedOSPlatform("windows")]
 internal static class InstalledLayouts
 {
-    /// <summary>The handles in the order the system gives them, one per KLID: the automatic pair choice depends on that order.</summary>
-    public static IReadOnlyList<(nint Hkl, string Klid)> Handles() =>
-        LayoutList.FirstPerKlid(ListHandles().Select(hkl => (hkl, Klid.FromHandle(hkl, KeyboardRegistry.KlidOfLayoutId))));
+    /// <summary>Every input profile the system lists, in its order, IMEs and duplicates included: a restore must find the exact profile that was active.</summary>
+    public static IReadOnlyList<LayoutHandle> All() =>
+        LayoutList.Describe(ListHandles(), KeyboardRegistry.KlidOfLayoutId);
+
+    /// <summary>The layouts the feature converts between: no IMEs, one per KLID, in the order the system gives them (the automatic pair choice depends on that order).</summary>
+    public static IReadOnlyList<LayoutHandle> Selectable() =>
+        LayoutList.Selectable(All());
 
     private static IEnumerable<nint> ListHandles()
     {

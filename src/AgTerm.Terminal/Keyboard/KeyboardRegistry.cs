@@ -9,16 +9,20 @@ internal static class KeyboardRegistry
 {
     private const string LayoutsKey = @"SYSTEM\CurrentControlSet\Control\Keyboard Layouts";
 
-    /// <summary>Layout ids change only when a layout is installed, so the map is read once per process instead of at every key press.</summary>
-    private static readonly Lazy<IReadOnlyDictionary<string, string>> KlidByLayoutId = new(ReadKlidByLayoutId);
+    private static readonly LayoutIdCache KlidByLayoutId = new(SubKeyCount, ReadKlidByLayoutId);
 
-    public static string? KlidOfLayoutId(string layoutId) =>
-        KlidByLayoutId.Value.TryGetValue(layoutId, out var klid) ? klid : null;
+    public static string? KlidOfLayoutId(string layoutId) => KlidByLayoutId.Find(layoutId);
 
     public static string? Value(string klid, string name)
     {
         using var layout = Registry.LocalMachine.OpenSubKey($@"{LayoutsKey}\{klid}");
         return layout?.GetValue(name) as string;
+    }
+
+    private static int SubKeyCount()
+    {
+        using var layouts = Registry.LocalMachine.OpenSubKey(LayoutsKey);
+        return layouts?.SubKeyCount ?? 0;
     }
 
     private static IReadOnlyDictionary<string, string> ReadKlidByLayoutId()
