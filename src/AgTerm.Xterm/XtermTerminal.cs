@@ -172,8 +172,9 @@ public sealed class XtermTerminal
                 BufferChanged?.Invoke(alternate);
                 break;
             case "layoutStep" when IsCurrentGeneration(msg.Generation)
-                    && ParseStep(msg.Step) is { } step && msg.TextBeforeCursor is { } textBeforeCursor:
-                LayoutStepRequested?.Invoke(step, new LineSnapshot(textBeforeCursor, msg.LineWrapped == true));
+                    && ParseStep(msg.Step) is { } step && msg.TextBeforeCursor is { } textBeforeCursor
+                    && msg.LineWrapped is { } lineWrapped:
+                LayoutStepRequested?.Invoke(step, new LineSnapshot(textBeforeCursor, lineWrapped));
                 break;
             case "data" when msg.Data is not null:
                 DataReceived?.Invoke(msg.Data);

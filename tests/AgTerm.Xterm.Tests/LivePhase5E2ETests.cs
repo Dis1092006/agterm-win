@@ -21,6 +21,8 @@ public class Phase5ActionCoverageTests
     {
         Bound,
         Keyless,
+        /// <summary>A Windows-only action: no upstream chord, a Windows default.</summary>
+        BoundOnWindowsOnly,
     }
 
     /// <param name="UpstreamDefaultChord">what BuiltinAction.DefaultChord ships, i.e. macOS.</param>
@@ -83,6 +85,8 @@ public class Phase5ActionCoverageTests
         new(BuiltinAction.Dashboard, ActionDisposition.Implemented, ChordDisposition.Bound, "cmd+shift+g", "cmd+shift+g", "ctrl+shift+g"),
         new(BuiltinAction.EditFlaggedSessions, ActionDisposition.Implemented, ChordDisposition.Keyless, null, null, null),
         new(BuiltinAction.EditFocusedWorkspaces, ActionDisposition.Implemented, ChordDisposition.Keyless, null, null, null),
+        new(BuiltinAction.ConvertLayout, ActionDisposition.Implemented, ChordDisposition.BoundOnWindowsOnly, null, "pause", "pause"),
+        new(BuiltinAction.RevertLayout, ActionDisposition.Implemented, ChordDisposition.BoundOnWindowsOnly, null, "shift+pause", "shift+pause"),
     ];
 
     public static IEnumerable<object?[]> ActionRows => Coverage.Select(row => new object?[]
@@ -98,7 +102,7 @@ public class Phase5ActionCoverageTests
     [Fact]
     public void Coverage_table_contains_each_builtin_action_once_with_an_explicit_disposition()
     {
-        Assert.Equal(46, Coverage.Length);
+        Assert.Equal(48, Coverage.Length);
         Assert.Equal(Coverage.Length, Coverage.Select(row => row.Action).Distinct().Count());
         Assert.Equal(BuiltinActions.All, Coverage.Select(row => row.Action).ToArray());
         Assert.All(Coverage, row => Assert.Equal(ActionDisposition.Implemented, row.Disposition));
@@ -160,6 +164,18 @@ public class Phase5ActionCoverageTests
             Assert.NotNull(upstreamDefault);
             Assert.NotNull(defaultKeymapChord);
             Assert.Equal(expectedUpstreamDefaultChord, upstreamDefault.Value.DisplayString);
+            Assert.Equal(expectedWindowsDefaultChord, defaultKeymapChord.Value.DisplayString);
+            Assert.Equal(
+                expectedEffectiveWindowsChord,
+                Display(WindowsChordDecoder.Effective(defaultKeymapChord.Value)));
+        }
+        else if (chordDisposition == ChordDisposition.BoundOnWindowsOnly)
+        {
+            Assert.Null(expectedUpstreamDefaultChord);
+            Assert.NotNull(expectedWindowsDefaultChord);
+            Assert.NotNull(expectedEffectiveWindowsChord);
+            Assert.Null(upstreamDefault);
+            Assert.NotNull(defaultKeymapChord);
             Assert.Equal(expectedWindowsDefaultChord, defaultKeymapChord.Value.DisplayString);
             Assert.Equal(
                 expectedEffectiveWindowsChord,

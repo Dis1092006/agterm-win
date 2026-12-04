@@ -18,6 +18,8 @@ public static class ModalActionGate
         BuiltinAction.DecreaseFontSize or
         BuiltinAction.ResetFontSize => true,
         BuiltinAction.Dashboard => !zoomActive,
+        // a layout step runs in the focused terminal: zoom keeps it, the dashboard covers it
+        BuiltinAction.ConvertLayout or BuiltinAction.RevertLayout => !dashboardOpen,
         _ => UiActionsEnabled(zoomActive, dashboardOpen),
     };
 

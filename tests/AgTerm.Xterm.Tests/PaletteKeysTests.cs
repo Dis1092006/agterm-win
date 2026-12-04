@@ -53,6 +53,16 @@ public sealed class PaletteKeysTests
         Assert.False(PaletteKeys.ClosesPaletteFirst(action));
     }
 
+    // Pause passes from the palette query to the window, where the layout actions do nothing: it must
+    // not close the palette on the way
+    [Theory]
+    [InlineData(BuiltinAction.ConvertLayout)]
+    [InlineData(BuiltinAction.RevertLayout)]
+    public void A_layout_action_keeps_the_open_palette(BuiltinAction action)
+    {
+        Assert.False(PaletteKeys.ClosesPaletteFirst(action));
+    }
+
     [Theory]
     [InlineData(BuiltinAction.NewSession)]
     [InlineData(BuiltinAction.ToggleSidebar)]

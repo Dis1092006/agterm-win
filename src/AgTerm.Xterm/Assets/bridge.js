@@ -3563,7 +3563,8 @@ function openPane(paneId, opts) {
       resetCustomLeader();
       const step = layoutStepOf(chord);
       if (step) {
-        postLayoutStep(paneId, term, step);
+        // a held key would convert one more word every repeat; each press is one step
+        if (!ev.repeat) postLayoutStep(paneId, term, step);
       } else {
         post({
           type: "chord",
@@ -4123,6 +4124,7 @@ window.agterm = {
         ctrlKey: !!opts.ctrlKey,
         altKey: !!opts.altKey,
         shiftKey: !!opts.shiftKey,
+        repeat: !!opts.repeat,
         cancelable: true,
       });
       const code = window.agterm.syntheticKeyCodeFromKey(opts.key);

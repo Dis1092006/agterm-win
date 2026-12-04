@@ -311,6 +311,8 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
             case BuiltinAction.IncreaseFontSize: Bind("increase_font_size:1"); break;
             case BuiltinAction.DecreaseFontSize: Bind("decrease_font_size:1"); break;
             case BuiltinAction.ResetFontSize: Bind("reset_font_size"); break;
+            // a plain chord carries no screen text, so it cannot run a step; the step runs from layoutStep
+            case BuiltinAction.ConvertLayout or BuiltinAction.RevertLayout: break;
             case { } action: ((App)Application.Current).DispatchQuickBuiltin(action); break;
         }
     }

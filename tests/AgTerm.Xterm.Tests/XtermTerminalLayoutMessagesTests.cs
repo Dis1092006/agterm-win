@@ -96,7 +96,7 @@ public class XtermTerminalLayoutMessagesTests
     }
 
     [Fact]
-    public async Task A_missing_wrapped_flag_reads_as_not_wrapped()
+    public async Task A_missing_wrapped_flag_drops_the_message()
     {
         var (host, page, terminal) = await BootAsync();
         await PublishAsync(page, 7);
@@ -105,7 +105,7 @@ public class XtermTerminalLayoutMessagesTests
 
         host.RaiseMessage("""{"type":"layoutStep","paneId":"p1","generation":7,"step":"convert","textBeforeCursor":"x"}""");
 
-        Assert.Equal(new LineSnapshot("x", false), Assert.Single(seen));
+        Assert.Empty(seen);
     }
 
     [Fact]

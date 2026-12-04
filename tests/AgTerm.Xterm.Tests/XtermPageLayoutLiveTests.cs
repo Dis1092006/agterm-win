@@ -178,6 +178,37 @@ public class XtermPageLayoutLiveTests
     }
 
     [Fact]
+    public async Task A_held_layout_chord_is_consumed_but_runs_one_step_per_press()
+    {
+        var (page, view) = await BootPageAsync();
+        var terminal = await _webView.RunAsync(_ => page.OpenTerminalAsync("layout-repeat"));
+        var steps = new EventRecorder<LayoutStep>();
+        var chords = new EventRecorder<PhysicalChord>();
+        var typed = new EventRecorder<string>();
+        var keystrokes = new EventRecorder<string>();
+        terminal.LayoutStepRequested += (step, _) => steps.Add(step);
+        terminal.DataReceived += typed.Add;
+        terminal.KeyTyped += (code, _, _, _, _, _) => keystrokes.Add(code);
+        page.ChordPressed += (_, chord) => chords.Add(chord);
+        await _webView.RunAsync(_ => page.SetHotkeyManifestAsync(LayoutManifest()));
+
+        await RunScriptAsync(view,
+            "(() => {" +
+            "agterm.dispatchKey(\"layout-repeat\", {key:\"Pause\", code:\"Pause\", repeat:true});" +
+            "agterm.dispatchKey(\"layout-repeat\", {key:\"Pause\", code:\"Pause\", repeat:true});" +
+            "agterm.dispatchKey(\"layout-repeat\", {key:\"Pause\", code:\"Pause\"});" +
+            "agterm.dispatchKey(\"layout-repeat\", {key:\"Pause\", code:\"Pause\", repeat:true});" +
+            "})()");
+        await WaitForCountAsync(steps, 1);
+        await Task.Delay(300);
+
+        Assert.Equal([LayoutStep.Convert], steps);
+        Assert.Empty(chords);
+        Assert.Empty(typed);
+        Assert.Empty(keystrokes);
+    }
+
+    [Fact]
     public async Task A_builtin_chord_that_is_not_a_layout_chord_still_posts_chord()
     {
         var (page, view) = await BootPageAsync();

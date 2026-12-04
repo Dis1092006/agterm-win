@@ -54,24 +54,26 @@ public class WindowCommandRouterTests
         BuiltinAction.LastSession,
         BuiltinAction.EditFlaggedSessions,
         BuiltinAction.EditFocusedWorkspaces,
+        BuiltinAction.ConvertLayout,
+        BuiltinAction.RevertLayout,
     ];
 
     [Fact]
     public void ActionImplementations_covers_all_builtin_actions_with_correct_implemented_state()
     {
-        // --- all 46 distinct enum members ---
+        // --- all 48 distinct enum members ---
         var all = BuiltinActions.All;
-        Assert.Equal(46, all.Count);
-        Assert.Equal(46, all.Distinct().Count());
+        Assert.Equal(48, all.Count);
+        Assert.Equal(48, all.Distinct().Count());
 
-        // --- test data covers exactly those 46 members ---
+        // --- test data covers exactly those 48 members ---
         var expected = ImplementedActions.ToHashSet();
-        Assert.Equal(46, expected.Count);
+        Assert.Equal(48, expected.Count);
         Assert.Equal(expected, all.ToHashSet());
 
-        // --- ActionImplementations has exactly the 46 keys, each once ---
+        // --- ActionImplementations has exactly the 48 keys, each once ---
         var map = WindowCommandRouter.ActionImplementations;
-        Assert.Equal(46, map.Count);
+        Assert.Equal(48, map.Count);
         Assert.Equal(expected, map.Keys.ToHashSet());
 
         // --- each expected Implemented value matches ---
@@ -82,6 +84,53 @@ public class WindowCommandRouterTests
                 $"ActionImplementations is missing {action}");
             Assert.Equal(expectedValue, actual);
         }
+    }
+
+    // ---------------------------------------------------------------------------
+    // convert_layout and revert_layout: a step needs the page's screen text, so the window handler
+    // only reports the chord as handled
+    // ---------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(BuiltinAction.ConvertLayout)]
+    [InlineData(BuiltinAction.RevertLayout)]
+    public async Task The_layout_actions_report_the_chord_as_handled_and_do_nothing(BuiltinAction action)
+    {
+        Assert.True(WindowCommandRouter.ActionImplementations[action]);
+        var router = new WindowCommandRouter(AllNoOpHandlers(replace: action, replacement: WindowCommandHandler.Handled));
+
+        Assert.Equal(new WindowCommandState(Implemented: true, CanExecute: true), router.GetState(action));
+        Assert.True(await router.ExecuteAsync(action));
+        Assert.True(WindowCommandHandler.Handled.ExecuteAsync().IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public void The_manifest_the_window_builds_carries_the_layout_chords_of_the_keymap()
+    {
+        bool Implemented(BuiltinAction action) =>
+            WindowCommandRouter.ActionImplementations.TryGetValue(action, out var implemented) && implemented;
+        var (remapped, _) = KeymapParser.Parse("map alt+l convert_layout");
+
+        var defaults = new HotkeyRouter(Keymap.Empty).CreateManifest(3, Implemented);
+        var moved = new HotkeyRouter(remapped).CreateManifest(4, Implemented);
+
+        Assert.Equal(
+            [new LayoutChord(false, false, false, "pause", "convert"), new LayoutChord(false, false, true, "pause", "revert")],
+            defaults.LayoutChords);
+        Assert.Equal(
+            [new LayoutChord(false, true, false, "l", "convert"), new LayoutChord(false, false, true, "pause", "revert")],
+            moved.LayoutChords);
+        Assert.All(moved.LayoutChords!, chord =>
+            Assert.Contains(new PhysicalChord(chord.Ctrl, chord.Alt, chord.Shift, chord.Key), moved.BuiltinSingles));
+    }
+
+    [Fact]
+    public void The_settings_chords_added_to_the_manifest_leave_the_layout_chords_alone()
+    {
+        var router = new HotkeyRouter(Keymap.Empty);
+        var manifest = router.CreateManifest(1, _ => true);
+
+        Assert.Equal(manifest.LayoutChords, SettingsShortcuts.AddToManifest(Keymap.Empty, manifest).LayoutChords);
     }
 
     // ---------------------------------------------------------------------------

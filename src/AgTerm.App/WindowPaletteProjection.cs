@@ -41,6 +41,13 @@ public static class WindowPaletteProjection
         BuiltinAction.CustomCommandPalette,
     ];
 
+    // a layout step needs the screen text of a key press, so it has no palette row
+    private static readonly HashSet<BuiltinAction> ChordOnlyActions =
+    [
+        BuiltinAction.ConvertLayout,
+        BuiltinAction.RevertLayout,
+    ];
+
     public static WindowPaletteSnapshot Create(
         WindowPaletteMode mode,
         AppStore store,
@@ -245,7 +252,7 @@ public static class WindowPaletteProjection
         Keymap keymap,
         Func<BuiltinAction, WindowCommandState> stateProvider) =>
         BuiltinActions.All
-            .Where(action => !PaletteLaunchers.Contains(action))
+            .Where(action => !PaletteLaunchers.Contains(action) && !ChordOnlyActions.Contains(action))
             // nothing marked means nothing to apply the filter to
             .Where(action => action != BuiltinAction.ToggleWorkspaceFilter || store.FocusedWorkspaceIds.Count > 0)
             // upstream hasSessions and hasCurrentWorkspace (a2552826)
