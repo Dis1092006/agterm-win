@@ -18,7 +18,8 @@ public sealed class SettingsEditorTests : IDisposable
             SettingsEditor.Tabs);
         // shownInterfaceElements has no row of its own: the hiddenInterfaceElements control edits both lists;
         // htmlOverlayZoom has no row upstream either: the font keys and commands over a page step it
-        var deferred = new[] { "compactToolbar", "shownInterfaceElements", "htmlOverlayZoom" };
+        // layoutConversionPair is an array of two layouts and its control does not exist yet; the row replaces this entry
+        var deferred = new[] { "compactToolbar", "shownInterfaceElements", "htmlOverlayZoom", "layoutConversionPair" };
         var fields = typeof(AppSettings).GetProperties()
             .Select(property => property.GetCustomAttributes(typeof(System.Text.Json.Serialization.JsonPropertyNameAttribute), false)
                 .OfType<System.Text.Json.Serialization.JsonPropertyNameAttribute>().SingleOrDefault()?.Name)
