@@ -477,7 +477,7 @@ a layoutStep message whose generation is not HotkeyGeneration -> LayoutStepReque
 
 - [x] **Step 1: Failing tests** for `LayoutPairChoice`: a saved pair of installed layouts shows as that pair; a saved layout that is not installed shows as Automatic; Automatic gives `null`; picking the layout already in the other list swaps the two; with fewer than two installed layouts the pair choice is disabled.
 - [x] **Step 2: Fail. Step 3: Implement the model, then the control**: a radio choice Automatic / Pair and two combo boxes with `DisplayName`.
-- [ ] **Step 4: Manual check**: change the pair in Settings, see `settings.json`, convert a word with three layouts installed.
+- [x] **Step 4: Manual check**: change the pair in Settings, see `settings.json`, convert a word with three layouts installed.
 - [x] **Step 5: Skill and PLATFORM-NOTES** describe the setting; plugin and app versions; move this plan and the design to `docs/plans/completed/`; commit; PR.
 
 ---
