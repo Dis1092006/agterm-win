@@ -1,3 +1,4 @@
+using AgTerm.Core.Input;
 using AgTerm.Core.Install;
 using AgTerm.Core.Keymap;
 using AgTerm.Core.Model;
@@ -39,6 +40,7 @@ internal sealed class SettingsWindow : Window
     private StackPanel shortcutRows = new() { Spacing = 8 };
     private readonly KeybindingsController keybindings = new();
     private IReadOnlyList<string>? fontFamilies;
+    private IReadOnlyList<KeyboardLayoutInfo>? installedLayouts;
     private bool busy;
     private bool closed;
 
@@ -375,11 +377,14 @@ internal sealed class SettingsWindow : Window
                 }
                 row.Children.Add(interfaceChoices);
                 break;
+            case SettingControl.LayoutPair:
+                row.Children.Add(LayoutPairControl(id));
+                break;
             case SettingControl.Unavailable:
                 row.Children.Add(new ToggleSwitch { IsEnabled = false, IsOn = editor.Draft.InheritGlobalGhosttyConfig == true });
                 break;
         }
-        if (field.Editable && field.Control != SettingControl.Interface &&
+        if (field.Editable && field.Control is not (SettingControl.Interface or SettingControl.LayoutPair) &&
             (field.Control != SettingControl.Theme || editor.Draft.FollowSystemAppearance != true))
         {
             var reset = Button("Use default", id + "-default");
@@ -391,6 +396,42 @@ internal sealed class SettingsWindow : Window
         if (editor.HintFor(field, agentResume()) is { } hint)
             panel.Children.Add(new TextBlock { Text = hint, TextWrapping = TextWrapping.Wrap, Opacity = 0.75 });
         return panel;
+    }
+
+    private FrameworkElement LayoutPairControl(string id)
+    {
+        installedLayouts ??= new AgTerm.Terminal.Keyboard.WindowsKeyboardLayouts().InstalledInfo();
+        var choice = editor.LayoutPair(installedLayouts);
+        var panel = new StackPanel { Spacing = 8 };
+        var automatic = new RadioButton { Content = "Automatic", GroupName = id, IsChecked = choice.IsAutomatic };
+        var pair = new RadioButton { Content = "Pair", GroupName = id, IsChecked = !choice.IsAutomatic,
+            IsEnabled = choice.CanChoosePair };
+        Identify(automatic, id + "-automatic", "Automatic");
+        Identify(pair, id + "-pair", "Pair");
+        automatic.Click += async (_, _) => await RunAsync(() => editor.SetLayoutConversionPairAsync(choice.SelectAutomatic().ToSetting()), id + "-automatic");
+        pair.Click += async (_, _) => await RunAsync(() => editor.SetLayoutConversionPairAsync(choice.SelectPair().ToSetting()), id + "-pair");
+        panel.Children.Add(automatic);
+        panel.Children.Add(pair);
+        panel.Children.Add(LayoutCombo(id + "-first", "First layout", choice, choice.First, choice.PickFirst));
+        panel.Children.Add(LayoutCombo(id + "-second", "Second layout", choice, choice.Second, choice.PickSecond));
+        return panel;
+    }
+
+    private ComboBox LayoutCombo(string id, string label, LayoutPairChoice choice, string? selectedId,
+        Func<string, LayoutPairChoice> pick)
+    {
+        var combo = new ComboBox { MaxWidth = 380, HorizontalAlignment = HorizontalAlignment.Left,
+            IsEnabled = !choice.IsAutomatic, ItemsSource = choice.Options,
+            DisplayMemberPath = nameof(KeyboardLayoutInfo.DisplayName) };
+        combo.SelectedItem = choice.Options.FirstOrDefault(option => option.Id == selectedId);
+        Identify(combo, id, label);
+        combo.SelectionChanged += async (_, _) =>
+        {
+            if (closed || !combo.IsLoaded) return;
+            if (combo.SelectedItem is KeyboardLayoutInfo picked)
+                await RunAsync(() => editor.SetLayoutConversionPairAsync(pick(picked.Id).ToSetting()), id);
+        };
+        return combo;
     }
 
     private async Task RunAsync(Func<Task> operation, string? focusId = null)

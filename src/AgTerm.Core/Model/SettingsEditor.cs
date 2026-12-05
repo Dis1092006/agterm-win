@@ -1,11 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using AgTerm.Core.Input;
 using AgTerm.Core.Install;
 using AgTerm.Core.Protocol;
 
 namespace AgTerm.Core.Model;
 
-public enum SettingControl { Toggle, Number, Choice, Font, Theme, Color, Directory, Interface, Unavailable }
+public enum SettingControl { Toggle, Number, Choice, Font, Theme, Color, Directory, Interface, LayoutPair, Unavailable }
 
 public sealed record SettingChoice(string? Value, string Label);
 
@@ -55,6 +56,8 @@ public sealed class SettingsEditor
         new("flaggedViewLayout", "General", "Flagged view layout", SettingControl.Choice,
             Choices: [new(null, FlaggedViewLayout.Flat.DisplayName()), new("plain", FlaggedViewLayout.Plain.DisplayName()),
                 new("tree", FlaggedViewLayout.Tree.DisplayName())]),
+        new("layoutConversionPair", "General", "Layout conversion", SettingControl.LayoutPair,
+            Hint: "The two keyboard layouts Pause converts the last typed word between. Automatic picks them from what was typed."),
         new("restoreScrollback", "General", "Restore saved pane output", SettingControl.Toggle, true),
         new("closeOnShellExit", "General", "Close a shell pane on exit", SettingControl.Choice, "graceful",
             Choices: [new(null, "Default (Successful exit only)"), new("graceful", "Successful exit only"),
@@ -213,6 +216,13 @@ public sealed class SettingsEditor
         if (!visible) hidden.Add(element.RawValue());
         return settings with { HiddenInterfaceElements = hidden.Count == 0 ? null : hidden };
     });
+
+    public LayoutPairChoice LayoutPair(IReadOnlyList<KeyboardLayoutInfo> installed) =>
+        new(Draft.LayoutConversionPair, installed);
+
+    /// <summary>Null is Automatic: the key is dropped from the file.</summary>
+    public Task SetLayoutConversionPairAsync(IReadOnlyList<string>? pair) =>
+        ChangeAsync(settings => settings with { LayoutConversionPair = pair });
 
     public Task ResetAgentStatusAsync() => ChangeAsync(settings => settings with
     {
