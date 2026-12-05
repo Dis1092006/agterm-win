@@ -171,6 +171,7 @@ public sealed class SettingsSnapshot
         {
             HiddenInterfaceElements = settings.HiddenInterfaceElements?.ToArray().AsReadOnly(),
             ShownInterfaceElements = settings.ShownInterfaceElements?.ToArray().AsReadOnly(),
+            LayoutConversionPair = settings.LayoutConversionPair?.ToArray().AsReadOnly(),
         };
     }
 
