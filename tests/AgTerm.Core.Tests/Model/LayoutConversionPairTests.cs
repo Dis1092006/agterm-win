@@ -107,6 +107,20 @@ public sealed class LayoutConversionPairTests : IDisposable
     }
 
     [Fact]
+    public void A_string_that_is_not_valid_text_reads_as_absent_and_keeps_the_other_settings()
+    {
+        File.WriteAllText(Store.FilePath, """{"fontSize":17,"layoutConversionPair":["\uD800","00000419"]}""");
+
+        var strict = Store.ReadStrict().Settings;
+        var startup = Store.Load();
+
+        Assert.Null(strict.LayoutConversionPair);
+        Assert.Equal(17, strict.FontSize);
+        Assert.Null(startup.LayoutConversionPair);
+        Assert.Equal(17, startup.FontSize);
+    }
+
+    [Fact]
     public void A_json_null_reads_as_absent()
     {
         File.WriteAllText(Store.FilePath, """{"layoutConversionPair":null,"fontSize":15}""");
