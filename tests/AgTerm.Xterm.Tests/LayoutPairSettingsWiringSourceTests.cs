@@ -17,6 +17,33 @@ public sealed class LayoutPairSettingsWiringSourceTests
     }
 
     [Fact]
+    public void The_radios_save_when_checked_so_arrow_keys_save_too_and_building_the_row_does_not()
+    {
+        var control = ControlSource();
+
+        Assert.Contains("automatic.Checked +=", control);
+        Assert.Contains("pair.Checked +=", control);
+        Assert.DoesNotContain("automatic.Click +=", control);
+        Assert.DoesNotContain("pair.Click +=", control);
+        Assert.Contains("closed || !automatic.IsLoaded", control);
+        Assert.Contains("closed || !pair.IsLoaded", control);
+    }
+
+    [Fact]
+    public void A_failing_layout_lookup_gives_an_empty_list_and_is_traced()
+    {
+        var source = Source();
+        var method = source.IndexOf("IReadOnlyList<KeyboardLayoutInfo> InstalledLayoutsOrEmpty()", StringComparison.Ordinal);
+        Assert.True(method >= 0, "SettingsWindow has no guarded layout lookup.");
+        var body = source[method..source.IndexOf("private ", method + 10, StringComparison.Ordinal)];
+
+        Assert.Contains("catch (Exception", body);
+        Assert.Contains("Trace.TraceError", body);
+        Assert.Contains("InstalledInfo()", body);
+        Assert.Contains("InstalledLayoutsOrEmpty()", ControlSource());
+    }
+
+    [Fact]
     public void Layouts_come_from_the_system_list_and_are_shown_by_display_name()
     {
         var source = Source();

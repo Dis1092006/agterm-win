@@ -400,7 +400,7 @@ internal sealed class SettingsWindow : Window
 
     private FrameworkElement LayoutPairControl(string id)
     {
-        installedLayouts ??= new AgTerm.Terminal.Keyboard.WindowsKeyboardLayouts().InstalledInfo();
+        installedLayouts ??= InstalledLayoutsOrEmpty();
         var choice = editor.LayoutPair(installedLayouts);
         var panel = new StackPanel { Spacing = 8 };
         var automatic = new RadioButton { Content = "Automatic", GroupName = id, IsChecked = choice.IsAutomatic };
@@ -408,8 +408,16 @@ internal sealed class SettingsWindow : Window
             IsEnabled = choice.CanChoosePair };
         Identify(automatic, id + "-automatic", "Automatic");
         Identify(pair, id + "-pair", "Pair");
-        automatic.Click += async (_, _) => await RunAsync(() => editor.SetLayoutConversionPairAsync(choice.SelectAutomatic().ToSetting()), id + "-automatic");
-        pair.Click += async (_, _) => await RunAsync(() => editor.SetLayoutConversionPairAsync(choice.SelectPair().ToSetting()), id + "-pair");
+        automatic.Checked += async (_, _) =>
+        {
+            if (closed || !automatic.IsLoaded) return;
+            await RunAsync(() => editor.SetLayoutConversionPairAsync(choice.SelectAutomatic().ToSetting()), id + "-automatic");
+        };
+        pair.Checked += async (_, _) =>
+        {
+            if (closed || !pair.IsLoaded) return;
+            await RunAsync(() => editor.SetLayoutConversionPairAsync(choice.SelectPair().ToSetting()), id + "-pair");
+        };
         panel.Children.Add(automatic);
         panel.Children.Add(pair);
         panel.Children.Add(LayoutCombo(id + "-first", "First layout", choice, choice.First, choice.PickFirst));
@@ -454,6 +462,16 @@ internal sealed class SettingsWindow : Window
                 RenderTab(focusId);
                 ShowError(failure);
             }
+        }
+    }
+
+    private static IReadOnlyList<KeyboardLayoutInfo> InstalledLayoutsOrEmpty()
+    {
+        try { return new AgTerm.Terminal.Keyboard.WindowsKeyboardLayouts().InstalledInfo(); }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError($"Settings window: installed keyboard layouts: {ex}");
+            return [];
         }
     }
 

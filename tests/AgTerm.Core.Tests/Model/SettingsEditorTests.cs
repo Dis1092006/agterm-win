@@ -28,6 +28,18 @@ public sealed class SettingsEditorTests : IDisposable
     }
 
     [Fact]
+    public void Layout_conversion_row_sits_in_General_directly_after_copy_on_select()
+    {
+        var general = SettingsEditor.Fields.Where(field => field.Tab == "General").ToList();
+        var copyOnSelect = general.FindIndex(field => field.Key == "copyOnSelect");
+
+        var row = general[copyOnSelect + 1];
+
+        Assert.Equal("layoutConversionPair", row.Key);
+        Assert.Equal(SettingControl.LayoutPair, row.Control);
+    }
+
+    [Fact]
     public void Taskbar_flash_picker_offers_only_off_and_once_in_notifications()
     {
         var field = Assert.Single(SettingsEditor.Fields, field => field.Key == "dockBounce");
