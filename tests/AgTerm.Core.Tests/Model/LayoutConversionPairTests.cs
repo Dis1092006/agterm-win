@@ -120,6 +120,91 @@ public sealed class LayoutConversionPairTests : IDisposable
         Assert.Equal(17, startup.FontSize);
     }
 
+    [Theory]
+    [InlineData("42")]
+    [InlineData("""["00000409","00000419"]""")]
+    [InlineData("""["no","such"]""")]
+    public async Task Automatic_removes_the_key_whatever_its_stored_value_is(string stored)
+    {
+        File.WriteAllText(Store.FilePath, $$"""{"fontSize":15,"layoutConversionPair":{{stored}}}""");
+        var editor = new SettingsEditor(new SettingsCoordinator(Store));
+
+        await editor.SetLayoutConversionPairAsync(null);
+
+        var saved = File.ReadAllText(Store.FilePath);
+        Assert.DoesNotContain("layoutConversionPair", saved);
+        Assert.Equal(15, Store.ReadStrict().Settings.FontSize);
+    }
+
+    [Theory]
+    [InlineData("""{"fontSize":15,"layoutConversionPair":42}""", true)]
+    [InlineData("""{"layoutConversionPair":["00000409","00000419"]}""", true)]
+    [InlineData("""{"fontSize":15}""", false)]
+    public void The_editor_knows_whether_the_file_has_the_key_whatever_its_value(string file, bool stored)
+    {
+        File.WriteAllText(Store.FilePath, file);
+
+        Assert.Equal(stored, new SettingsEditor(new SettingsCoordinator(Store)).HasStoredLayoutConversionPair);
+    }
+
+    [Fact]
+    public async Task The_editor_has_no_stored_pair_after_the_reset_and_has_one_after_a_pick()
+    {
+        File.WriteAllText(Store.FilePath, """{"layoutConversionPair":42}""");
+        var editor = new SettingsEditor(new SettingsCoordinator(Store));
+
+        await editor.SetLayoutConversionPairAsync(null);
+        Assert.False(editor.HasStoredLayoutConversionPair);
+
+        await editor.SetLayoutConversionPairAsync(["00000409", "00000419"]);
+        Assert.True(editor.HasStoredLayoutConversionPair);
+    }
+
+    [Fact]
+    public void A_reset_of_a_wrong_stored_value_is_not_a_conflict()
+    {
+        File.WriteAllText(Store.FilePath, """{"fontSize":15}""");
+        var baseline = Store.ReadStrict();
+        File.WriteAllText(Store.FilePath, """{"fontSize":15,"layoutConversionPair":42}""");
+
+        Store.Update(baseline, settings => settings, reset: ["layoutConversionPair"]);
+
+        Assert.DoesNotContain("layoutConversionPair", File.ReadAllText(Store.FilePath));
+    }
+
+    [Fact]
+    public void A_reset_of_a_valid_pair_written_after_the_snapshot_is_still_a_conflict()
+    {
+        File.WriteAllText(Store.FilePath, """{"layoutConversionPair":["00000409","00000419"]}""");
+        var baseline = Store.ReadStrict();
+        File.WriteAllText(Store.FilePath, """{"layoutConversionPair":["00000409","00000407"]}""");
+
+        Assert.Throws<SettingsConflictException>(() => Store.Update(baseline,
+            settings => settings with { LayoutConversionPair = null }, reset: ["layoutConversionPair"]));
+    }
+
+    [Fact]
+    public async Task A_change_of_another_field_leaves_a_wrong_value_untouched()
+    {
+        File.WriteAllText(Store.FilePath, """{"fontSize":15,"layoutConversionPair":42}""");
+        var editor = new SettingsEditor(new SettingsCoordinator(Store));
+
+        await editor.SetAsync("fontSize", 16d);
+
+        Assert.Contains("\"layoutConversionPair\":42", File.ReadAllText(Store.FilePath));
+    }
+
+    [Fact]
+    public async Task Automatic_with_no_key_leaves_the_file_as_it_was()
+    {
+        File.WriteAllText(Store.FilePath, """{"fontSize":15}""");
+        var editor = new SettingsEditor(new SettingsCoordinator(Store));
+
+        await editor.SetLayoutConversionPairAsync(null);
+
+        Assert.Equal("""{"fontSize":15}""", File.ReadAllText(Store.FilePath));
+    }
+
     [Fact]
     public void A_json_null_reads_as_absent()
     {

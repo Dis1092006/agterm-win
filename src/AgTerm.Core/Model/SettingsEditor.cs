@@ -24,6 +24,9 @@ public sealed class SettingsEditor
     private SettingsSnapshot baseline;
     public AppSettings Draft { get; private set; }
     public Exception? Error { get; private set; }
+    /// <summary>True when the file has the key, whatever its value: a value of the wrong shape shows as
+    /// Automatic but is still there until a reset removes it.</summary>
+    public bool HasStoredLayoutConversionPair => baseline.Document().ContainsKey("layoutConversionPair");
     public bool HasUnsavedChanges => !Draft.Equals(baseline.Settings);
     public static IReadOnlyList<string> Tabs { get; } =
         ["General", "Appearance", "Interface", "Notifications", "Agent Status", "Key Mapping"];
@@ -222,7 +225,8 @@ public sealed class SettingsEditor
 
     /// <summary>Null is Automatic: the key is dropped from the file.</summary>
     public Task SetLayoutConversionPairAsync(IReadOnlyList<string>? pair) =>
-        ChangeAsync(settings => settings with { LayoutConversionPair = pair });
+        ChangeAsync(settings => settings with { LayoutConversionPair = pair },
+            reset: pair is null ? ["layoutConversionPair"] : null);
 
     public Task ResetAgentStatusAsync() => ChangeAsync(settings => settings with
     {
@@ -231,18 +235,20 @@ public sealed class SettingsEditor
         StatusReset = null,
     });
 
-    private async Task ChangeAsync(Func<AppSettings, AppSettings> change)
+    private async Task ChangeAsync(Func<AppSettings, AppSettings> change, IReadOnlyCollection<string>? reset = null)
     {
         Draft = change(Draft);
-        await SaveAsync();
+        await SaveAsync(reset);
     }
 
-    public async Task SaveAsync()
+    public Task SaveAsync() => SaveAsync(null);
+
+    private async Task SaveAsync(IReadOnlyCollection<string>? reset)
     {
         try
         {
             var draft = Draft;
-            baseline = await coordinator.UpdateAsync(baseline, _ => draft);
+            baseline = await coordinator.UpdateAsync(baseline, _ => draft, reset: reset);
             Draft = baseline.Settings;
             Error = null;
         }

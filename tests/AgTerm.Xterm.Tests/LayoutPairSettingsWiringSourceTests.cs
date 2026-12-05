@@ -34,7 +34,7 @@ public sealed class LayoutPairSettingsWiringSourceTests
         var control = ControlSource();
 
         Assert.Contains("automatic.Click +=", control);
-        Assert.Contains("!choice.IsAutomatic || editor.Draft.LayoutConversionPair is null", control);
+        Assert.Contains("closed || !choice.IsAutomatic || !editor.HasStoredLayoutConversionPair", control);
         Assert.Contains("editor.SetLayoutConversionPairAsync(null)", control);
     }
 

@@ -79,8 +79,11 @@ public sealed class SettingsStore
     }
 
     /// <summary>Merge only fields changed from the editor's snapshot. Theme slots form one group.
-    /// Concurrent edits to that group or the same field require an explicit reload by the caller.</summary>
-    public SettingsSnapshot Update(SettingsSnapshot baseline, Func<AppSettings, AppSettings> change)
+    /// Concurrent edits to that group or the same field require an explicit reload by the caller.
+    /// A field named in <paramref name="reset"/> is removed from the file when the new settings have no value
+    /// for it, even if the stored value was of a wrong shape: the model reads that as absent, so no change shows.</summary>
+    public SettingsSnapshot Update(SettingsSnapshot baseline, Func<AppSettings, AppSettings> change,
+        IReadOnlyCollection<string>? reset = null)
     {
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(change);
@@ -97,6 +100,8 @@ public sealed class SettingsStore
                 changed.UnionWith(ThemeFields);
 
             var current = ReadStrictCore();
+            var stored = current.Document();
+            changed.UnionWith((reset ?? []).Where(field => !after.ContainsKey(field) && stored.ContainsKey(field)));
             var latest = ToDocument(current.Settings);
             var conflicts = changed.Where(field =>
                 !JsonNode.DeepEquals(latest[field], before[field]) &&
