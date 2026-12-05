@@ -8,7 +8,7 @@ public sealed class LayoutPairSettingsWiringSourceTests
     {
         var control = ControlSource();
 
-        Assert.Contains("editor.LayoutPair(installedLayouts)", control);
+        Assert.Contains("editor.LayoutPair(InstalledLayoutsOrEmpty())", control);
         Assert.Contains("editor.SetLayoutConversionPairAsync(choice.SelectAutomatic().ToSetting())", control);
         Assert.Contains("editor.SetLayoutConversionPairAsync(choice.SelectPair().ToSetting())", control);
         Assert.Contains("editor.SetLayoutConversionPairAsync(pick(picked.Id).ToSetting())", control);

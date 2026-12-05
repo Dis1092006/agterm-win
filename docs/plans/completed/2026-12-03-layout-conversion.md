@@ -47,7 +47,7 @@
 **Interfaces:**
 - Produces: the base key name `pause` in keymap chords; `PhysicalChord.Key == "pause"` from both the page and the window key path.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
 
 ```csharp
 // KeybindTests
@@ -61,10 +61,10 @@ Assert.Equal(new Chord(Modifiers.Shift, "pause"), Keybinds.Parse("shift+pause")!
 
 Live test `Pause_bound_to_a_builtin_chord_is_intercepted_and_not_sent_to_the_pty`: push an intercept table with `{key:"pause"}`, feed `\u001b[>5u`, `agterm.dispatchKey(pane, {key:'Pause', code:'Pause'})`, assert one chord with `Key == "pause"` and no `data`. A second dispatch with `code:''` gives the same chord (spec, check 7: the match must not depend on `code`).
 
-- [ ] **Step 2: Run them, see them fail** (`dotnet test tests/AgTerm.Core.Tests -m:1 --filter "FullyQualifiedName~Keymap"`).
-- [ ] **Step 3: Implement.** Add `"pause"` to `BindableNamedKeys`; `0x13 => "pause"`; `"pause" => "Pause"`; `case "Pause": return "pause";` in `normalizeKey`. Add the `keymapKeys` section to `windows-only.json`. If `KeymapCompatTests` pins the named-key set to upstream, extend it to read the new section.
-- [ ] **Step 4: Docs.** PLATFORM-NOTES "Windows-only extensions": `pause` is a Windows-only key name; a bound Pause no longer reaches the program in the pane (win32 record in a shell, `57362` under the kitty protocol). Skill `reference.md` lists `pause` among the named keys.
-- [ ] **Step 5: All tests pass; bump versions; commit.**
+- [x] **Step 2: Run them, see them fail** (`dotnet test tests/AgTerm.Core.Tests -m:1 --filter "FullyQualifiedName~Keymap"`).
+- [x] **Step 3: Implement.** Add `"pause"` to `BindableNamedKeys`; `0x13 => "pause"`; `"pause" => "Pause"`; `case "Pause": return "pause";` in `normalizeKey`. Add the `keymapKeys` section to `windows-only.json`. If `KeymapCompatTests` pins the named-key set to upstream, extend it to read the new section.
+- [x] **Step 4: Docs.** PLATFORM-NOTES "Windows-only extensions": `pause` is a Windows-only key name; a bound Pause no longer reaches the program in the pane (win32 record in a shell, `57362` under the kitty protocol). Skill `reference.md` lists `pause` among the named keys.
+- [x] **Step 5: All tests pass; bump versions; commit.**
 
 ---
 
@@ -81,14 +81,14 @@ No behavior change. Every write to a pane's pty goes through one gate.
 **Interfaces:**
 - Produces: `public bool WriteText(string text)` and `public bool Write(byte[] data)`. False when the session is disposed or the pipe write throws `IOException`. Today both cases return silently (`ConPtySession.cs:289-307`), so a caller cannot tell.
 
-- [ ] **Step 1: Failing test** on a real session: `Write` returns true while the child runs, and false after `Dispose()` and after the child has exited and its pipe is closed.
-- [ ] **Step 2: Fail. Step 3: Implement.** The change of the return type breaks two method-group uses, and they are fixed in this task:
+- [x] **Step 1: Failing test** on a real session: `Write` returns true while the child runs, and false after `Dispose()` and after the child has exited and its pipe is closed.
+- [x] **Step 2: Fail. Step 3: Implement.** The change of the return type breaks two method-group uses, and they are fixed in this task:
   - `TerminalPane.cs:64`: `terminal.DataReceived += pty.WriteText;` becomes `terminal.DataReceived += data => pty.WriteText(data);`.
   - `XtermPaneSurface.cs:179`: `KeystrokeText.Write(text, Pane.Pty.WriteText, Thread.Sleep)` becomes `KeystrokeText.Write(text, piece => Pane.Pty.WriteText(piece), Thread.Sleep)`. `KeystrokeText.Write` keeps its `Action<string>` parameter.
   - `XtermPaneSurface.cs:142` and every call in `tests/AgTerm.Terminal.Tests` and `tests/AgTerm.Xterm.Tests` are plain statements and compile unchanged.
 
   All of these ignore the result on purpose in this task: nothing reads it until `PaneInput` (Task 2.2), and the tests write to a session they know is alive.
-- [ ] **Step 4: Pass.** No behavior change.
+- [x] **Step 4: Pass.** No behavior change.
 
 ### Task 2.2: `PaneInput`
 
@@ -128,11 +128,11 @@ Every change of the journal happens under this gate: `TypedWritten`, `ExternalWr
 
 The write sites after this task: `TerminalPane` subscribes `terminal.DataReceived += Input.Typed`; `XtermPaneSurface.cs:142` becomes `Input.External(write => write(KeystrokeText.ToPtyInput(...)))`; `XtermPaneSurface.cs:179` becomes `Input.External(write => KeystrokeText.Write(text, write, Thread.Sleep))`. `PaneInput` is the only reader of the result of `ConPtySession.WriteText`.
 
-- [ ] **Step 1: Failing tests.** `Typed` raises `TypedWritten` and then writes. `External` writes every piece with no `Typed` chunk and no `Sequenced` action between them when another thread calls those meanwhile (a blocking fake writer). `Atomic` returns `Nothing` when compose returns null, writes nothing and raises no event; returns `Written` when the writer returns true and runs `written` before a `Typed` chunk or a `Sequenced` action that another thread started during the write; returns `Failed` and raises `WriteFailed` once when the writer returns false, without running `written`; `Nothing` does not run it either. `Typed` and `External` raise `WriteFailed` when a piece's write returns false. `Sequenced` actions and `Typed` chunks from two threads never run inside one another.
-- [ ] **Step 2: See them fail.**
-- [ ] **Step 3: Implement** with one lock. `KeystrokeText.Write(text, write, Thread.Sleep)` at `XtermPaneSurface.cs:179` runs inside `External`.
-- [ ] **Step 4: Route the three write sites through `TerminalPane.Input`.** `ConPtySession.WriteText` has no other caller in `src/AgTerm.Xterm` afterwards; check with `grep -rn "Pty.WriteText\|Pty.Write(" src`.
-- [ ] **Step 5: `dotnet test tests/AgTerm.Terminal.Tests -m:1` and `dotnet test tests/AgTerm.Xterm.Tests -m:1` pass; bump version; commit.**
+- [x] **Step 1: Failing tests.** `Typed` raises `TypedWritten` and then writes. `External` writes every piece with no `Typed` chunk and no `Sequenced` action between them when another thread calls those meanwhile (a blocking fake writer). `Atomic` returns `Nothing` when compose returns null, writes nothing and raises no event; returns `Written` when the writer returns true and runs `written` before a `Typed` chunk or a `Sequenced` action that another thread started during the write; returns `Failed` and raises `WriteFailed` once when the writer returns false, without running `written`; `Nothing` does not run it either. `Typed` and `External` raise `WriteFailed` when a piece's write returns false. `Sequenced` actions and `Typed` chunks from two threads never run inside one another.
+- [x] **Step 2: See them fail.**
+- [x] **Step 3: Implement** with one lock. `KeystrokeText.Write(text, write, Thread.Sleep)` at `XtermPaneSurface.cs:179` runs inside `External`.
+- [x] **Step 4: Route the three write sites through `TerminalPane.Input`.** `ConPtySession.WriteText` has no other caller in `src/AgTerm.Xterm` afterwards; check with `grep -rn "Pty.WriteText\|Pty.Write(" src`.
+- [x] **Step 5: `dotnet test tests/AgTerm.Terminal.Tests -m:1` and `dotnet test tests/AgTerm.Xterm.Tests -m:1` pass; bump version; commit.**
 
 ---
 
@@ -163,7 +163,7 @@ public sealed class TypingJournal
 }
 ```
 
-- [ ] **Step 1: Failing tests**, one per rule of the spec section "Journal":
+- [x] **Step 1: Failing tests**, one per rule of the spec section "Journal":
 
 ```csharp
 Type("g"); Assert.Equal([new KeyEntry("KeyG", false, 'g')], journal.Entries);      // keystroke then matching data
@@ -177,7 +177,7 @@ journal.Keystroke("KeyG", "g", shift:false, ctrl:true, ...); journal.Data("\u000
 // Backspace on an empty journal: stays empty, no exception
 ```
 
-- [ ] **Step 2: See them fail. Step 3: Implement. Step 4: Pass. Step 5: Commit.**
+- [x] **Step 2: See them fail. Step 3: Implement. Step 4: Pass. Step 5: Commit.**
 
 ### Task 3.2: layout tables, conversion, pair choice
 
@@ -207,7 +207,7 @@ public static class LayoutPairChooser
 }
 ```
 
-- [ ] **Step 1: Failing tests** with a fake English and Russian table (`KeyG`: `g`/`G` and `п`/`П`; `Quote`: `'`/`"` and `э`/`Э`; `Digit1`: `1`/`!` in both):
+- [x] **Step 1: Failing tests** with a fake English and Russian table (`KeyG`: `g`/`G` and `п`/`П`; `Quote`: `'`/`"` and `э`/`Э`; `Digit1`: `1`/`!` in both):
 
 ```csharp
 Convert(('g', KeyG))  -> ('п', target ru)
@@ -223,7 +223,7 @@ Convert(('€', KeyE)) -> null
 // one installed -> null
 ```
 
-- [ ] **Steps 2-5 as above.**
+- [x] **Steps 2-5 as above.**
 
 ### Task 3.3: `LayoutConversion` (the series and the screen check)
 
@@ -261,7 +261,7 @@ The series ends on `TypingJournal.Changed`. After a step the journal holds the c
 
 A full revert sets `RestoreProfile` only when `SwitchConfirmed` was called in this series and `active.Profile` still equals the confirmed profile. Without the confirmation a full revert restores the text only: the active layout alone cannot tell the series' switch from the user's own choice.
 
-- [ ] **Step 1: Failing tests.** Each line is one test; the journal is filled by typing through `Keystroke`/`Data`, the snapshot is given by hand.
+- [x] **Step 1: Failing tests.** Each line is one test; the journal is filled by typing through `Keystroke`/`Data`, the snapshot is given by hand.
 
 ```
 typed `"ghbdtn vbh`, line `❯ git commit -m "ghbdtn vbh`
@@ -286,7 +286,7 @@ full revert when the request failed and the user chose the same layout by hand (
 the snapshot is stale: typed `ghbdtn`, line `❯ ghbd` -> null and the journal is unchanged; the same step with line `❯ ghbdtn` -> (6, "привет", ru)
 ```
 
-- [ ] **Steps 2-5 as above.** Bump version; commit; PR.
+- [x] **Steps 2-5 as above.** Bump version; commit; PR.
 
 ---
 
@@ -388,7 +388,7 @@ A spike in an isolated instance, with the script pattern of the spec's check 2 (
   - `Written`: the switch and its confirmation run in the `written` callback of `Atomic`, under the gate, so a `session.type` or the end of the process cannot clear the series between the write and the confirmation. In the callback, when `ActivateLayoutId` is set: call `IKeyboardLayouts.Activate(id)`; if it returned true and `Active()` read in the next statement has `Id` equal to `id`, call `LayoutConversion.SwitchConfirmed` with that value. When `RestoreProfile` is set: call `IKeyboardLayouts.ActivateProfile(profile)`. Nothing about the layout happens after `Atomic` returns.
 - While the alternate buffer is active a step writes nothing.
 
-- [ ] **Step 1: Failing tests** with a fake `IKeyboardLayouts` and a recording pty writer:
+- [x] **Step 1: Failing tests** with a fake `IKeyboardLayouts` and a recording pty writer:
 
 ```
 typed g,h,b,d,t,n; LayoutStepRequested(Convert, ("❯ ghbdtn", false)) -> pty got 6 DEL + "привет"; Activate("00000419") called once
@@ -410,12 +410,12 @@ the fake's Installed() returns one more layout on the second series -> the secon
 a layoutStep message whose generation is not HotkeyGeneration -> LayoutStepRequested is not raised
 ```
 
-- [ ] **Step 2: Live tests** in `XtermPageLiveTests.cs`:
+- [x] **Step 2: Live tests** in `XtermPageLiveTests.cs`:
   - `A_key_pressed_right_after_the_layout_chord_reaches_the_pty_after_the_replacement` (Review Focus 1): publish a manifest with `layoutChords` for `pause`, feed `❯ ` as output, dispatch `g h b d t n` and feed the same letters back as output, then dispatch `Pause` and `x` in one script call. The recorded pty writes end with 6 DEL, `привет`, `x`, in that order. This proves the order of bytes, not the layout `x` is typed in (Task 4.2 and manual check 8).
   - `A_layout_chord_that_completes_a_custom_sequence_runs_the_custom_command`: the manifest has a custom command on `ctrl+a > l` and `convert_layout` rebound to `l`. Dispatch `ctrl+a`, then `l`: one `customHotkey` message, no `layoutStep`. Dispatch `l` alone: one `layoutStep`.
   - `A_layout_chord_in_a_zoomed_pane_follows_the_zoom_passthrough`: with the pane zoomed and the chord in the zoom passthrough list, the key goes to the terminal and no `layoutStep` is posted.
   - `Leaving_the_alternate_screen_posts_a_buffer_change`: feed `\u001b[?1049h` then `\u001b[?1049l`; two `bufferChanged` messages, `alternate` true then false.
-- [ ] **Steps 3-5: fail, implement, pass.**
+- [x] **Steps 3-5: fail, implement, pass.**
 
 ### Task 5.2: the two builtin actions
 
@@ -428,9 +428,9 @@ a layoutStep message whose generation is not HotkeyGeneration -> LayoutStepReque
 **Interfaces:**
 - Produces: `BuiltinAction.ConvertLayout` (`convert_layout`), `BuiltinAction.RevertLayout` (`revert_layout`); `DefaultChord()` is `null` for both (the parity surface has no chord for them); `WindowsDefaultChords.For` gives `pause` and `shift+pause`; catalog names "Convert Layout of Last Word" and "Revert Layout Conversion".
 
-- [ ] **Step 1: Failing tests.** `ActionSetMatchesParitySurface` expects the pin, the adopted actions and the `keymapActions` of `windows-only.json`. `WindowsOnlySurfaceTests`: both names are absent from `docs/upstream/surface-v0.40.0.json`. `ShippedDefaultsAreAllDistinct` still holds. A `map alt+l convert_layout` line parses and overrides the default.
-- [ ] **Step 2: Fail. Step 3: Implement.** The window handlers for the two actions do nothing and report handled: a step needs the page's snapshot, so it runs only from `layoutStep`. The manifest's `layoutChords` are the effective chords of the two actions after user `map` lines, taken from the same resolved keymap as `builtinSingles` and published under the same generation.
-- [ ] **Step 4: Pass.**
+- [x] **Step 1: Failing tests.** `ActionSetMatchesParitySurface` expects the pin, the adopted actions and the `keymapActions` of `windows-only.json`. `WindowsOnlySurfaceTests`: both names are absent from `docs/upstream/surface-v0.40.0.json`. `ShippedDefaultsAreAllDistinct` still holds. A `map alt+l convert_layout` line parses and overrides the default.
+- [x] **Step 2: Fail. Step 3: Implement.** The window handlers for the two actions do nothing and report handled: a step needs the page's snapshot, so it runs only from `layoutStep`. The manifest's `layoutChords` are the effective chords of the two actions after user `map` lines, taken from the same resolved keymap as `builtinSingles` and published under the same generation.
+- [x] **Step 4: Pass.**
 
 ### Task 5.3: notes, skill, manual checks
 

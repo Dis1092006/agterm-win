@@ -40,7 +40,6 @@ internal sealed class SettingsWindow : Window
     private StackPanel shortcutRows = new() { Spacing = 8 };
     private readonly KeybindingsController keybindings = new();
     private IReadOnlyList<string>? fontFamilies;
-    private IReadOnlyList<KeyboardLayoutInfo>? installedLayouts;
     private bool busy;
     private bool closed;
 
@@ -400,8 +399,7 @@ internal sealed class SettingsWindow : Window
 
     private FrameworkElement LayoutPairControl(string id)
     {
-        installedLayouts ??= InstalledLayoutsOrEmpty();
-        var choice = editor.LayoutPair(installedLayouts);
+        var choice = editor.LayoutPair(InstalledLayoutsOrEmpty());
         var panel = new StackPanel { Spacing = 8 };
         var automatic = new RadioButton { Content = "Automatic", GroupName = id, IsChecked = choice.IsAutomatic };
         var pair = new RadioButton { Content = "Pair", GroupName = id, IsChecked = !choice.IsAutomatic,

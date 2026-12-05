@@ -43,7 +43,7 @@ public sealed class SettingsEditor
                 new("clipboard", "Selection buffer and clipboard"), new("off", "Off")],
             Hint: "Middle-click pastes the selection buffer, or the clipboard when the selection is also copied there. Ctrl+C and right-click use the clipboard."),
         new("layoutConversionPair", "General", "Layout conversion", SettingControl.LayoutPair,
-            Hint: "The two keyboard layouts Pause converts the last typed word between. Automatic picks them from what was typed."),
+            Hint: "The two keyboard layouts the Convert Layout action (Pause by default) converts the last typed word between. With more than two installed layouts, Automatic picks them by the typed word."),
         new("newSessionDirectory", "General", "New sessions open in", SettingControl.Choice, "home",
             Choices: [new(null, "Default (Home)"), new("home", "Home"),
                 new("currentSession", "Current session"), new("custom", "Custom")]),
