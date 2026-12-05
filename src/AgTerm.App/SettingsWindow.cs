@@ -411,6 +411,13 @@ internal sealed class SettingsWindow : Window
             if (closed || !automatic.IsLoaded) return;
             await RunAsync(() => editor.SetLayoutConversionPairAsync(choice.SelectAutomatic().ToSetting()), id + "-automatic");
         };
+        // a saved pair that names a missing layout shows as Automatic: that radio is already checked,
+        // so Checked never fires for it and only a click can remove the key
+        automatic.Click += async (_, _) =>
+        {
+            if (closed || !choice.IsAutomatic || editor.Draft.LayoutConversionPair is null) return;
+            await RunAsync(() => editor.SetLayoutConversionPairAsync(null), id + "-automatic");
+        };
         pair.Checked += async (_, _) =>
         {
             if (closed || !pair.IsLoaded) return;

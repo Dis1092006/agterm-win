@@ -23,10 +23,19 @@ public sealed class LayoutPairSettingsWiringSourceTests
 
         Assert.Contains("automatic.Checked +=", control);
         Assert.Contains("pair.Checked +=", control);
-        Assert.DoesNotContain("automatic.Click +=", control);
         Assert.DoesNotContain("pair.Click +=", control);
         Assert.Contains("closed || !automatic.IsLoaded", control);
         Assert.Contains("closed || !pair.IsLoaded", control);
+    }
+
+    [Fact]
+    public void A_click_on_Automatic_clears_a_saved_pair_that_already_shows_as_Automatic()
+    {
+        var control = ControlSource();
+
+        Assert.Contains("automatic.Click +=", control);
+        Assert.Contains("!choice.IsAutomatic || editor.Draft.LayoutConversionPair is null", control);
+        Assert.Contains("editor.SetLayoutConversionPairAsync(null)", control);
     }
 
     [Fact]
