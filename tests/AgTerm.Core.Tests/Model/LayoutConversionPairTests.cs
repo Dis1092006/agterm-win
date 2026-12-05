@@ -24,8 +24,11 @@ public sealed class LayoutConversionPairTests : IDisposable
     [Fact]
     public void An_absent_key_stays_absent_in_the_saved_file()
     {
-        Store.Save(new AppSettings { FontSize = 15 });
+        File.WriteAllText(Store.FilePath, """{"fontSize":15}""");
 
+        Store.UpdateCurrent(settings => settings with { FontSize = 16 });
+
+        Assert.Contains("\"fontSize\":16", File.ReadAllText(Store.FilePath));
         Assert.DoesNotContain("layoutConversionPair", File.ReadAllText(Store.FilePath));
     }
 

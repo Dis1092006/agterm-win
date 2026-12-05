@@ -76,6 +76,28 @@ public sealed class LayoutConversionPairDeliveryTests : IDisposable
         Assert.Equal(German, pane());
     }
 
+    [Fact]
+    public async Task The_quick_terminal_of_a_host_without_an_application_follows_the_host_settings()
+    {
+        var requests = new List<SurfaceOpenRequest>();
+        using var host = BuildHost(requests, new AppSettings { LayoutConversionPair = English });
+        host.Start();
+        var shown = await Task.Run(() => AgTerm.Cli.Agtermctl.Run(["quick", "show"], new AgTerm.Cli.CliEnvironment
+        {
+            GetEnv = key => key == "AGTERM_CONTROL_SOCKET" ? host.PipeName : null,
+            Out = new StringWriter(),
+            Error = new StringWriter(),
+        }));
+        Assert.Equal(0, shown);
+        await SpinUntilAsync(() => { lock (requests) return requests.Any(r => r.Kind == LiveSurfaceKind.Quick); });
+
+        Func<IReadOnlyList<string>?> pane;
+        lock (requests) pane = requests.First(r => r.Kind == LiveSurfaceKind.Quick).Options.LayoutConversionPair!;
+        Assert.Equal(English, pane());
+        host.SetNotificationSettings(new AppSettings { LayoutConversionPair = German });
+        Assert.Equal(German, pane());
+    }
+
     private void SeedSplitSession()
     {
         var sessionId = Guid.NewGuid();

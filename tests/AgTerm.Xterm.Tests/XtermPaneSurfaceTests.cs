@@ -170,6 +170,32 @@ public class XtermPaneSurfaceTests
         Assert.Equal(14, surface.FontSize);
     }
 
+    [Fact]
+    public async Task A_layout_step_asks_the_pair_function_the_surface_was_opened_with()
+    {
+        var asked = 0;
+        var page = await _webView.CreatePageAsync();
+        using var surface = await _webView.RunAsync(async _ => await XtermPaneSurface.OpenAsync(page, new XtermSurfaceOptions
+        {
+            Argv = new[] { Cmd },
+            LayoutConversionPair = () =>
+            {
+                Interlocked.Increment(ref asked);
+                return null;
+            },
+        }));
+        await _webView.RunAsync(_ => page.SetHotkeyManifestAsync(new AgTerm.Core.Keymap.HotkeyManifest(1, 1500, [], [])));
+        var paneId = System.Text.Json.JsonSerializer.Serialize(surface.PaneToken);
+
+        await _webView.RunAsync(async _ => await page.ExecuteScriptAsync(
+            "window.chrome.webview.postMessage({type:'layoutStep',paneId:" + paneId +
+            ",generation:1,step:'convert',textBeforeCursor:'',lineWrapped:false})"));
+
+        var deadline = Environment.TickCount64 + 10000;
+        while (Volatile.Read(ref asked) == 0 && Environment.TickCount64 < deadline) await Task.Delay(25);
+        Assert.True(Volatile.Read(ref asked) > 0, "the layout step never asked the pair function");
+    }
+
     // upstream onFontSizeChange, narrowed: only the pane's own font actions report a size. A base
     // font change does not, so it never pins the base size into session.fontSize.
     [Fact]
