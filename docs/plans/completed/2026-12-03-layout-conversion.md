@@ -8,7 +8,7 @@
 
 **Tech Stack:** .NET 10, xUnit, WebView2 + xterm.js (`bridge.js`), Win32 P/Invoke (`user32`, `shlwapi`), WinUI 3 for the Settings control.
 
-**Spec:** `docs/plans/2026-12-03-layout-conversion-design.md`. Read it first. Its section "Checked before the plan" holds measured facts this plan relies on.
+**Spec:** `docs/plans/completed/2026-12-03-layout-conversion-design.md`. Read it first. Its section "Checked before the plan" holds measured facts this plan relies on.
 
 ## Global Constraints
 
@@ -448,7 +448,7 @@ a layoutStep message whose generation is not HotkeyGeneration -> LayoutStepReque
   7. pwsh line: Pause does nothing.
   8. Type `ghbdtn`, press Pause and at once type `vbh` as fast as the hands allow, ten times. Note how often the first letter after Pause arrives in the old layout. If it does, PLATFORM-NOTES says so.
   9. In Claude Code open an editor on the alternate screen (`vim` from a `!` command), type there, leave, press Pause: nothing changes.
-- [ ] **Step 4: All suites pass; bump versions; commit; PR.**
+- [x] **Step 4: All suites pass; bump versions; commit; PR.**
 
 ---
 
@@ -464,8 +464,8 @@ a layoutStep message whose generation is not HotkeyGeneration -> LayoutStepReque
 **Interfaces:**
 - Produces: `AppSettings.LayoutConversionPair : IReadOnlyList<string>?` (JSON `layoutConversionPair`, omitted when null); `EffectiveLayoutConversionPair()` returns null unless the value is two different eight-hex-digit strings.
 
-- [ ] **Step 1: Failing tests.** Round trip keeps `["00000409","00000419"]`; an absent key stays absent on save; one element, three elements, equal elements and a non-hex string give `null` from `EffectiveLayoutConversionPair()`; a reload applies a changed pair to open panes without a restart.
-- [ ] **Steps 2-4.**
+- [x] **Step 1: Failing tests.** Round trip keeps `["00000409","00000419"]`; an absent key stays absent on save; one element, three elements, equal elements and a non-hex string give `null` from `EffectiveLayoutConversionPair()`; a reload applies a changed pair to open panes without a restart.
+- [x] **Steps 2-4.**
 
 ### Task 6.2: the Settings control
 
@@ -475,10 +475,10 @@ a layoutStep message whose generation is not HotkeyGeneration -> LayoutStepReque
 - Consumes: `IKeyboardLayouts.InstalledInfo()`.
 - Produces: `LayoutPairChoice` with `IsAutomatic`, `First`, `Second`, `Options`, and `ToSetting() : IReadOnlyList<string>?`.
 
-- [ ] **Step 1: Failing tests** for `LayoutPairChoice`: a saved pair of installed layouts shows as that pair; a saved layout that is not installed shows as Automatic; Automatic gives `null`; picking the layout already in the other list swaps the two; with fewer than two installed layouts the pair choice is disabled.
-- [ ] **Step 2: Fail. Step 3: Implement the model, then the control**: a radio choice Automatic / Pair and two combo boxes with `DisplayName`.
+- [x] **Step 1: Failing tests** for `LayoutPairChoice`: a saved pair of installed layouts shows as that pair; a saved layout that is not installed shows as Automatic; Automatic gives `null`; picking the layout already in the other list swaps the two; with fewer than two installed layouts the pair choice is disabled.
+- [x] **Step 2: Fail. Step 3: Implement the model, then the control**: a radio choice Automatic / Pair and two combo boxes with `DisplayName`.
 - [ ] **Step 4: Manual check**: change the pair in Settings, see `settings.json`, convert a word with three layouts installed.
-- [ ] **Step 5: Skill and PLATFORM-NOTES** describe the setting; plugin and app versions; move this plan and the design to `docs/plans/completed/`; commit; PR.
+- [x] **Step 5: Skill and PLATFORM-NOTES** describe the setting; plugin and app versions; move this plan and the design to `docs/plans/completed/`; commit; PR.
 
 ---
 

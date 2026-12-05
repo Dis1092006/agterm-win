@@ -43,6 +43,18 @@ public class SkillTextTests
     }
 
     [Fact]
+    public void Skill_names_the_layout_conversion_pair_setting()
+    {
+        var skill = ReadSkill("SKILL.md");
+        Assert.Contains("`layoutConversionPair`", skill);
+        var reference = ReadSkill("reference.md");
+        var settings = reference[reference.IndexOf("### settings.json", StringComparison.Ordinal)..];
+        Assert.Contains("`layoutConversionPair`", settings);
+        Assert.Contains("`[\"00000409\", \"00000419\"]`", settings);
+        Assert.Contains("Layout conversion", settings);
+    }
+
+    [Fact]
     public void Ask_documents_the_choice_list_and_its_answer()
     {
         var skill = ReadSkill("SKILL.md");

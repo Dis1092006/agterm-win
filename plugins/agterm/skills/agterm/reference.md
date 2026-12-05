@@ -1527,7 +1527,7 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 
 `convert_layout` replaces the last typed word of the focused pane with the same keys typed in the other keyboard layout (`ghbdtn` becomes `привет`), and each further press converts the next word to the left. `revert_layout` takes the last step back. They run only from their chords: `keymap run` runs custom commands only, `keymap list` lists both, and the command palette does not. A bound Pause no longer reaches the program in the pane. A user binding of `pause` or `shift+pause` in `keymap.conf` wins, and the action then has no key. Any typed key ends the series, so `revert_layout` after further typing does nothing.
 
-They convert only text typed in the pane, in a program that receives plain characters, such as the Claude Code prompt. Pasted text, and text typed before a paste or a cursor move, is not converted. They do nothing on a shell line (PowerShell, cmd), on the alternate screen (vim, less), or when the text left of the cursor does not match what was typed.
+They convert only text typed in the pane, in a program that receives plain characters, such as the Claude Code prompt. Pasted text, and text typed before a paste or a cursor move, is not converted. They do nothing on a shell line (PowerShell, cmd), on the alternate screen (vim, less), or when the text left of the cursor does not match what was typed. The layouts they convert between come from the `layoutConversionPair` setting (see [settings.json](#settingsjson)).
 
 ## config
 
@@ -1544,10 +1544,12 @@ Fields this reference names: `fontFamily`, `fontSize`, `theme`,
 `darkTheme`, `followSystemAppearance`, `backgroundOpacity`, `backgroundBlur`, `notificationsEnabled`,
 `notificationBadgeEnabled`, `notificationSoundName`, `blockedStatusSoundName`, `dockBounce`, the
 `active`/`blocked`/`completed` `StatusColorHex` and `StatusShape` fields, `configDirectory`,
-`restoreRunningCommand`, `resumeAgentSessions`, `newSessionDirectory`, `closeGraceUndoEnabled`, `statusReset` and `htmlOverlayZoom`. An omitted field keeps its
+`restoreRunningCommand`, `resumeAgentSessions`, `newSessionDirectory`, `closeGraceUndoEnabled`, `statusReset`, `htmlOverlayZoom` and `layoutConversionPair`. An omitted field keeps its
 default.
 
 `htmlOverlayZoom` is the page zoom of every HTML overlay (0.5 to 3; absent, `null` or out-of-range values read as 1 or the nearest bound). The font chords and `font` over a page step it and save it, and `config reload` applies an edited value to the open pages.
+
+`layoutConversionPair` in `settings.json` sets the two layouts `convert_layout` and `revert_layout` convert between. It is an array of two Windows keyboard layout identifiers (KLID, eight hex digits), for example `["00000409", "00000419"]` for US English and Russian. Absent means automatic: with exactly two installed layouts, those two; with three or more, the first installed layout that explains every character of the word and the next installed layout after it in the Windows order. A value that is not two different eight-hex-digit strings, or that does not name two installed layouts, is ignored and the automatic choice is used. Settings > General > "Layout conversion" offers Automatic or Pair with two lists of the installed layouts; Automatic removes the key. A change applies to open panes at once, without a restart. The setting is Windows-only. It has no wire command and no CLI flag: edit the file, or use Settings.
 
 `statusReset` (`firstKey` | `enter` | `never`, default `firstKey`; absent or unknown reads as `firstKey`) decides when a key typed in the pane that owns a `blocked` or `completed` status clears it: on the first key, on Enter only (a `blocked` status also clears on an interrupt), or never. `session type` follows it too. An `active` status clears only on an interrupt in every mode. Settings > Agent Status has the same choice, and `config reload` applies it.
 
