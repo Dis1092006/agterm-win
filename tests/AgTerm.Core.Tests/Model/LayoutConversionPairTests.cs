@@ -120,6 +120,45 @@ public sealed class LayoutConversionPairTests : IDisposable
         Assert.Equal(17, startup.FontSize);
     }
 
+    [Fact]
+    public void A_change_of_another_field_keeps_a_pair_whose_text_cannot_be_decoded_as_written()
+    {
+        File.WriteAllText(Store.FilePath, """{"fontSize":17,"layoutConversionPair":["\uD800","00000419"]}""");
+
+        Store.UpdateCurrent(settings => settings with { FontSize = 18 });
+
+        Assert.Contains("""["\uD800","00000419"]""", File.ReadAllText(Store.FilePath));
+        Assert.Equal(18, Store.ReadStrict().Settings.FontSize);
+        Assert.Null(Store.ReadStrict().Settings.LayoutConversionPair);
+    }
+
+    [Fact]
+    public async Task The_editor_saves_another_field_next_to_values_whose_text_cannot_be_decoded()
+    {
+        File.WriteAllText(Store.FilePath,
+            """{"fontSize":17,"layoutConversionPair":["\uD800","00000419"],"someUnknownKey":{"inner":"\uD800"}}""");
+        var editor = new SettingsEditor(new SettingsCoordinator(Store));
+
+        await editor.SetAsync("fontSize", 18);
+
+        var saved = File.ReadAllText(Store.FilePath);
+        Assert.Contains("""["\uD800","00000419"]""", saved);
+        Assert.Contains("""{"inner":"\uD800"}""", saved);
+        Assert.Equal(18, Store.ReadStrict().Settings.FontSize);
+    }
+
+    [Fact]
+    public async Task Automatic_removes_a_pair_whose_text_cannot_be_decoded()
+    {
+        File.WriteAllText(Store.FilePath, """{"fontSize":17,"layoutConversionPair":["\uD800","00000419"]}""");
+        var editor = new SettingsEditor(new SettingsCoordinator(Store));
+
+        await editor.SetLayoutConversionPairAsync(null);
+
+        Assert.DoesNotContain("layoutConversionPair", File.ReadAllText(Store.FilePath));
+        Assert.Equal(17, Store.ReadStrict().Settings.FontSize);
+    }
+
     [Theory]
     [InlineData("42")]
     [InlineData("""["00000409","00000419"]""")]
