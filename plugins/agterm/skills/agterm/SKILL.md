@@ -559,6 +559,8 @@ does. The reply means the process started; its exit status and output are not re
 
 Two built-in actions convert typed text between keyboard layouts and have no wire command or CLI flag: `convert_layout` (default chord Pause) turns the last typed word of the focused pane into the same keys typed in the other layout, and each press takes one more word to the left; `revert_layout` (Shift+Pause) takes the last step back. They work on text typed in the pane, in a program that receives plain characters such as the Claude Code prompt. Pasted text, and text typed before a paste or a cursor move, is not converted. They do nothing on a shell line or on the alternate screen, and any typed key ends the series, so `revert_layout` after further typing does nothing. `keymap run` does not run them. [Details](reference.md#keymapconf-format).
 
+The Windows-only setting `layoutConversionPair` in `settings.json` names the two layouts they convert between, as an array of two keyboard layout identifiers such as `["00000409", "00000419"]` (US English and Russian). Absent means the app picks the pair. A pair is then used for every word. After a hand edit of the file run `agtermctl config reload`. [Details](reference.md#settingsjson).
+
 Custom commands opt into a failure panel with `command "Build" [chord] --error-hud .\build.ps1`, placed
 with `--error-position POS` and `--error-pane left|right`; see
 [keymap.conf format](reference.md#keymapconf-format) for the parsing rules and defaults.

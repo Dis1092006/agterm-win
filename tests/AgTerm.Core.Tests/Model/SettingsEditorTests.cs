@@ -28,6 +28,18 @@ public sealed class SettingsEditorTests : IDisposable
     }
 
     [Fact]
+    public void Layout_conversion_row_sits_in_General_directly_after_copy_on_select()
+    {
+        var general = SettingsEditor.Fields.Where(field => field.Tab == "General").ToList();
+        var copyOnSelect = general.FindIndex(field => field.Key == "copyOnSelect");
+
+        var row = general[copyOnSelect + 1];
+
+        Assert.Equal("layoutConversionPair", row.Key);
+        Assert.Equal(SettingControl.LayoutPair, row.Control);
+    }
+
+    [Fact]
     public void Taskbar_flash_picker_offers_only_off_and_once_in_notifications()
     {
         var field = Assert.Single(SettingsEditor.Fields, field => field.Key == "dockBounce");
@@ -432,6 +444,32 @@ public sealed class SettingsEditorTests : IDisposable
         await editor.SetInterfaceVisibleAsync(InterfaceElement.WorkspaceName, false);
         Assert.Null(editor.Draft.ShownInterfaceElements);
         Assert.True(editor.Draft.IsInterfaceElementHidden(InterfaceElement.WorkspaceName));
+    }
+
+    [Fact]
+    public async Task A_layout_pair_is_written_to_the_file_and_automatic_removes_the_key()
+    {
+        Store.Save(new AppSettings { FontSize = 15 });
+        var editor = new SettingsEditor(new SettingsCoordinator(Store));
+
+        await editor.SetLayoutConversionPairAsync(["00000409", "00000419"]);
+        Assert.Equal(["00000409", "00000419"], Store.ReadStrict().Settings.LayoutConversionPair);
+        Assert.Contains("\"layoutConversionPair\":[\"00000409\",\"00000419\"]", File.ReadAllText(Store.FilePath));
+        Assert.Equal(15, Store.ReadStrict().Settings.FontSize);
+
+        await editor.SetLayoutConversionPairAsync(null);
+        Assert.DoesNotContain("layoutConversionPair", File.ReadAllText(Store.FilePath));
+    }
+
+    [Fact]
+    public void The_layout_choice_reads_the_draft_and_the_installed_layouts()
+    {
+        Store.Save(new AppSettings { LayoutConversionPair = ["00000419", "00000409"] });
+        var editor = new SettingsEditor(new SettingsCoordinator(Store));
+
+        var choice = editor.LayoutPair([new("00000409", "English"), new("00000419", "Russian")]);
+
+        Assert.Equal(["00000419", "00000409"], choice.ToSetting());
     }
 
     [Fact]

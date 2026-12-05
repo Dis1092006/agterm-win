@@ -256,6 +256,7 @@ public sealed partial class LiveApplicationHost : IDisposable
                 Cwd = Directory.Exists(cwd) ? cwd : _homeDirectory,
                 BaseFontSize = Settings.State.Snapshot.Settings.FontSize ?? options.BaseFontSize,
                 ReadClipboard = options.ReadClipboard,
+                LayoutConversionPair = () => Settings.State.Snapshot.Settings.EffectiveLayoutConversionPair(),
                 ChildEnvironment = _ => SurfaceEnvironment.QuickTerminal(Guid.Empty, SocketPath),
             });
             var pending = options.OpenSurface(request, lifetime.Token);

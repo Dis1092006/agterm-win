@@ -66,8 +66,9 @@ public sealed class SettingsCoordinator
         SettingsSnapshot baseline,
         Func<AppSettings, AppSettings> change,
         SettingsApplyKind kind = SettingsApplyKind.Edit,
-        CancellationToken cancellationToken = default) =>
-        ExecuteAsync(() => store.Update(baseline, change), kind, cancellationToken);
+        CancellationToken cancellationToken = default,
+        IReadOnlyCollection<string>? reset = null) =>
+        ExecuteAsync(() => store.Update(baseline, change, reset), kind, cancellationToken);
 
     public Task<SettingsSnapshot> ReloadAsync(CancellationToken cancellationToken = default) =>
         ExecuteAsync(store.ReadStrict, SettingsApplyKind.Reload, cancellationToken);

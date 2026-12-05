@@ -104,6 +104,12 @@ public sealed record AppSettings
     /// session's resume command on its pane. Absent means off; see docs/PLATFORM-NOTES.md.</summary>
     [JsonPropertyName("resumeAgentSessions")] public bool? ResumeAgentSessions { get; init; }
 
+    /// <summary>Windows-only: the two Windows keyboard layout identifiers (KLIDs) the layout
+    /// conversion switches between, for example ["00000409","00000419"]. Absent means automatic;
+    /// see docs/PLATFORM-NOTES.md.</summary>
+    [JsonPropertyName("layoutConversionPair"), JsonConverter(typeof(LayoutConversionPairConverter))]
+    public IReadOnlyList<string>? LayoutConversionPair { get; init; }
+
     [JsonIgnore] public bool EffectiveResumeAgentSessions => ResumeAgentSessions == true;
 
     [JsonIgnore] public bool EffectiveRestoreScrollback => RestoreScrollback ?? true;
@@ -137,6 +143,16 @@ public sealed record AppSettings
         "off" => CopyOnSelectMode.Off,
         _ => CopyOnSelectMode.Selection,
     };
+
+    /// <summary>The configured pair when it is two different KLIDs, else null (automatic). Whether
+    /// the layouts are installed is the chooser's call. Identifiers compare ignoring case, as there.</summary>
+    public IReadOnlyList<string>? EffectiveLayoutConversionPair() =>
+        LayoutConversionPair is [{ } first, { } second] && IsKlid(first) && IsKlid(second)
+            && !string.Equals(first, second, StringComparison.OrdinalIgnoreCase)
+            ? [first, second]
+            : null;
+
+    private static bool IsKlid(string value) => value.Length == 8 && value.All(char.IsAsciiHexDigit);
 
     public bool TaskbarFlashEnabled() => DockBounce is "once" or "untilFocused";
 
@@ -209,7 +225,8 @@ public sealed record AppSettings
         AttentionNavigationAcrossWindows == other.AttentionNavigationAcrossWindows &&
         ResumeAgentSessions == other.ResumeAgentSessions &&
         SameList(HiddenInterfaceElements, other.HiddenInterfaceElements) &&
-        SameList(ShownInterfaceElements, other.ShownInterfaceElements);
+        SameList(ShownInterfaceElements, other.ShownInterfaceElements) &&
+        SameList(LayoutConversionPair, other.LayoutConversionPair);
 
     private static bool SameList(IReadOnlyList<string>? a, IReadOnlyList<string>? b) =>
         a is null ? b is null : b is not null && a.SequenceEqual(b);
