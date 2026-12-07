@@ -79,8 +79,11 @@ public sealed class SettingsStore
     }
 
     /// <summary>Merge only fields changed from the editor's snapshot. Theme slots form one group.
-    /// Concurrent edits to that group or the same field require an explicit reload by the caller.</summary>
-    public SettingsSnapshot Update(SettingsSnapshot baseline, Func<AppSettings, AppSettings> change)
+    /// Concurrent edits to that group or the same field require an explicit reload by the caller.
+    /// A field named in <paramref name="reset"/> is removed from the file when the new settings have no value
+    /// for it, even if the stored value was of a wrong shape: the model reads that as absent, so no change shows.</summary>
+    public SettingsSnapshot Update(SettingsSnapshot baseline, Func<AppSettings, AppSettings> change,
+        IReadOnlyCollection<string>? reset = null)
     {
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(change);
@@ -97,6 +100,8 @@ public sealed class SettingsStore
                 changed.UnionWith(ThemeFields);
 
             var current = ReadStrictCore();
+            var stored = current.Document();
+            changed.UnionWith((reset ?? []).Where(field => !after.ContainsKey(field) && stored.ContainsKey(field)));
             var latest = ToDocument(current.Settings);
             var conflicts = changed.Where(field =>
                 !JsonNode.DeepEquals(latest[field], before[field]) &&
@@ -134,7 +139,7 @@ public sealed class SettingsStore
 
     private SettingsSnapshot Write(SettingsSnapshot current, JsonObject document)
     {
-        var content = document.ToJsonString(ControlJson.Options);
+        var content = Serialize(document, current.Content);
         var settings = ControlJson.Deserialize<AppSettings>(content)
             ?? throw new JsonException("settings.json must contain a JSON object.");
         Directory.CreateDirectory(_directory);
@@ -155,6 +160,42 @@ public sealed class SettingsStore
         return new(FilePath, content, settings);
     }
 
+    private static string Serialize(JsonObject document, string? stored)
+    {
+        try { return document.ToJsonString(ControlJson.Options); }
+        catch (InvalidOperationException) when (stored is not null) { return SerializeKeepingUndecodableValues(document, stored); }
+    }
+
+    /// <summary>A string with an unpaired surrogate escape is valid JSON to read and cannot be written back
+    /// from its decoded text. A hand-edited value like that in a field this save does not change must not
+    /// block the save, so it is copied as the file has it.</summary>
+    private static string SerializeKeepingUndecodableValues(JsonObject document, string stored)
+    {
+        using var file = JsonDocument.Parse(stored);
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions
+        {
+            Indented = ControlJson.Options.WriteIndented, Encoder = ControlJson.Options.Encoder,
+        }))
+        {
+            writer.WriteStartObject();
+            foreach (var field in document)
+            {
+                writer.WritePropertyName(field.Key);
+                writer.WriteRawValue(ValueText(field.Key, field.Value, file.RootElement), skipInputValidation: true);
+            }
+            writer.WriteEndObject();
+        }
+        return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    private static string ValueText(string key, JsonNode? value, JsonElement file)
+    {
+        if (value is null) return "null";
+        try { return value.ToJsonString(ControlJson.Options); }
+        catch (InvalidOperationException) when (file.TryGetProperty(key, out var asWritten)) { return asWritten.GetRawText(); }
+    }
+
     private static JsonObject ToDocument(AppSettings settings) =>
         JsonNode.Parse(ControlJson.Serialize(settings))!.AsObject();
 
@@ -171,6 +212,7 @@ public sealed class SettingsSnapshot
         {
             HiddenInterfaceElements = settings.HiddenInterfaceElements?.ToArray().AsReadOnly(),
             ShownInterfaceElements = settings.ShownInterfaceElements?.ToArray().AsReadOnly(),
+            LayoutConversionPair = settings.LayoutConversionPair?.ToArray().AsReadOnly(),
         };
     }
 

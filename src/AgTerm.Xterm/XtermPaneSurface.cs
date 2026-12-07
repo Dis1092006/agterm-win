@@ -37,6 +37,10 @@ public sealed class XtermSurfaceOptions
     /// it captures the request; null sets none. A function of the token because OpenAsync creates
     /// the token.</summary>
     public Func<string, IReadOnlyDictionary<string, string>>? ChildEnvironment { get; init; }
+
+    /// <summary>The layoutConversionPair of the current settings, read at every layout conversion
+    /// step, so a settings reload reaches panes that are already open. Null means automatic.</summary>
+    public Func<IReadOnlyList<string>?>? LayoutConversionPair { get; init; }
 }
 
 /// <summary>
@@ -133,7 +137,7 @@ public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurfa
                 RemoveEnvironment = removeEnvironment,
                 Theme = theme,
                 RestoredOutput = options.RestoredOutput,
-            }, cancellationToken);
+            }, cancellationToken, configuredPair: options.LayoutConversionPair);
 
             cancellationToken.ThrowIfCancellationRequested();
 

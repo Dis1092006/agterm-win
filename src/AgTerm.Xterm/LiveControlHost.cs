@@ -1781,6 +1781,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
                 ReadClipboard = _options.ReadClipboard,
                 ThemeName = sessionId is { } owner ? PaneThemeAssignment.ForSession(Store, owner) : null,
                 RestoredOutput = restoredOutput,
+                LayoutConversionPair = CurrentLayoutConversionPair,
                 ChildEnvironment = SessionEnvironment(session.Id, kind),
             });
     }
@@ -1835,8 +1836,12 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
                     ExistingDirectoryOrNull(_options.HomeDirectory),
                 BaseFontSize = _currentBaseFontSize,
                 ReadClipboard = _options.ReadClipboard,
+                LayoutConversionPair = CurrentLayoutConversionPair,
                 ChildEnvironment = QuickEnvironment(),
             });
+
+    private IReadOnlyList<string>? CurrentLayoutConversionPair() =>
+        Volatile.Read(ref _notificationSettings).EffectiveLayoutConversionPair();
 
     private Func<string, IReadOnlyDictionary<string, string>> QuickEnvironment()
     {

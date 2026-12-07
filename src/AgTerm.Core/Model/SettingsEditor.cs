@@ -1,11 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using AgTerm.Core.Input;
 using AgTerm.Core.Install;
 using AgTerm.Core.Protocol;
 
 namespace AgTerm.Core.Model;
 
-public enum SettingControl { Toggle, Number, Choice, Font, Theme, Color, Directory, Interface, Unavailable }
+public enum SettingControl { Toggle, Number, Choice, Font, Theme, Color, Directory, Interface, LayoutPair, Unavailable }
 
 public sealed record SettingChoice(string? Value, string Label);
 
@@ -23,6 +24,9 @@ public sealed class SettingsEditor
     private SettingsSnapshot baseline;
     public AppSettings Draft { get; private set; }
     public Exception? Error { get; private set; }
+    /// <summary>True when the file has the key, whatever its value: a value of the wrong shape shows as
+    /// Automatic but is still there until a reset removes it.</summary>
+    public bool HasStoredLayoutConversionPair => baseline.Document().ContainsKey("layoutConversionPair");
     public bool HasUnsavedChanges => !Draft.Equals(baseline.Settings);
     public static IReadOnlyList<string> Tabs { get; } =
         ["General", "Appearance", "Interface", "Notifications", "Agent Status", "Key Mapping"];
@@ -41,6 +45,8 @@ public sealed class SettingsEditor
             Choices: [new(null, "Default (Selection buffer)"), new("selection", "Selection buffer"),
                 new("clipboard", "Selection buffer and clipboard"), new("off", "Off")],
             Hint: "Middle-click pastes the selection buffer, or the clipboard when the selection is also copied there. Ctrl+C and right-click use the clipboard."),
+        new("layoutConversionPair", "General", "Layout conversion", SettingControl.LayoutPair,
+            Hint: "The two keyboard layouts the Convert Layout action (Pause by default) converts the last typed word between. With more than two installed layouts, Automatic picks them by the typed word."),
         new("newSessionDirectory", "General", "New sessions open in", SettingControl.Choice, "home",
             Choices: [new(null, "Default (Home)"), new("home", "Home"),
                 new("currentSession", "Current session"), new("custom", "Custom")]),
@@ -214,6 +220,14 @@ public sealed class SettingsEditor
         return settings with { HiddenInterfaceElements = hidden.Count == 0 ? null : hidden };
     });
 
+    public LayoutPairChoice LayoutPair(IReadOnlyList<KeyboardLayoutInfo> installed) =>
+        new(Draft.LayoutConversionPair, installed);
+
+    /// <summary>Null is Automatic: the key is dropped from the file.</summary>
+    public Task SetLayoutConversionPairAsync(IReadOnlyList<string>? pair) =>
+        ChangeAsync(settings => settings with { LayoutConversionPair = pair },
+            reset: pair is null ? ["layoutConversionPair"] : null);
+
     public Task ResetAgentStatusAsync() => ChangeAsync(settings => settings with
     {
         ActiveStatusColorHex = null, BlockedStatusColorHex = null, CompletedStatusColorHex = null,
@@ -221,18 +235,20 @@ public sealed class SettingsEditor
         StatusReset = null,
     });
 
-    private async Task ChangeAsync(Func<AppSettings, AppSettings> change)
+    private async Task ChangeAsync(Func<AppSettings, AppSettings> change, IReadOnlyCollection<string>? reset = null)
     {
         Draft = change(Draft);
-        await SaveAsync();
+        await SaveAsync(reset);
     }
 
-    public async Task SaveAsync()
+    public Task SaveAsync() => SaveAsync(null);
+
+    private async Task SaveAsync(IReadOnlyCollection<string>? reset)
     {
         try
         {
             var draft = Draft;
-            baseline = await coordinator.UpdateAsync(baseline, _ => draft);
+            baseline = await coordinator.UpdateAsync(baseline, _ => draft, reset: reset);
             Draft = baseline.Settings;
             Error = null;
         }

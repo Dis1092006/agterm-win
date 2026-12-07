@@ -16,7 +16,7 @@ public class WindowsOnlySurfaceTests
         Assert.Equal(["theme", "icon"], ParitySurface.WindowsOnly("workspaceNode"));
         Assert.Equal(["icons"], ParitySurface.WindowsOnly("result"));
         Assert.Equal(["theme", "icon"], ParitySurface.WindowsOnly("workspaceSnapshot"));
-        Assert.Equal(["sidebarThemeStyle", "restoreScrollback", "overlayOpacity", "closeOnShellExit", "copyOnSelect", "resumeAgentSessions"], ParitySurface.WindowsOnly("settings"));
+        Assert.Equal(["sidebarThemeStyle", "restoreScrollback", "overlayOpacity", "closeOnShellExit", "copyOnSelect", "resumeAgentSessions", "layoutConversionPair"], ParitySurface.WindowsOnly("settings"));
         Assert.Equal(["agent-hook resume"], ParitySurface.WindowsOnly("cli"));
         Assert.Equal(["pause"], ParitySurface.WindowsOnly("keymapKeys"));
         Assert.Equal(["convert_layout", "revert_layout"], ParitySurface.WindowsOnly("keymapActions"));
