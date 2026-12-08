@@ -63,7 +63,7 @@ public sealed class LayoutConversion
         var rewritten = mistyped.Select(k => k.Entry).Concat(entries.Skip(end)).ToArray();
         var untouched = TextOf(entries.Skip(wordStart).Take(start - wordStart));
         var written = TextOf(rewritten);
-        if (HasMultiCharGrapheme(untouched + TextFrom(entries, start)) || HasMultiCharGrapheme(untouched + written))
+        if (HasMultiCharGrapheme(untouched, TextFrom(entries, start)) || HasMultiCharGrapheme(untouched, written))
         {
             return null;
         }
@@ -219,11 +219,16 @@ public sealed class LayoutConversion
     /// <summary>
     /// A line editor may delete a whole grapheme with one DEL, while the journal counts one DEL per char.
     /// Both sides are checked, so a conversion whose revert would be unsafe is never made.
-    /// A step inside a word is judged with the start of the word, because its first char can join the char left of it.
-    /// The text is judged after a preceding char, because a leading combining mark joins what stands before it on screen.
+    /// A step inside a word is judged after the untouched start of the word, because its first char can join the char
+    /// left of it. A grapheme that lies whole in that start gets no DEL, so it does not count. A step at the start of
+    /// a word is judged after a stand-in char, because a leading combining mark joins what stands before it on screen.
     /// </summary>
-    private static bool HasMultiCharGrapheme(string text) =>
-        new System.Globalization.StringInfo(PrecedingChar + text).LengthInTextElements != text.Length + 1;
+    private static bool HasMultiCharGrapheme(string untouched, string step)
+    {
+        var before = untouched.Length == 0 ? PrecedingChar : untouched;
+        var graphemeStarts = System.Globalization.StringInfo.ParseCombiningCharacters(before + step);
+        return graphemeStarts.Count(index => index >= before.Length) != step.Length;
+    }
 
     private static bool IsSpace(KeyEntry entry) => entry.Char == ' ';
 

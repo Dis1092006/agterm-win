@@ -218,6 +218,18 @@ public class LayoutConversionTests
     }
 
     [Fact]
+    public void A_grapheme_in_the_untouched_start_of_the_word_does_not_stop_the_tail()
+    {
+        Press("KeyD", 'ก');
+        Press("KeyJ", '่');
+        Press("KeyD", 'd');
+
+        var result = conversion.Step(LayoutStep.Convert, Line("❯ ก่d"), EnglishAndThai(), null, Active(En));
+
+        Assert.Equal(new LayoutStepResult(1, "ก", Th, null), result);
+    }
+
+    [Fact]
     public void A_sign_that_becomes_a_letter_belongs_to_the_converted_tail()
     {
         TypeRussianPri();
