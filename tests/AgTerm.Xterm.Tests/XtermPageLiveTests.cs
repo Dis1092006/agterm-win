@@ -1315,6 +1315,36 @@ public class XtermPageLiveTests
         Assert.Empty(data);
     }
 
+    /// The virtual keys of a Cyrillic layout follow the US positions, so there the virtual key
+    /// names the physical key. On a Latin layout such as Dvorak or AZERTY the virtual key follows
+    /// the character instead (the key that types "c" on Dvorak is at KeyI), so a scanless key
+    /// that types a Latin letter keeps its empty code rather than a wrong position.
+    [Theory]
+    [InlineData("м", 86, "KeyV")]
+    [InlineData("№", 51, "Digit3")]
+    [InlineData("c", 67, "")]
+    public async Task A_scanless_key_gets_a_position_only_on_a_non_Latin_layout(string key, int keyCode, string want)
+    {
+        var (page, view) = await BootPageAsync();
+        await _webView.RunAsync(_ => page.OpenTerminalAsync("scanless-code"));
+
+        var code = await _webView.RunAsync(async _ => await view.CoreWebView2.ExecuteScriptAsync(
+            $$"""
+            (() => {
+              const ta = agterm.textareaFor("scanless-code");
+              let seen = null;
+              document.addEventListener("keydown", (e) => { seen = e.code; }, { capture: true, once: true });
+              const ev = new KeyboardEvent("keydown", { key: "{{key}}", code: "", bubbles: true, cancelable: true });
+              Object.defineProperty(ev, "keyCode", { value: {{keyCode}} });
+              Object.defineProperty(ev, "which", { value: {{keyCode}} });
+              ta.dispatchEvent(ev);
+              return seen;
+            })()
+            """));
+
+        Assert.Equal($"\"{want}\"", code);
+    }
+
     [Theory]
     [InlineData("ć", "KeyC", 67)]
     [InlineData("@", "KeyV", 86)]

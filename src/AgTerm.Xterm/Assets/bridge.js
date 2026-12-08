@@ -1521,8 +1521,10 @@ function win32CtrlLetter(code, keyDown, typed) {
 // Chromium derives event.code from the scan code, and a key injected with only a virtual key
 // (Wispr Flow pastes with Ctrl+V sent that way) has none, so code is empty. On a Cyrillic layout
 // key is then Cyrillic too, and every check that falls back to the key's Latin position misses.
-// The virtual key of a letter or digit is the same on every layout, so it names the position.
-// This listener runs before every other key listener of the page.
+// The virtual keys of letters and digits follow the US positions on a Cyrillic layout, so there
+// the virtual key names the position. On a Latin layout they follow the character instead (the
+// key that types "c" on Dvorak is at KeyI), and there the typed Latin letter already serves every
+// check. This listener runs before every other key listener of the page.
 function positionCodeOfVirtualKey(keyCode) {
   if (keyCode >= 65 && keyCode <= 90) return `Key${String.fromCharCode(keyCode)}`;
   if (keyCode >= 48 && keyCode <= 57) return `Digit${String.fromCharCode(keyCode)}`;
@@ -1530,7 +1532,7 @@ function positionCodeOfVirtualKey(keyCode) {
 }
 
 function restoreScanlessKeyCode(ev) {
-  if (ev.code) return;
+  if (ev.code || typeof ev.key !== "string" || !/^[^\x00-\x7f]$/u.test(ev.key)) return;
   const code = positionCodeOfVirtualKey(ev.keyCode);
   if (code) Object.defineProperty(ev, "code", { value: code });
 }
