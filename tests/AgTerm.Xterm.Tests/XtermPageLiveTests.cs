@@ -1262,6 +1262,59 @@ public class XtermPageLiveTests
         Assert.Empty(data);
     }
 
+    /// A program that injects keys with a virtual key and no scan code (Wispr Flow pastes its
+    /// dictation with Ctrl+V sent that way) gives Chromium nothing to derive event.code from, so
+    /// on a Cyrillic layout the event carries neither a Latin key nor a physical position. The
+    /// virtual key of a letter does not depend on the layout and still names it.
+    [Theory]
+    [InlineData("с", 67, "copy")]
+    [InlineData("м", 86, "paste")]
+    public async Task Cyrillic_clipboard_chords_without_a_scan_code_ask_the_host(string key, int keyCode, string want)
+    {
+        var (page, view) = await BootPageAsync();
+        var terminal = await _webView.RunAsync(_ => page.OpenTerminalAsync("clip-scanless"));
+        var data = new EventRecorder<string>();
+        terminal.DataReceived += data.Add;
+        var copied = new EventRecorder<string>();
+        var pasted = new EventRecorder<string>();
+        page.CopyRequested += (_, text) => copied.Add(text);
+        page.PasteRequested += pasted.Add;
+
+        await _webView.RunAsync(_ =>
+        {
+            terminal.FeedOutput(Encoding.UTF8.GetBytes("hello"));
+            return Task.FromResult(0);
+        });
+        await Task.Delay(150);
+        await _webView.RunAsync(async _ => await view.CoreWebView2.ExecuteScriptAsync(
+            "agterm.selectAll(\"clip-scanless\")"));
+        await _webView.RunAsync(async _ => await view.CoreWebView2.ExecuteScriptAsync(
+            $$"""
+            (() => {
+              const ev = new KeyboardEvent("keydown", {
+                key: "{{key}}", code: "", ctrlKey: true, bubbles: true, cancelable: true
+              });
+              Object.defineProperty(ev, "keyCode", { value: {{keyCode}} });
+              Object.defineProperty(ev, "which", { value: {{keyCode}} });
+              agterm.textareaFor("clip-scanless").dispatchEvent(ev);
+            })()
+            """));
+        await Task.Delay(250);
+
+        if (want == "copy")
+        {
+            Assert.Single(copied);
+            Assert.Contains("hello", copied[0]);
+            Assert.Empty(pasted);
+        }
+        else
+        {
+            Assert.Single(pasted);
+            Assert.Empty(copied);
+        }
+        Assert.Empty(data);
+    }
+
     [Theory]
     [InlineData("ć", "KeyC", 67)]
     [InlineData("@", "KeyV", 86)]
