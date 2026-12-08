@@ -21,6 +21,8 @@ public class LayoutConversionTests
         ['j'] = ("KeyJ", false),
         ['1'] = ("Digit1", false),
         ['"'] = ("Quote", true),
+        ['\''] = ("Quote", false),
+        ['/'] = ("Slash", false),
         [' '] = ("Space", false),
     };
 
@@ -158,13 +160,101 @@ public class LayoutConversionTests
         Assert.Null(Convert("hbdtn"));
     }
 
+    private void TypeRussianPri()
+    {
+        Press("KeyG", 'п');
+        Press("KeyH", 'р');
+        Press("KeyB", 'и');
+    }
+
     [Fact]
-    public void A_mixed_word_is_converted_without_a_target_layout()
+    public void A_mixed_word_converts_only_the_tail_typed_in_the_last_layout()
+    {
+        TypeRussianPri();
+        Type("/vbh");
+
+        Assert.Equal(new LayoutStepResult(3, "мир", Ru, null), Convert("❯ при/vbh"));
+        Assert.Equal("при/мир", JournalText());
+    }
+
+    [Fact]
+    public void The_rest_of_a_mixed_word_is_the_next_step_and_each_revert_takes_one_step_back()
+    {
+        TypeRussianPri();
+        Type("/vbh");
+        Convert("❯ при/vbh");
+        conversion.SwitchConfirmed(Active(Ru)!);
+
+        Assert.Equal(new LayoutStepResult(7, "ghb.мир", null, null), Convert("❯ при/мир"));
+        Assert.Equal(new LayoutStepResult(7, "при/мир", null, null), Revert("❯ ghb.мир"));
+        Assert.Equal(new LayoutStepResult(3, "vbh", null, "04090409"), Revert("❯ при/мир"));
+        Assert.Equal("при/vbh", JournalText());
+        Assert.Null(Revert("❯ при/vbh"));
+    }
+
+    [Fact]
+    public void A_sign_that_becomes_a_letter_belongs_to_the_converted_tail()
+    {
+        TypeRussianPri();
+        Type("'vbh");
+
+        Assert.Equal(new LayoutStepResult(4, "эмир", Ru, null), Convert("❯ при'vbh"));
+    }
+
+    [Fact]
+    public void A_key_that_both_layouts_give_the_same_does_not_end_the_tail()
+    {
+        TypeRussianPri();
+        Type("/v1bh");
+
+        Assert.Equal(new LayoutStepResult(4, "м1ир", Ru, null), Convert("❯ при/v1bh"));
+    }
+
+    [Fact]
+    public void A_mixed_word_whose_tail_is_only_signs_is_converted_whole()
+    {
+        TypeRussianPri();
+        Type("/");
+
+        Assert.Equal(new LayoutStepResult(4, "ghb.", null, null), Convert("❯ при/"));
+    }
+
+    [Fact]
+    public void A_sign_inside_a_word_typed_in_one_layout_is_converted_with_it()
+    {
+        Type("gh/vb");
+
+        Assert.Equal(new LayoutStepResult(5, "пр.ми", Ru, null), Convert("❯ gh/vb"));
+    }
+
+    [Fact]
+    public void The_tail_of_a_mixed_word_activates_its_target_layout()
     {
         Press("KeyG", 'g');
         Press("KeyH", 'р');
 
-        Assert.Equal(new LayoutStepResult(2, "пh", null, null), Convert("❯ gр"));
+        Assert.Equal(new LayoutStepResult(1, "h", En, null), Convert("❯ gр", active: Ru));
+    }
+
+    [Fact]
+    public void The_screen_check_of_a_mixed_word_reads_the_whole_word()
+    {
+        TypeRussianPri();
+        Type("/vbh");
+
+        Assert.Null(Convert("foo€при/vbh"));
+        Assert.Null(Convert("❯ пр/vbh"));
+    }
+
+    [Fact]
+    public void A_revert_of_a_tail_that_fails_the_screen_check_does_nothing()
+    {
+        TypeRussianPri();
+        Type("/vbh");
+        Convert("❯ при/vbh");
+
+        Assert.Null(Revert("foo€при/мир"));
+        Assert.Equal(new LayoutStepResult(3, "vbh", null, null), Revert("❯ при/мир"));
     }
 
     [Fact]
@@ -330,7 +420,7 @@ public class LayoutConversionTests
         Convert("❯ gр");
         conversion.SwitchConfirmed(Active(Ru)!);
 
-        Assert.Equal(new LayoutStepResult(2, "gр", null, null), Revert("❯ пh", Ru));
+        Assert.Equal(new LayoutStepResult(1, "р", null, null), Revert("❯ gh", Ru));
     }
 
     [Fact]
