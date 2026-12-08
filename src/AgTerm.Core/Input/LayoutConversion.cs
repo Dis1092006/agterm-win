@@ -56,12 +56,14 @@ public sealed class LayoutConversion
             return null;
         }
 
-        var mistyped = keys.Skip(MistypedStart(word, keys)).ToArray();
+        // a word that an earlier step of the series split is finished in one press, however many layouts are left in it
+        var resumesWord = series is not null && end == boundary;
+        var mistyped = keys.Skip(resumesWord ? 0 : MistypedStart(word, keys)).ToArray();
         var start = end - mistyped.Length;
         var rewritten = mistyped.Select(k => k.Entry).Concat(entries.Skip(end)).ToArray();
-        var deleted = TextFrom(entries, start);
+        var untouched = TextOf(entries.Skip(wordStart).Take(start - wordStart));
         var written = TextOf(rewritten);
-        if (HasMultiCharGrapheme(deleted) || HasMultiCharGrapheme(written))
+        if (HasMultiCharGrapheme(untouched + TextFrom(entries, start)) || HasMultiCharGrapheme(untouched + written))
         {
             return null;
         }
@@ -217,6 +219,7 @@ public sealed class LayoutConversion
     /// <summary>
     /// A line editor may delete a whole grapheme with one DEL, while the journal counts one DEL per char.
     /// Both sides are checked, so a conversion whose revert would be unsafe is never made.
+    /// A step inside a word is judged with the start of the word, because its first char can join the char left of it.
     /// The text is judged after a preceding char, because a leading combining mark joins what stands before it on screen.
     /// </summary>
     private static bool HasMultiCharGrapheme(string text) =>

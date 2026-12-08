@@ -193,6 +193,31 @@ public class LayoutConversionTests
     }
 
     [Fact]
+    public void The_second_step_in_a_word_converts_all_that_is_left_of_it()
+    {
+        Press("KeyG", 'g');
+        Press("KeyH", 'р');
+        Press("KeyB", 'b');
+
+        Assert.Equal(new LayoutStepResult(1, "и", Ru, null), Convert("❯ gрb"));
+        Assert.Equal(new LayoutStepResult(3, "пhи", null, null), Convert("❯ gри"));
+        Assert.Equal(new LayoutStepResult(3, "gри", null, null), Revert("❯ пhи"));
+        Assert.Equal(new LayoutStepResult(1, "b", null, null), Revert("❯ gри"));
+    }
+
+    [Fact]
+    public void A_tail_that_would_join_the_untouched_start_of_the_word_into_one_grapheme_is_not_converted()
+    {
+        IReadOnlyList<ILayoutTable> englishAndJamo = [FakeLayoutTable.English(), FakeLayoutTable.Jamo()];
+        Press("KeyQ", 'ᄀ');
+        Press("KeyW", 'w');
+        var before = journal.Entries.ToArray();
+
+        Assert.Null(conversion.Step(LayoutStep.Convert, Line("❯ ᄀw"), englishAndJamo, null, Active(En)));
+        Assert.Equal(before, journal.Entries);
+    }
+
+    [Fact]
     public void A_sign_that_becomes_a_letter_belongs_to_the_converted_tail()
     {
         TypeRussianPri();

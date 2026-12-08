@@ -35,8 +35,9 @@ The chosen rule assumes the mistake is in what was typed last. When the first pa
 ## The series
 
 - The step starts inside the word, so the series keeps its steps as ranges of the journal instead of one boundary. `revert_layout` takes the last range back.
-- The next `convert_layout` takes what is left of the word (`регионов/`) as its own step. Its tail is only `/`, so by rule 3 it is converted whole to `htubjyjd.`.
+- The next `convert_layout` converts all that is left of the word in one step, whatever layouts it holds: `регионов/` becomes `htubjyjd.`. The tail rule applies only to the first step in a word, so a word takes two presses at most.
 - The screen check still reads from the start of the whole word: the character before the word must be a space or the word must start an unwrapped line. Only the keys of the step are deleted and written.
+- The check for a character that joins the one before it reads the step together with the start of its word, because the first character of the step can join the untouched character left of it.
 - The first step switches the system layout when every changed key of the step went to one layout. A mixed word now gets a switch, because its tail goes to one layout.
 
 ## Limit
