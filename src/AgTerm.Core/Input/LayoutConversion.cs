@@ -36,30 +36,34 @@ public sealed class LayoutConversion
         IReadOnlyList<string>? configuredPair, ActiveLayout? active)
     {
         var entries = journal.Entries;
-        var boundary = series?.Boundary ?? entries.Count;
-        var (start, end) = WordBefore(entries, boundary);
-        if (start == end)
+        var boundary = series?.Steps.Peek().Start ?? entries.Count;
+        var (wordStart, end) = WordBefore(entries, boundary);
+        if (wordStart == end)
         {
             return null;
         }
 
-        var word = entries.Skip(start).Take(end - start).ToArray();
+        var word = entries.Skip(wordStart).Take(end - wordStart).ToArray();
         var pair = LayoutPairChooser.Choose(installed, configuredPair, word);
-        if (pair is null || !ScreenMatches(line, TextFrom(entries, start)))
+        if (pair is null || !ScreenMatches(line, TextFrom(entries, wordStart)))
         {
             return null;
         }
 
-        var converted = ConvertWord(word, pair);
-        if (converted is null)
+        var keys = ConvertWord(word, pair);
+        if (keys is null)
         {
             return null;
         }
 
-        var rewritten = converted.Entries.Concat(entries.Skip(end)).ToArray();
-        var deleted = TextFrom(entries, start);
+        // a word that an earlier step of the series split is finished in one press, however many layouts are left in it
+        var resumesWord = series is not null && end == boundary;
+        var mistyped = keys.Skip(resumesWord ? 0 : MistypedStart(word, keys)).ToArray();
+        var start = end - mistyped.Length;
+        var rewritten = mistyped.Select(k => k.Entry).Concat(entries.Skip(end)).ToArray();
+        var untouched = TextOf(entries.Skip(wordStart).Take(start - wordStart));
         var written = TextOf(rewritten);
-        if (HasMultiCharGrapheme(deleted) || HasMultiCharGrapheme(written))
+        if (HasMultiCharGrapheme(untouched, TextFrom(entries, start)) || HasMultiCharGrapheme(untouched, written))
         {
             return null;
         }
@@ -67,9 +71,9 @@ public sealed class LayoutConversion
         var result = new LayoutStepResult(entries.Count - start, written, null, null);
 
         var current = series ?? new Series(entries.ToArray(), active);
-        var activate = series is null ? LayoutToActivate(converted.Targets, active?.Id) : null;
+        var activate = series is null ? LayoutToActivate(mistyped, active?.Id) : null;
         current.RequestedLayoutId ??= activate;
-        current.Boundary = start;
+        current.Steps.Push((start, end));
         series = current;
         journal.ReplaceTail(start, rewritten);
         return result with { ActivateLayoutId = activate };
@@ -83,21 +87,19 @@ public sealed class LayoutConversion
         }
 
         var entries = journal.Entries;
-        var start = current.Boundary;
-        if (!ScreenMatches(line, TextFrom(entries, start)))
+        var (start, end) = current.Steps.Peek();
+        if (!ScreenMatches(line, TextFrom(entries, WordStartBefore(entries, start))))
         {
             return null;
         }
 
-        var wordEnd = WordEndFrom(entries, start);
-        var next = SkipSpaces(entries, wordEnd);
-        var restored = current.Originals.Skip(start).Take(wordEnd - start).Concat(entries.Skip(wordEnd)).ToArray();
+        var restored = current.Originals.Skip(start).Take(end - start).Concat(entries.Skip(end)).ToArray();
         var result = new LayoutStepResult(entries.Count - start, TextOf(restored), null, null);
 
         journal.ReplaceTail(start, restored);
-        if (next < entries.Count)
+        current.Steps.Pop();
+        if (current.Steps.Count > 0)
         {
-            current.Boundary = next;
             return result;
         }
 
@@ -111,32 +113,60 @@ public sealed class LayoutConversion
             ? finished.ActiveBefore?.Profile
             : null;
 
-    private static string? LayoutToActivate(IReadOnlyList<ILayoutTable> targets, string? activeLayoutId)
+    private static string? LayoutToActivate(IReadOnlyList<ConvertedKey> keys, string? activeLayoutId)
     {
-        var ids = targets.Select(t => t.Id).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var ids = keys.Where(k => k.Target is not null).Select(k => k.Target!.Id)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         return ids is [var only] && !SameLayout(only, activeLayoutId) ? only : null;
     }
 
-    private static Converted? ConvertWord(IReadOnlyList<KeyEntry> word, LayoutPair pair)
+    private static ConvertedKey[]? ConvertWord(IReadOnlyList<KeyEntry> word, LayoutPair pair)
     {
-        var entries = new List<KeyEntry>(word.Count);
-        var targets = new List<ILayoutTable>();
-        foreach (var entry in word)
+        var keys = new ConvertedKey[word.Count];
+        for (var i = 0; i < word.Count; i++)
         {
-            if (LayoutConverter.Convert(entry, pair) is not var (converted, target))
+            if (LayoutConverter.Convert(word[i], pair) is not var (converted, target))
             {
                 return null;
             }
 
-            entries.Add(converted);
-            if (target is not null)
-            {
-                targets.Add(target);
-            }
+            keys[i] = new ConvertedKey(converted, target);
         }
 
-        return new Converted(entries, targets);
+        return keys;
     }
+
+    /// <summary>
+    /// A word typed in both layouts was right until the user forgot to switch back, so only its tail is the
+    /// mistake: the keys typed in the layout of the last key. A sign at the start of that tail that is a sign in
+    /// both layouts (a slash between two names) was typed on purpose after the switch, so it stays.
+    /// Zero when the word is in one layout, or when nothing but such signs is left: then the whole word is the step.
+    /// </summary>
+    private static int MistypedStart(IReadOnlyList<KeyEntry> word, IReadOnlyList<ConvertedKey> keys)
+    {
+        var last = keys.LastOrDefault(k => k.Target is not null)?.Target;
+        if (last is null || keys.All(k => InLayoutOf(k, last)))
+        {
+            return 0;
+        }
+
+        var start = keys.Count;
+        while (InLayoutOf(keys[start - 1], last))
+        {
+            start--;
+        }
+
+        while (start < keys.Count && !char.IsLetter(word[start].Char) && !char.IsLetter(keys[start].Entry.Char))
+        {
+            start++;
+        }
+
+        return start == keys.Count ? 0 : start;
+    }
+
+    /// <summary>A key both layouts give the same has no target and does not show a layout switch.</summary>
+    private static bool InLayoutOf(ConvertedKey key, ILayoutTable target) =>
+        key.Target is null || ReferenceEquals(key.Target, target);
 
     private static (int Start, int End) WordBefore(IReadOnlyList<KeyEntry> entries, int boundary)
     {
@@ -155,26 +185,15 @@ public sealed class LayoutConversion
         return (start, end);
     }
 
-    private static int WordEndFrom(IReadOnlyList<KeyEntry> entries, int start)
+    private static int WordStartBefore(IReadOnlyList<KeyEntry> entries, int index)
     {
-        var end = start;
-        while (end < entries.Count && !IsSpace(entries[end]))
+        var start = index;
+        while (start > 0 && !IsSpace(entries[start - 1]))
         {
-            end++;
+            start--;
         }
 
-        return end;
-    }
-
-    private static int SkipSpaces(IReadOnlyList<KeyEntry> entries, int from)
-    {
-        var next = from;
-        while (next < entries.Count && IsSpace(entries[next]))
-        {
-            next++;
-        }
-
-        return next;
+        return start;
     }
 
     /// <summary>
@@ -200,10 +219,16 @@ public sealed class LayoutConversion
     /// <summary>
     /// A line editor may delete a whole grapheme with one DEL, while the journal counts one DEL per char.
     /// Both sides are checked, so a conversion whose revert would be unsafe is never made.
-    /// The text is judged after a preceding char, because a leading combining mark joins what stands before it on screen.
+    /// A step inside a word is judged after the untouched start of the word, because its first char can join the char
+    /// left of it. A grapheme that lies whole in that start gets no DEL, so it does not count. A step at the start of
+    /// a word is judged after a stand-in char, because a leading combining mark joins what stands before it on screen.
     /// </summary>
-    private static bool HasMultiCharGrapheme(string text) =>
-        new System.Globalization.StringInfo(PrecedingChar + text).LengthInTextElements != text.Length + 1;
+    private static bool HasMultiCharGrapheme(string untouched, string step)
+    {
+        var before = untouched.Length == 0 ? PrecedingChar : untouched;
+        var graphemeStarts = System.Globalization.StringInfo.ParseCombiningCharacters(before + step);
+        return graphemeStarts.Count(index => index >= before.Length) != step.Length;
+    }
 
     private static bool IsSpace(KeyEntry entry) => entry.Char == ' ';
 
@@ -213,7 +238,8 @@ public sealed class LayoutConversion
 
     private static string TextOf(IEnumerable<KeyEntry> entries) => new(entries.Select(e => e.Char).ToArray());
 
-    private sealed record Converted(IReadOnlyList<KeyEntry> Entries, IReadOnlyList<ILayoutTable> Targets);
+    /// <summary>Target is null when both layouts of the pair give the same character for the key.</summary>
+    private sealed record ConvertedKey(KeyEntry Entry, ILayoutTable? Target);
 
     private sealed class Series(KeyEntry[] originals, ActiveLayout? activeBefore)
     {
@@ -221,7 +247,8 @@ public sealed class LayoutConversion
 
         public ActiveLayout? ActiveBefore { get; } = activeBefore;
 
-        public int Boundary { get; set; }
+        /// <summary>The converted ranges of the journal, the last step on top. A step can be the tail of a word, so its start is not always a word start.</summary>
+        public Stack<(int Start, int End)> Steps { get; } = new();
 
         public string? RequestedLayoutId { get; set; }
 
