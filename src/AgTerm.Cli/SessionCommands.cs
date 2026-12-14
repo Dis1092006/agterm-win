@@ -1833,6 +1833,7 @@ internal static class SessionCommands
             public string? Markdown { get; init; }
             public bool Navigation { get; init; }
             public bool Javascript { get; init; }
+            public bool Persistent { get; init; }
             public bool Browse { get; init; }
             public string? Cwd { get; init; }
             public bool Wait { get; init; }
@@ -1854,18 +1855,21 @@ internal static class SessionCommands
                     throw new CliValidationException("--block cannot be combined with --wait");
                 if (new[] { Command, Html, Url, Image, Markdown }.Count(value => value is not null) != 1)
                     throw new CliValidationException("provide exactly one of COMMAND, --html, --url, --image or --markdown");
-                if (Image is not null && (Block || Wait || Navigation || Javascript || Browse || Cwd is not null))
-                    throw new CliValidationException("--image takes no --block, --wait, --navigation, --js, --browse or --cwd");
-                if (Markdown is not null && (Block || Wait || Navigation || Javascript || Browse || Cwd is not null))
-                    throw new CliValidationException("--markdown takes no --block, --wait, --navigation, --js, --browse or --cwd");
+                if (Image is not null && (Block || Wait || Navigation || Javascript || Persistent || Browse || Cwd is not null))
+                    throw new CliValidationException("--image takes no --block, --wait, --navigation, --js, --persistent, --browse or --cwd");
+                if (Markdown is not null && (Block || Wait || Navigation || Javascript || Persistent || Browse || Cwd is not null))
+                    throw new CliValidationException("--markdown takes no --block, --wait, --navigation, --js, --persistent, --browse or --cwd");
                 if (Command is null && (Wait || Block))
                     throw new CliValidationException("a page cannot be combined with --wait or --block");
                 if (Navigation && Command is not null)
                     throw new CliValidationException("--navigation requires --html or --url");
                 if (Javascript && Command is not null)
                     throw new CliValidationException("--js requires --html or --url");
+                if (Persistent && Url is null)
+                    throw new CliValidationException("--persistent requires --url");
                 if (Browse && Url is null)
-                    throw new CliValidationException("--browse requires --url");                if (Url is not null && Cwd is not null)
+                    throw new CliValidationException("--browse requires --url");
+                if (Url is not null && Cwd is not null)
                     throw new CliValidationException("--cwd cannot be combined with --url");
                 if (BackgroundColor is { } backgroundColor && !WatermarkConfig.IsValidColorHex(backgroundColor))
                     throw new CliValidationException("background-color must be a #rrggbb hex value");
@@ -1891,6 +1895,7 @@ internal static class SessionCommands
                     Navigation = Navigation ? true : null,
                     Url = Url,
                     Javascript = Javascript ? true : null,
+                    Persistent = Persistent ? true : null,
                     Browse = Browse ? true : null,
                     Image = Image is null ? null : Path.GetFullPath(Image),
                     MarkdownFile = Markdown is null ? null : Path.GetFullPath(Markdown),
@@ -2215,6 +2220,12 @@ internal static class SessionCommands
         {
             Description = "With --html or --url, let the page run its own JavaScript (off by default).",
         };
+        var persistent = new Option<bool>("--persistent")
+        {
+            Description = "With --url, keep cookies and site data in the saved browser store shared by all persistent pages, "
+                + "so a login can outlive the overlay and an app restart; without it each page has its own in-memory store. "
+                + "`browser clear` empties it.",
+        };
         var browse = new Option<bool>("--browse")
         {
             Description = "With --url, let the page leave its first site: links, redirects and scripts may take it to any http "
@@ -2256,6 +2267,7 @@ internal static class SessionCommands
         cmd.Options.Add(markdown);
         cmd.Options.Add(navigation);
         cmd.Options.Add(javascript);
+        cmd.Options.Add(persistent);
         cmd.Options.Add(browse);
         cmd.Options.Add(cwd);
         cmd.Options.Add(wait);
@@ -2276,6 +2288,7 @@ internal static class SessionCommands
             Markdown = result.GetValue(markdown),
             Navigation = result.GetValue(navigation),
             Javascript = result.GetValue(javascript),
+            Persistent = result.GetValue(persistent),
             Browse = result.GetValue(browse),
             Cwd = result.GetValue(cwd),
             Wait = result.GetValue(wait),

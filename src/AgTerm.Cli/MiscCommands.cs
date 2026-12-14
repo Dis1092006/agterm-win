@@ -157,6 +157,34 @@ internal static class HooksCommands
     }
 }
 
+// MARK: - browser
+
+internal static class BrowserCommands
+{
+    internal sealed class Clear : IRequestCommand
+    {
+        // one saved store for the whole app, so no `--window` selector.
+        public required BasicOptions Basic { get; init; }
+        public IConnectionOptions Options => Basic;
+
+        public ControlRequest MakeRequest() => new() { Cmd = WireCommand.BrowserClear };
+    }
+
+    public static System.CommandLine.Command Build(CommandBindings bindings)
+    {
+        var browser = new System.CommandLine.Command("browser", "Saved browser storage of --persistent URL overlays.");
+        var cmd = new System.CommandLine.Command("clear",
+            "Remove every cookie and all site data the saved browser store holds.\n\n"
+            + "Refused while a --persistent page is open, one in a just-closed session that can still be restored "
+            + "included: an open page writes its login back. Removing the local data does not sign you out on the server.");
+        var options = new BasicOptions.Binder();
+        options.AddTo(cmd);
+        bindings.Register(cmd, result => new Clear { Basic = options.Read(result) });
+        browser.Subcommands.Add(cmd);
+        return browser;
+    }
+}
+
 // MARK: - config
 
 internal static class ConfigCommands

@@ -1,10 +1,12 @@
 using AgTerm.ControlServer;
 using AgTerm.Core.Keymap;
+using AgTerm.Core.Model;
 using AgTerm.Core.Protocol;
 using AgTerm.Xterm;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.Web.WebView2.Core;
 using Microsoft.Windows.AppLifecycle;
 using Microsoft.Windows.AppNotifications;
 
@@ -92,6 +94,7 @@ public partial class App : Application, ILiveWindowController
             SocketPath = ControlPipeName.ResolveSocketPath(),
             WindowController = this,
             HookLauncher = new HookProcessRunner(() => _applicationHost!.PipeName, BundledCliDirectory()),
+            BrowserDataClearer = ClearBrowserDataAsync,
         });
         _applicationHost = applicationHost;
         if (applicationHost.Hooks is { } hooks)
@@ -342,6 +345,30 @@ public partial class App : Application, ILiveWindowController
                 : _windows.Values.FirstOrDefault();
             window?.ActivateWindow();
         });
+
+    /// <summary>Empties the saved profile --persistent pages share (browser.clear). No page is open in
+    /// it, so a hidden web view on the quick-terminal window opens the profile to clear it.</summary>
+    private Task ClearBrowserDataAsync(Guid store) =>
+        RunOnUiAsync(async () =>
+        {
+            var environment = await CoreWebView2Environment.CreateWithOptionsAsync(
+                string.Empty, WebViewProfile.Directory(), new CoreWebView2EnvironmentOptions());
+            var options = environment.CreateCoreWebView2ControllerOptions();
+            options.ProfileName = HtmlPageProfile.PersistentName(store);
+            options.IsInPrivateModeEnabled = false;
+            var parent = CoreWebView2ControllerWindowReference.CreateFromWindowHandle(
+                (ulong)WinRT.Interop.WindowNative.GetWindowHandle(_quickWindow
+                    ?? throw new InvalidOperationException("The quick-terminal window is not created yet.")));
+            var controller = await environment.CreateCoreWebView2ControllerAsync(parent, options);
+            try
+            {
+                await controller.CoreWebView2.Profile.ClearBrowsingDataAsync();
+            }
+            finally
+            {
+                controller.Close();
+            }
+        }, CancellationToken.None);
 
     private Task RunOnUiAsync(Func<Task> work, CancellationToken cancellationToken) =>
         RunOnUiAsync(async () =>

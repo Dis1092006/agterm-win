@@ -130,6 +130,13 @@ public sealed partial class AppStore
         HtmlOverlayReleased?.Invoke(page.Id);
     }
 
+    /// <summary>The --persistent pages on the saved browser store, a just-closed session that can
+    /// still be restored included: browser.clear refuses while any is open.</summary>
+    public int PersistentHtmlOverlayCount() =>
+        Workspaces.SelectMany(w => w.Sessions)
+                  .Concat(PendingCloseMemberSessions())
+                  .Count(s => s.HtmlOverlay is { Persistent: true, Source: HtmlSource.Url });
+
     private HtmlOverlay? PageWithId(Guid id) =>
         Workspaces.SelectMany(w => w.Sessions)
                   .Concat(PendingCloseMemberSessions())

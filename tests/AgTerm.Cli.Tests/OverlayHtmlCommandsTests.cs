@@ -86,6 +86,19 @@ public class OverlayHtmlCommandsTests
             Request("session", "overlay", "open", "--url", "https://example.com/", "--js", "--browse"));
     }
 
+    // upstream #689 urlOpenSendsPersistent
+    [Fact]
+    public void OpenSendsPersistent()
+    {
+        CanonicalJson.AssertEqual(
+            new ControlRequest
+            {
+                Cmd = WireCommand.SessionOverlayOpen, Target = "active",
+                Args = new ControlArgs { Url = "http://localhost:5173/", Persistent = true },
+            },
+            Request("session", "overlay", "open", "--url", "http://localhost:5173/", "--persistent"));
+    }
+
     [Fact]
     public void AProgramKeepsItsCwdAsTyped()
     {
@@ -111,10 +124,13 @@ public class OverlayHtmlCommandsTests
     [InlineData("--js requires --html or --url", "session", "overlay", "open", "htop", "--js")]
     [InlineData("--browse requires --url", "session", "overlay", "open", "htop", "--browse")]
     [InlineData("--browse requires --url", "session", "overlay", "open", "--html", "r.html", "--browse")]
+    [InlineData("--persistent requires --url", "session", "overlay", "open", "revdiff", "--persistent")]
+    [InlineData("--persistent requires --url", "session", "overlay", "open", "--html", "r.html", "--persistent")]
+    [InlineData("--persistent requires --url", "session", "overlay", "open", "--html", "r.html", "--persistent", "--browse")]
     public void OpenRefusesAMismatchedPage(string message, params string[] argv) =>
         Assert.Equal(message, ValidationMessage(argv));
 
-    private const string ImageFlags = "--image takes no --block, --wait, --navigation, --js, --browse or --cwd";
+    private const string ImageFlags = "--image takes no --block, --wait, --navigation, --js, --persistent, --browse or --cwd";
     private const string OneContent = "provide exactly one of COMMAND, --html, --url, --image or --markdown";
 
     // upstream openRejectsAMissingOrConflictingContent (#844), without the flags the port does not have
@@ -126,6 +142,7 @@ public class OverlayHtmlCommandsTests
     [InlineData(ImageFlags, "--image", "a.png", "--wait")]
     [InlineData(ImageFlags, "--image", "a.png", "--navigation")]
     [InlineData(ImageFlags, "--image", "a.png", "--js")]
+    [InlineData(ImageFlags, "--image", "a.png", "--persistent")]
     [InlineData(ImageFlags, "--image", "a.png", "--browse")]
     [InlineData(ImageFlags, "--image", "a.png", "--cwd", ".")]
     [InlineData("--width/--height need --size-percent", "--image", "a.png", "--width", "400")]
@@ -144,7 +161,7 @@ public class OverlayHtmlCommandsTests
             Request("session", "overlay", "open", "--image", @"shots\..\shots\a.png", "--follow"));
     }
 
-    private const string MarkdownFlags = "--markdown takes no --block, --wait, --navigation, --js, --browse or --cwd";
+    private const string MarkdownFlags = "--markdown takes no --block, --wait, --navigation, --js, --persistent, --browse or --cwd";
 
     // upstream openRejectsAMissingOrConflictingContent (#866), without the flags the port does not have
     [Theory]
@@ -156,6 +173,7 @@ public class OverlayHtmlCommandsTests
     [InlineData(MarkdownFlags, "--markdown", "r.md", "--wait")]
     [InlineData(MarkdownFlags, "--markdown", "r.md", "--navigation")]
     [InlineData(MarkdownFlags, "--markdown", "r.md", "--js")]
+    [InlineData(MarkdownFlags, "--markdown", "r.md", "--persistent")]
     [InlineData(MarkdownFlags, "--markdown", "r.md", "--browse")]
     [InlineData(MarkdownFlags, "--markdown", "r.md", "--cwd", ".")]
     public void AMarkdownOpenRefusesWhatADocumentCannotTake(string message, params string[] argv) =>
@@ -231,6 +249,9 @@ public class OverlayHtmlCommandsTests
                         + "fits the picture, up to 80% of the session; a larger picture is scaled down.", open, StringComparison.Ordinal);
         Assert.Contains("With --html or --url, let the page run its own JavaScript (off by default)", open, StringComparison.Ordinal);
         Assert.Contains("Without --cwd, the page has no file access.", open, StringComparison.Ordinal);
+        Assert.Contains("With --url, keep cookies and site data in the saved browser store shared by all persistent pages, "
+                        + "so a login can outlive the overlay and an app restart; without it each page has its own "
+                        + "in-memory store. `browser clear` empties it.", open, StringComparison.Ordinal);
         Assert.Contains("--current the page shown now", Help("session", "overlay", "reload"), StringComparison.Ordinal);
         Assert.Contains("reveal its current file in Explorer", Help("session", "overlay", "navigate"), StringComparison.Ordinal);
     }

@@ -107,6 +107,22 @@ public sealed class WebView2Fixture : IDisposable
             return webView;
         }, budget);
 
+    /// <summary>A fresh control whose web view runs in the named profile, the way the app makes a
+    /// page's web view.</summary>
+    public Task<WebView2> CreateWebViewAsync(HtmlPageProfile profile) =>
+        InvokeAsync(async (form, first) =>
+        {
+            var webView = new WebView2 { Dock = DockStyle.Fill };
+            form.Controls.Add(webView);
+            _testViews.Add(webView);
+            var environment = first.CoreWebView2.Environment;
+            var options = environment.CreateCoreWebView2ControllerOptions();
+            options.ProfileName = profile.Name;
+            options.IsInPrivateModeEnabled = profile.InPrivate;
+            await webView.EnsureCoreWebView2Async(environment, options);
+            return webView;
+        }, UiCallBudget);
+
     /// <summary>Disposes the controls CreateWebViewAsync made. Each one has its own renderer process:
     /// a full run that kept them all ended with over 300 renderers.</summary>
     internal Task ReleaseTestViewsAsync()

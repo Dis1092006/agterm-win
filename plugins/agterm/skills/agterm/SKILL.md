@@ -20,7 +20,7 @@ when_to_use: >
   theme.set, theme.list, events, events.read, event subscription, pane.focused, app.launched, session wait, wait for session status,
   recent.list, recent.open, recent.clear, recently closed sessions, reopen closed session, clipboard set, select theme, edit keymap,
   msg.send, msg.read, msg.ack, message bus, send a message to the other pane or another agent, read my messages, wait for a message,
-  hooks.reload, hooks.list, hooks.conf, event hooks, run a command on an event, session.selected, pane.split, pane.scratch,
+  hooks.reload, hooks.list, hooks.conf, event hooks, run a command on an event, browser.clear, keep me logged in to a page in an overlay, session.selected, pane.split, pane.scratch,
   AGTERM_SESSION_ID, AGTERM_SOCKET, and asks to drive or script agterm. Also: troubleshoot agterm,
   keymap chord does nothing, custom action / custom command not working, agterm diagnostics, file an agterm
   bug, report an agterm issue, ask an agterm question / feature request.
@@ -264,6 +264,9 @@ hook with its running child, queue depth, dropped count and last failure, then t
 as one JSON object on stdin and `AGT_EVENT_KIND`, `AGT_EVENT_STATUS`, `AGT_EVENT_HOST`, `AGT_SESSION_ID`,
 `AGT_WORKSPACE_ID`, `AGT_WINDOW_ID` and `AGT_SOCKET`. The palette's Edit Hooks opens the file, and Reload Hooks applies it.
 
+**browser** — `browser clear` (remove every cookie and all site data that `--persistent` URL overlays saved; refused
+while one is open). App-global, no target or `--window`.
+
 **workspace** — `new [name] [--collapsed] [--tint COLOR [--tint-on PARTS]]` (`--collapsed` creates it closed in the sidebar so you can fill
 it with `session new --no-select` without it opening; `--tint` creates it tinted) · `rename <name>` · `delete` · `select` ·
 `move --to up|down|top|bottom` ·
@@ -391,7 +394,7 @@ omitted when expanded).
   session.
   `--background-color` gives the overlay pane its own solid color, independent of the session's. The
   command runs through `%COMSPEC% /c`, so cmd.exe resolves it on PATH.
-- `overlay open --html FILE [--cwd DIR] [--navigation] [--js]` · `overlay open --url URL [--navigation] [--js] [--browse]` ·
+- `overlay open --html FILE [--cwd DIR] [--navigation] [--js]` · `overlay open --url URL [--navigation] [--js] [--persistent] [--browse]` ·
   `overlay open --image FILE` · `overlay open --markdown FILE` ·
   `overlay reload [--current]` · `overlay navigate back|forward|browser|finder` — show a local HTML file,
   an http(s) web page, a png, jpg, gif or webp picture or a rendered markdown file in the overlay slot
@@ -406,6 +409,9 @@ omitted when expanded).
   show; other pictures show their alt text, raw HTML stays text, and a web link opens in the browser after
   the user confirms. Printing the absolute path of a plan or report you wrote is often enough. Read back
   `markdown` in `htmlOverlays`.
+  **To keep a login**, add `--persistent` to `--url`: the page then uses one saved store shared by every
+  `--persistent` page, so a login survives closing the overlay and restarting the app, subject to the
+  cookie's own lifetime. `browser clear` empties the store and is refused while such a page is open.
 
 - `session hud [open] <message> [--detail T] [--spinner] [--spinner-style S] [--position P] [--background-color #rrggbb] [--text-color #rrggbb] [--size-percent N] [--sticky] [--no-frame] [--hide-after SECONDS] [--pane P] [--pane-id ID]` ·
   `session hud update <message> [--detail T] [--spinner] [--spinner-style S] [--position P] [--text-color #rrggbb] [--size-percent N] [--sticky] [--no-frame] [--hide-after SECONDS] [--pane P] [--pane-id ID]` ·

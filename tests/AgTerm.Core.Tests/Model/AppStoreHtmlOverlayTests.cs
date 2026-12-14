@@ -240,6 +240,24 @@ public class AppStoreHtmlOverlayTests : IDisposable
     }
 
     [Fact]
+    public void PersistentPagesAreCountedUntilTheirSessionIsGoneForGood()
+    {
+        var url = new HtmlSource.Url(new Uri("https://example.com/"));
+        Assert.Equal(0, _store.PersistentHtmlOverlayCount());
+        var other = _store.AddSession(_store.Workspaces[^1].Id, "/repo")!;
+        Assert.Null(_store.OpenHtmlOverlay(other.Id, new HtmlOverlay(url), sizePercent: null));
+        OpenPage(new HtmlOverlay(url) { Persistent = true });
+
+        Assert.Equal(1, _store.PersistentHtmlOverlayCount());
+
+        Assert.True(_store.SoftCloseSession(_session.Id));
+        Assert.Equal(1, _store.PersistentHtmlOverlayCount());
+
+        _store.FinalizeAllPendingCloses();
+        Assert.Equal(0, _store.PersistentHtmlOverlayCount());
+    }
+
+    [Fact]
     public void AnUndoableCloseReleasesThePageOnlyWhenFinal()
     {
         var page = OpenPage();

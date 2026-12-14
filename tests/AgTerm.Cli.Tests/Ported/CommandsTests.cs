@@ -2341,6 +2341,14 @@ public class CommandsTests
         Assert.ThrowsAny<Exception>(() => Agtermctl.ParseAsRoot(new[] { "hooks", "list", "--window", "w1" }));
     }
 
+    // upstream #689 browserClearTakesNoWindow
+    [Fact]
+    public void BrowserClearTakesNoWindow()
+    {
+        CanonicalJson.AssertEqual(new ControlRequest { Cmd = WireCommand.BrowserClear }, Request("browser", "clear"));
+        Assert.ThrowsAny<Exception>(() => Agtermctl.ParseAsRoot(new[] { "browser", "clear", "--window", "w1" }));
+    }
+
     [Fact]
     public void ConfigReload()
     {

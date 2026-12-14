@@ -395,10 +395,16 @@ public sealed record ControlArgs
     [JsonPropertyName("javascript")]
     public bool? Javascript { get; init; }
 
+    /// <summary>session.overlay.open: open a --url page on the saved browser store instead of an
+    /// in-memory one (upstream #689).</summary>
+    [JsonPropertyName("persistent")]
+    public bool? Persistent { get; init; }
+
     /// <summary>session.overlay.open: let a --url page leave its first origin for any http or https
     /// site (upstream #708).</summary>
     [JsonPropertyName("browse")]
     public bool? Browse { get; init; }
+
     /// <summary>session.overlay.open: an absolute path of a png, jpg, gif or webp picture to show
     /// instead of a command (upstream #844).</summary>
     [JsonPropertyName("image")]

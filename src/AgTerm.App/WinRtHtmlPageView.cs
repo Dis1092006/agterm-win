@@ -52,12 +52,14 @@ public sealed class WinRtHtmlPageView : IHtmlPageView
         control.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => UserInput?.Invoke()), true);
     }
 
-    /// <summary>Makes the control's web view in a profile of its own; the control must be in the tree.</summary>
-    public static async Task<WinRtHtmlPageView> CreateAsync(WebView2 control, CoreWebView2Environment environment, Guid id)
+    /// <summary>Makes the control's web view in the profile HtmlPageProfile picks; the control must be
+    /// in the tree.</summary>
+    public static async Task<WinRtHtmlPageView> CreateAsync(WebView2 control, CoreWebView2Environment environment,
+                                                            HtmlPageProfile profile)
     {
         var options = environment.CreateCoreWebView2ControllerOptions();
-        options.IsInPrivateModeEnabled = true;
-        options.ProfileName = $"agterm-page-{id:N}";
+        options.IsInPrivateModeEnabled = profile.InPrivate;
+        options.ProfileName = profile.Name;
         await control.EnsureCoreWebView2Async(environment, options);
         return new WinRtHtmlPageView(control);
     }

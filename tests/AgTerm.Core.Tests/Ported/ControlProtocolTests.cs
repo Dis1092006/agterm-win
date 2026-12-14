@@ -1326,6 +1326,7 @@ public class ControlProtocolTests
     [Theory]
     [InlineData("hooks.reload", Command.HooksReload)]
     [InlineData("hooks.list", Command.HooksList)]
+    [InlineData("browser.clear", Command.BrowserClear)]
     public void HooksCommandsMapToWireStrings(string wire, Command command)
     {
         Assert.Equal(command, ControlJson.Deserialize<ControlRequest>("{\"cmd\":\"" + wire + "\"}")!.Cmd);
