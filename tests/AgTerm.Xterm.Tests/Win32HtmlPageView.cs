@@ -14,12 +14,14 @@ public sealed class Win32HtmlPageView : IHtmlPageView
     private readonly WebView2 _control;
     private readonly CoreWebView2 _core;
     private string? _scriptId;
+    private readonly HtmlUserActivation _activation = new();
 
     public Win32HtmlPageView(WebView2 control)
     {
         _control = control;
         _core = control.CoreWebView2;
-        _core.NavigationStarting += (_, e) => e.Cancel = Starting(e.Uri, HtmlNavigationTarget.MainFrame, e.IsUserInitiated);
+        _core.NavigationStarting += (_, e) => e.Cancel = Starting(
+            e.Uri, HtmlNavigationTarget.MainFrame, _activation.MainFrame(e.IsUserInitiated, e.IsRedirected));
         _core.FrameNavigationStarting += (_, e) => e.Cancel = Starting(e.Uri, HtmlNavigationTarget.Subframe, e.IsUserInitiated);
         _core.NewWindowRequested += (_, e) =>
         {
@@ -29,7 +31,11 @@ public sealed class Win32HtmlPageView : IHtmlPageView
         _core.ContentLoading += (_, _) => ContentLoading?.Invoke();
         _core.NavigationCompleted += (_, e) => NavigationCompleted?.Invoke(new HtmlPageNavigationCompleted(
             e.IsSuccess, e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled, e.WebErrorStatus.ToString()));
-        _core.SourceChanged += (_, _) => PageChanged?.Invoke();
+        _core.SourceChanged += (_, _) =>
+        {
+            _activation.PageChanged();
+            PageChanged?.Invoke();
+        };
         _core.DocumentTitleChanged += (_, _) => PageChanged?.Invoke();
         _core.HistoryChanged += (_, _) => PageChanged?.Invoke();
         _core.ProcessFailed += (_, e) =>
@@ -106,15 +112,35 @@ public sealed class Win32HtmlPageView : IHtmlPageView
         _core.CallDevToolsProtocolMethodAsync("Runtime.evaluate",
             System.Text.Json.JsonSerializer.Serialize(new { expression = script, userGesture = false }));
 
-    public void Navigate(string url) => _core.Navigate(url);
+    public void Navigate(string url)
+    {
+        _activation.AppStarts();
+        _core.Navigate(url);
+    }
 
-    public void NavigateToString(string html) => _core.NavigateToString(html);
+    public void NavigateToString(string html)
+    {
+        _activation.AppStarts();
+        _core.NavigateToString(html);
+    }
 
-    public void Reload() => _core.Reload();
+    public void Reload()
+    {
+        _activation.AppStarts();
+        _core.Reload();
+    }
 
-    public void GoBack() => _core.GoBack();
+    public void GoBack()
+    {
+        _activation.AppStarts();
+        _core.GoBack();
+    }
 
-    public void GoForward() => _core.GoForward();
+    public void GoForward()
+    {
+        _activation.AppStarts();
+        _core.GoForward();
+    }
 
     // the fixture disposes its test controls itself, possibly before the test closes the page
     public void Stop()
