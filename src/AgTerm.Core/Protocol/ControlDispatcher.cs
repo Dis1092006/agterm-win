@@ -113,11 +113,12 @@ public sealed partial class ControlDispatcher
         raw is null ? null : StatusPanes.Wire(StatusPanes.FromControlName(raw)!.Value);
 
     /// <summary>The picture page --image names, or why it cannot open (upstream imageContent, #844).
-    /// The port has no --chromeless, --persistent or --browse, so the error names flags it never sees.</summary>
+    /// The port has no --chromeless or --persistent, so the error names flags it never sees.</summary>
     private static HtmlSource.Image? ImageContent(string path, ControlArgs? args, out string error)
     {
         error = "";
-        if (args?.Cwd is not null || args?.Wait == true || args?.Navigation == true || args?.Javascript == true)
+        if (args?.Cwd is not null || args?.Wait == true || args?.Navigation == true || args?.Javascript == true
+            || args?.Browse == true)
             error = OverlayHtmlError.ImageOptions;
         else if (!Path.IsPathFullyQualified(path))
             error = OverlayHtmlError.ImageNotAbsolute;
@@ -129,11 +130,12 @@ public sealed partial class ControlDispatcher
     }
 
     /// <summary>The markdown page --markdown names, or why it cannot open (upstream markdownContent,
-    /// #866). The port has no --chromeless, --persistent or --browse, so the error names flags it never sees.</summary>
+    /// #866). The port has no --chromeless or --persistent, so the error names flags it never sees.</summary>
     private static HtmlSource.Markdown? MarkdownContent(string path, ControlArgs? args, out string error)
     {
         error = "";
-        if (args?.Cwd is not null || args?.Wait == true || args?.Navigation == true || args?.Javascript == true)
+        if (args?.Cwd is not null || args?.Wait == true || args?.Navigation == true || args?.Javascript == true
+            || args?.Browse == true)
             error = OverlayHtmlError.MarkdownOptions;
         else if (!Path.IsPathFullyQualified(path))
             error = OverlayHtmlError.MarkdownNotAbsolute;
@@ -953,14 +955,14 @@ public sealed partial class ControlDispatcher
                 {
                     if (request.Args?.Navigation == true) return Err(OverlayHtmlError.NavigationWithoutPage);
                     if (request.Args?.Javascript == true) return Err(OverlayHtmlError.JavascriptWithoutPage);
-                    if (command.Length == 0) return Err("session.overlay.open requires a command");
+                    if (request.Args?.Browse == true) return Err(OverlayHtmlError.BrowseRequiresUrl);                    if (command.Length == 0) return Err("session.overlay.open requires a command");
                 }
                 if (html is not null && url is not null) return Err(OverlayHtmlError.HtmlAndUrl);
                 if (html is not null)
                 {
                     if (command.Length > 0) return Err(OverlayHtmlError.CommandAndHtml);
                     if (request.Args?.Wait == true) return Err(OverlayHtmlError.WaitWithHtml);
-                    var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                    if (request.Args?.Browse == true) return Err(OverlayHtmlError.BrowseRequiresUrl);                    var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                     if (HtmlOverlay.GrantError(html, request.Args?.Cwd, home) is { } grantError)
                         return Err("session.overlay.open: " + grantError);
                     page = new HtmlSource.File(html, request.Args?.Cwd);
@@ -990,7 +992,8 @@ public sealed partial class ControlDispatcher
                         Points: openPoints,
                         Page: page,
                         Navigation: page is not null && request.Args?.Navigation == true,
-                        Javascript: page is not null && request.Args?.Javascript == true));
+                        Javascript: page is not null && request.Args?.Javascript == true,
+                        Browse: page is HtmlSource.Url && request.Args?.Browse == true));
             }
             case Command.SessionOverlayReload:
             {

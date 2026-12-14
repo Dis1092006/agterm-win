@@ -723,20 +723,22 @@ All are read-only projections of GUI state.
   own id. A page holds the slot like a program: `overlay open` over it fails with `overlay already open`,
   `overlay close` releases it, `overlay hide` hides it. It shows on `tree` as `htmlOverlays` (`file`,
   `cwd`, `state` = `loading`|`loaded`|`failed`, `error`, `title`, `page`, `canGoBack`/`canGoForward`,
-  `navigation`, `javascript`, `hidden`, `id`, `zoom` = the page zoom, see `font`). Errors: `session.overlay.open takes a command or --html, not both`,
+  `navigation`, `javascript`, `browse`, `hidden`, `id`, `zoom` = the page zoom, see `font`). Errors: `session.overlay.open takes a command or --html, not both`,
   `session.overlay.open: --wait cannot be combined with --html`,
   `session.overlay.open: --navigation requires --html or --url`,
   `session.overlay.open: --js requires --html or --url`, and `session.overlay.open: ` followed by
   `html file must be an absolute path`, `cwd must be an absolute path`,
   `cwd must not be / or the home directory`, `cwd must be a directory containing the html file` or
   `html file is outside cwd`.
-- `session overlay open --url URL [--navigation] [--js] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
+- `session overlay open --url URL [--navigation] [--js] [--browse] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
   — show a web page in the overlay slot instead of running a program. Wire: `session.overlay.open` with
-  `url` (and `navigation`, `javascript`). `URL` must be an absolute `http` or `https` URL and is sent as
+  `url` (and `navigation`, `javascript`, `browse`). `URL` must be an absolute `http` or `https` URL and is sent as
   typed; `localhost` is the PC running agterm-win. The strip names the page's origin, and the page keeps
   its own white background. A link to the same origin loads in place; a click on a link to another site
   asks the user, then opens it in the default browser; a page's own redirect to another site fails the
-  load with `navigation blocked: <url>`. `--navigation` adds the back, forward, reload, open in browser and
+  load with `navigation blocked: <url>`. `--browse` lets the page leave its first site: links,
+  redirects and scripts load any http or https address in place, a new window still asks and opens in
+  the browser, and the strip, `page` and open in browser follow the address shown. `--navigation` adds the back, forward, reload, open in browser and
   copy link buttons (both take the address shown; copy link is a button only, with no command: read the
   address from `page` in `htmlOverlays` on `tree`). It takes no `COMMAND`, `--wait`, `--block` or `--cwd`.
   Everything else is as for `--html`: the result, the slot, `reload`, `navigate`, and `htmlOverlays` on
@@ -744,15 +746,16 @@ All are read-only projections of GUI state.
   on a web page: it has no file to show. Errors: `session.overlay.open takes --html or --url, not both`,
   `session.overlay.open takes a command or --url, not both`,
   `session.overlay.open: --wait cannot be combined with --url`,
-  `session.overlay.open: --cwd cannot be combined with --url` and
-  `session.overlay.open: --url must be an absolute http or https URL`.
+  `session.overlay.open: --cwd cannot be combined with --url`,
+  `session.overlay.open: --url must be an absolute http or https URL` and
+  `session.overlay.open: --browse requires --url` (also with `--html`).
 - `session overlay open --image FILE [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
   — show a png, jpg, gif or webp picture in the overlay slot. A user's Ctrl+click on the picture's path
   opens the same page. Wire: `session.overlay.open` with `image`. agtermctl makes `FILE` absolute against the caller's
   directory. Without a size the panel takes the picture's shape: its natural size on this display, scaled
   up to 240 points wide when narrower and down to fit 80% of the session when larger, the picture filling
   it. A later resize replaces that size. The page embeds the file: no script, no other file access. It
-  takes no `COMMAND`, `--html`, `--url`, `--wait`, `--block`, `--navigation`, `--js` or `--cwd`. The file
+  takes no `COMMAND`, `--html`, `--url`, `--wait`, `--block`, `--navigation`, `--js`, `--browse` or `--cwd`. The file
   is read when the command runs, so one on slow or network storage holds the reply until it is read.
   Everything else is as for `--html`: the result, the slot, `reload` (which reads the file again) and
   `htmlOverlays` on `tree`, where the page shows as `image` (the absolute path) instead of `file` and
@@ -774,7 +777,7 @@ All are read-only projections of GUI state.
   resolved first; any other picture, and any past the first 256, shows its alt text and nothing is fetched.
   Raw HTML stays text and the page runs no script of its own; a web link opens in the browser after the
   confirmation, a `#heading` link scrolls, any other link is plain text. It takes no `COMMAND`, `--html`,
-  `--url`, `--image`, `--wait`, `--block`, `--navigation`, `--js` or `--cwd`, so its strip shows only the
+  `--url`, `--image`, `--wait`, `--block`, `--navigation`, `--js`, `--browse` or `--cwd`, so its strip shows only the
   file name, Hide and Close. The file is checked when the command runs and read when the page loads.
   Everything else is as for `--html`: the result, the slot, `reload` (which reads the file again) and
   `htmlOverlays` on `tree`, where the page shows as `markdown` (the absolute path) instead of `file` and

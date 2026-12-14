@@ -73,6 +73,19 @@ public class OverlayHtmlCommandsTests
                     "--target", "s"));
     }
 
+    // upstream #708 openSendsBrowse
+    [Fact]
+    public void OpenSendsBrowse()
+    {
+        CanonicalJson.AssertEqual(
+            new ControlRequest
+            {
+                Cmd = WireCommand.SessionOverlayOpen, Target = "active",
+                Args = new ControlArgs { Url = "https://example.com/", Javascript = true, Browse = true },
+            },
+            Request("session", "overlay", "open", "--url", "https://example.com/", "--js", "--browse"));
+    }
+
     [Fact]
     public void AProgramKeepsItsCwdAsTyped()
     {
@@ -96,10 +109,12 @@ public class OverlayHtmlCommandsTests
     [InlineData("--cwd cannot be combined with --url", "session", "overlay", "open", "--url", "http://a/", "--cwd", ".")]
     [InlineData("--navigation requires --html or --url", "session", "overlay", "open", "htop", "--navigation")]
     [InlineData("--js requires --html or --url", "session", "overlay", "open", "htop", "--js")]
+    [InlineData("--browse requires --url", "session", "overlay", "open", "htop", "--browse")]
+    [InlineData("--browse requires --url", "session", "overlay", "open", "--html", "r.html", "--browse")]
     public void OpenRefusesAMismatchedPage(string message, params string[] argv) =>
         Assert.Equal(message, ValidationMessage(argv));
 
-    private const string ImageFlags = "--image takes no --block, --wait, --navigation, --js or --cwd";
+    private const string ImageFlags = "--image takes no --block, --wait, --navigation, --js, --browse or --cwd";
     private const string OneContent = "provide exactly one of COMMAND, --html, --url, --image or --markdown";
 
     // upstream openRejectsAMissingOrConflictingContent (#844), without the flags the port does not have
@@ -111,6 +126,7 @@ public class OverlayHtmlCommandsTests
     [InlineData(ImageFlags, "--image", "a.png", "--wait")]
     [InlineData(ImageFlags, "--image", "a.png", "--navigation")]
     [InlineData(ImageFlags, "--image", "a.png", "--js")]
+    [InlineData(ImageFlags, "--image", "a.png", "--browse")]
     [InlineData(ImageFlags, "--image", "a.png", "--cwd", ".")]
     [InlineData("--width/--height need --size-percent", "--image", "a.png", "--width", "400")]
     public void AnImageOpenRefusesWhatAPictureCannotTake(string message, params string[] argv) =>
@@ -128,7 +144,7 @@ public class OverlayHtmlCommandsTests
             Request("session", "overlay", "open", "--image", @"shots\..\shots\a.png", "--follow"));
     }
 
-    private const string MarkdownFlags = "--markdown takes no --block, --wait, --navigation, --js or --cwd";
+    private const string MarkdownFlags = "--markdown takes no --block, --wait, --navigation, --js, --browse or --cwd";
 
     // upstream openRejectsAMissingOrConflictingContent (#866), without the flags the port does not have
     [Theory]
@@ -140,6 +156,7 @@ public class OverlayHtmlCommandsTests
     [InlineData(MarkdownFlags, "--markdown", "r.md", "--wait")]
     [InlineData(MarkdownFlags, "--markdown", "r.md", "--navigation")]
     [InlineData(MarkdownFlags, "--markdown", "r.md", "--js")]
+    [InlineData(MarkdownFlags, "--markdown", "r.md", "--browse")]
     [InlineData(MarkdownFlags, "--markdown", "r.md", "--cwd", ".")]
     public void AMarkdownOpenRefusesWhatADocumentCannotTake(string message, params string[] argv) =>
         Assert.Equal(message, ValidationMessage(["session", "overlay", "open", .. argv]));

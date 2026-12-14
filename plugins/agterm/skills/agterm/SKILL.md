@@ -391,7 +391,7 @@ omitted when expanded).
   session.
   `--background-color` gives the overlay pane its own solid color, independent of the session's. The
   command runs through `%COMSPEC% /c`, so cmd.exe resolves it on PATH.
-- `overlay open --html FILE [--cwd DIR] [--navigation] [--js]` · `overlay open --url URL [--navigation] [--js]` ·
+- `overlay open --html FILE [--cwd DIR] [--navigation] [--js]` · `overlay open --url URL [--navigation] [--js] [--browse]` ·
   `overlay open --image FILE` · `overlay open --markdown FILE` ·
   `overlay reload [--current]` · `overlay navigate back|forward|browser|finder` — show a local HTML file,
   an http(s) web page, a png, jpg, gif or webp picture or a rendered markdown file in the overlay slot
