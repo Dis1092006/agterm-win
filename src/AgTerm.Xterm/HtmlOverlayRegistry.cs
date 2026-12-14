@@ -20,16 +20,20 @@ public sealed class HtmlOverlayRegistry
     /// <param name="theme">The terminal theme as a page's default style, given the overlay's own
     /// background color.</param>
     /// <param name="readImage">Reads a picture off the UI thread; HtmlOverlayPage.ReadImage without one.</param>
+    /// <param name="readMarkdown">Reads a markdown file off the UI thread; HtmlOverlayPage.ReadMarkdown without one.</param>
     public HtmlOverlayRegistry(IHtmlPageStore pageStore, IHtmlBrowser browser, Func<string?, HtmlOverlayTheme> theme,
-                               Func<string, Task<(ImageProbe? Probe, string? Failure)>>? readImage = null)
+                               Func<string, Task<(ImageProbe? Probe, string? Failure)>>? readImage = null,
+                               Func<string, Task<(MarkdownProbe? Probe, string? Failure)>>? readMarkdown = null)
     {
         _pageStore = pageStore;
         _browser = browser;
         _theme = theme;
         _readImage = readImage ?? HtmlOverlayPage.ReadImage;
+        _readMarkdown = readMarkdown ?? HtmlOverlayPage.ReadMarkdown;
     }
 
     private readonly Func<string, Task<(ImageProbe? Probe, string? Failure)>> _readImage;
+    private readonly Func<string, Task<(MarkdownProbe? Probe, string? Failure)>> _readMarkdown;
 
     /// <summary>The live page for overlay, making its web view and loading it on first use. A page
     /// released before its web view arrives comes back closed.</summary>
@@ -50,7 +54,7 @@ public sealed class HtmlOverlayRegistry
         {
             var view = await createView();
             var page = new HtmlOverlayPage(overlay, _pageStore, view, _browser, _theme(backgroundColor), backgroundColor,
-                                           Zoom, _readImage);
+                                           Zoom, _readImage, _readMarkdown);
             if (!_realizing.TryGetValue(overlay.Id, out var current) || current != done.Task)
             {
                 page.Close();

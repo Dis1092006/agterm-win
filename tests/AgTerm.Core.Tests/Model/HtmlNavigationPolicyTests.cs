@@ -52,6 +52,24 @@ public class HtmlNavigationPolicyTests
         Assert.Equal(decision, HtmlNavigationPolicy.Decide(action, page));
     }
 
+    // upstream markdownPagePolicyHandsWebLinksOutAndKeepsEverythingElse (#866)
+    [Theory]
+    [InlineData("https://example.com/", HtmlNavigationTarget.MainFrame, true, HtmlNavigationDecision.OpenExternal)]
+    [InlineData("http://example.com/a", HtmlNavigationTarget.NewWindow, true, HtmlNavigationDecision.OpenExternal)]
+    [InlineData("https://example.com/", HtmlNavigationTarget.MainFrame, false, HtmlNavigationDecision.Cancel)]
+    [InlineData("https://example.com/", HtmlNavigationTarget.Subframe, false, HtmlNavigationDecision.Cancel)]
+    [InlineData("about:blank#intro", HtmlNavigationTarget.MainFrame, true, HtmlNavigationDecision.Allow)]
+    [InlineData("file:///C:/tmp/notes/other.md", HtmlNavigationTarget.MainFrame, true, HtmlNavigationDecision.Cancel)]
+    [InlineData("javascript:alert(1)", HtmlNavigationTarget.MainFrame, true, HtmlNavigationDecision.Cancel)]
+    [InlineData("data:text/html,x", HtmlNavigationTarget.MainFrame, true, HtmlNavigationDecision.Cancel)]
+    public void AMarkdownPageHandsWebLinksOutAndKeepsEverythingElse(string url, HtmlNavigationTarget target,
+                                                                    bool userActivated, HtmlNavigationDecision decision)
+    {
+        var page = new HtmlOverlay(new HtmlSource.Markdown(@"C:\tmp\notes\readme.md"));
+        var action = new HtmlNavigationAction(new Uri(url), target, userActivated);
+        Assert.Equal(decision, HtmlNavigationPolicy.Decide(action, page));
+    }
+
     [Theory]
     [InlineData("http://localhost:5173/about", HtmlNavigationTarget.MainFrame, false, HtmlNavigationDecision.Allow)]
     [InlineData("http://LOCALHOST:5173/", HtmlNavigationTarget.MainFrame, true, HtmlNavigationDecision.Allow)]

@@ -86,10 +86,10 @@ public class OverlayHtmlCommandsTests
     }
 
     [Theory]
-    [InlineData("provide exactly one of COMMAND, --html, --url or --image", "session", "overlay", "open")]
-    [InlineData("provide exactly one of COMMAND, --html, --url or --image", "session", "overlay", "open", "htop", "--html", "r.html")]
-    [InlineData("provide exactly one of COMMAND, --html, --url or --image", "session", "overlay", "open", "htop", "--url", "http://a/")]
-    [InlineData("provide exactly one of COMMAND, --html, --url or --image", "session", "overlay", "open", "--html", "r.html", "--url", "http://a/")]
+    [InlineData("provide exactly one of COMMAND, --html, --url, --image or --markdown", "session", "overlay", "open")]
+    [InlineData("provide exactly one of COMMAND, --html, --url, --image or --markdown", "session", "overlay", "open", "htop", "--html", "r.html")]
+    [InlineData("provide exactly one of COMMAND, --html, --url, --image or --markdown", "session", "overlay", "open", "htop", "--url", "http://a/")]
+    [InlineData("provide exactly one of COMMAND, --html, --url, --image or --markdown", "session", "overlay", "open", "--html", "r.html", "--url", "http://a/")]
     [InlineData("a page cannot be combined with --wait or --block", "session", "overlay", "open", "--html", "r.html", "--wait")]
     [InlineData("a page cannot be combined with --wait or --block", "session", "overlay", "open", "--html", "r.html", "--block")]
     [InlineData("a page cannot be combined with --wait or --block", "session", "overlay", "open", "--url", "http://a/", "--wait")]
@@ -100,12 +100,13 @@ public class OverlayHtmlCommandsTests
         Assert.Equal(message, ValidationMessage(argv));
 
     private const string ImageFlags = "--image takes no --block, --wait, --navigation, --js or --cwd";
+    private const string OneContent = "provide exactly one of COMMAND, --html, --url, --image or --markdown";
 
     // upstream openRejectsAMissingOrConflictingContent (#844), without the flags the port does not have
     [Theory]
-    [InlineData("provide exactly one of COMMAND, --html, --url or --image", "revdiff", "--image", "a.png")]
-    [InlineData("provide exactly one of COMMAND, --html, --url or --image", "--html", "r.html", "--image", "a.png")]
-    [InlineData("provide exactly one of COMMAND, --html, --url or --image", "--url", "http://a/", "--image", "a.png")]
+    [InlineData(OneContent, "revdiff", "--image", "a.png")]
+    [InlineData(OneContent, "--html", "r.html", "--image", "a.png")]
+    [InlineData(OneContent, "--url", "http://a/", "--image", "a.png")]
     [InlineData(ImageFlags, "--image", "a.png", "--block")]
     [InlineData(ImageFlags, "--image", "a.png", "--wait")]
     [InlineData(ImageFlags, "--image", "a.png", "--navigation")]
@@ -125,6 +126,35 @@ public class OverlayHtmlCommandsTests
                 Args = new ControlArgs { Image = Path.GetFullPath(Path.Combine("shots", "a.png")), Follow = true },
             },
             Request("session", "overlay", "open", "--image", @"shots\..\shots\a.png", "--follow"));
+    }
+
+    private const string MarkdownFlags = "--markdown takes no --block, --wait, --navigation, --js or --cwd";
+
+    // upstream openRejectsAMissingOrConflictingContent (#866), without the flags the port does not have
+    [Theory]
+    [InlineData(OneContent, "revdiff", "--markdown", "r.md")]
+    [InlineData(OneContent, "--html", "r.html", "--markdown", "r.md")]
+    [InlineData(OneContent, "--url", "http://a/", "--markdown", "r.md")]
+    [InlineData(OneContent, "--image", "a.png", "--markdown", "r.md")]
+    [InlineData(MarkdownFlags, "--markdown", "r.md", "--block")]
+    [InlineData(MarkdownFlags, "--markdown", "r.md", "--wait")]
+    [InlineData(MarkdownFlags, "--markdown", "r.md", "--navigation")]
+    [InlineData(MarkdownFlags, "--markdown", "r.md", "--js")]
+    [InlineData(MarkdownFlags, "--markdown", "r.md", "--cwd", ".")]
+    public void AMarkdownOpenRefusesWhatADocumentCannotTake(string message, params string[] argv) =>
+        Assert.Equal(message, ValidationMessage(["session", "overlay", "open", .. argv]));
+
+    // upstream markdownOpenSendsTheResolvedPathInItsOwnField (#866)
+    [Fact]
+    public void AMarkdownOpenSendsTheResolvedPathInItsOwnField()
+    {
+        CanonicalJson.AssertEqual(
+            new ControlRequest
+            {
+                Cmd = WireCommand.SessionOverlayOpen, Target = "active",
+                Args = new ControlArgs { MarkdownFile = Path.GetFullPath(Path.Combine("docs", "r.md")), SizePercent = 95 },
+            },
+            Request("session", "overlay", "open", "--markdown", @"docs\..\docs\r.md", "--size-percent", "95"));
     }
 
     [Fact]
@@ -175,8 +205,11 @@ public class OverlayHtmlCommandsTests
         Assert.Contains("Show this local HTML file instead of running COMMAND.", open, StringComparison.Ordinal);
         Assert.Contains("Show this http or https URL instead of running COMMAND; links to its own origin load in place. "
                         + "localhost means the PC running agterm.", open, StringComparison.Ordinal);
-        Assert.Contains("showing a page with --html, --url or --image.", open, StringComparison.Ordinal);
-        Assert.Contains("omit with --html, --url or --image.", open, StringComparison.Ordinal);
+        Assert.Contains("showing a page with --html, --url, --image or --markdown.", open, StringComparison.Ordinal);
+        Assert.Contains("omit with --html, --url, --image or --markdown.", open, StringComparison.Ordinal);
+        Assert.Contains("Show this .md or .markdown file rendered with the terminal theme instead of running COMMAND; pictures "
+                        + "in its own folder are shown, and a web link opens in the browser after a confirmation.", open,
+                        StringComparison.Ordinal);
         Assert.Contains("Show this png, jpg, gif or webp picture instead of running COMMAND. Without --size-percent the panel "
                         + "fits the picture, up to 80% of the session; a larger picture is scaled down.", open, StringComparison.Ordinal);
         Assert.Contains("With --html or --url, let the page run its own JavaScript (off by default)", open, StringComparison.Ordinal);

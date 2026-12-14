@@ -147,7 +147,7 @@ to restore the exact size of a percent-only panel), `overlayWidth`/`overlayHeigh
 content size in points as last laid out, after `--width`/`--height` and their cap; omitted for a full
 overlay, a HUD, or a session not laid out yet), `hiddenOverlays` (the hidden overlay slots, `["session"]` on agterm-win;
 omitted when none is hidden; the read side of `session overlay hide`), `htmlOverlays` (the page in the
-overlay slot, see `session overlay open --html`, `--url` and `--image`; omitted when none), `hud` (the open HUD message
+overlay slot, see `session overlay open --html`, `--url`, `--image` and `--markdown`; omitted when none), `hud` (the open HUD message
 panel, see `session hud`; omitted when none),
 `ask` (`{id, pane}` of a pending terminal-style question on this session, see `ask`; omitted when none;
 a gui-style question is reported by the top-level `askPending` instead), `scratch` (scratch shown),
@@ -759,13 +759,33 @@ All are read-only projections of GUI state.
   `cwd`. The page has no navigation, so its strip shows only the file name, Hide and Close.
   `navigate browser` opens the file in the app registered for its type, and `navigate finder` fails on
   an image page: it has no file page to show. Errors:
-  `session.overlay.open takes one of a command, --html, --url or --image`,
+  `session.overlay.open takes one of a command, --html, --url, --image or --markdown`,
   `session.overlay.open: --image takes no --wait, --cwd, --navigation, --js, --chromeless, --persistent or --browse`,
   `session.overlay.open: --image must be an absolute path`,
   `session.overlay.open: --image must be a png, jpg, jpeg, gif or webp file`, and `session.overlay.open: `
   followed by `unreadable image: <path>` (not a regular readable file),
   `not a png, jpg, gif or webp image: <path>` (the contents, whatever the name) or
   `image too large (over 64 MB): <path>` / `image too large (over 100 megapixels): <path>`.
+- `session overlay open --markdown FILE [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
+  — render a `.md` or `.markdown` file as a page in the terminal theme, the view a user's Ctrl+click on its
+  path opens (at 95%). Wire: `session.overlay.open` with `markdownFile`, apart from the HUD's `markdown`
+  flag. agtermctl makes `FILE` absolute against the caller's directory. Code is highlighted, task lists show
+  boxes, and headings get GitHub-style anchors. Pictures in the file's own folder are embedded, symlinks
+  resolved first; any other picture, and any past the first 256, shows its alt text and nothing is fetched.
+  Raw HTML stays text and the page runs no script of its own; a web link opens in the browser after the
+  confirmation, a `#heading` link scrolls, any other link is plain text. It takes no `COMMAND`, `--html`,
+  `--url`, `--image`, `--wait`, `--block`, `--navigation`, `--js` or `--cwd`, so its strip shows only the
+  file name, Hide and Close. The file is checked when the command runs and read when the page loads.
+  Everything else is as for `--html`: the result, the slot, `reload` (which reads the file again) and
+  `htmlOverlays` on `tree`, where the page shows as `markdown` (the absolute path) instead of `file` and
+  `cwd`. `navigate browser` fails with `a markdown page opens only in its overlay`, and `navigate finder`
+  fails as on an image page. Errors:
+  `session.overlay.open: --markdown takes no --wait, --cwd, --navigation, --js, --chromeless, --persistent or --browse`,
+  `session.overlay.open: --markdown must be an absolute path`,
+  `session.overlay.open: --markdown must be a .md or .markdown file`, and `session.overlay.open: `
+  followed by `unreadable markdown file: <path>` (not a regular readable file) or
+  `markdown file too large (over 4 MB): <path>`. A file that is not UTF-8 text opens and fails with
+  `not a UTF-8 text file: <path>`.
 - `session overlay reload [--current] [--pane left|right] [--target] [--window W]` — reload the page in the
   overlay slot: the file it opened with, or with `--current` the page shown now. Wire:
   `session.overlay.reload` (`current`). Returns the session id. Errors `no overlay` when the slot is empty

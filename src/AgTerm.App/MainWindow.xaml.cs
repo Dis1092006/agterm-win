@@ -804,9 +804,10 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            // a picture path shows over the clicked pane's session; a refused one is revealed
+            // a picture or markdown path shows over the clicked pane's session; a refused one is revealed
             var notice = await Task.Run(() => new TerminalLinkOpener().OpenAsync(target, allowPathFallback,
-                path => _host is { } host ? host.ShowImageLinkAsync(paneId, path) : Task.FromResult(false)));
+                path => _host is { } host ? host.ShowImageLinkAsync(paneId, path) : Task.FromResult(false),
+                path => _host is { } host ? host.ShowMarkdownLinkAsync(paneId, path) : Task.FromResult(false)));
             if (notice is not null)
                 QueueFailureNotice(notice);
         }

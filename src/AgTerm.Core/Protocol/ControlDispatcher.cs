@@ -128,6 +128,22 @@ public sealed partial class ControlDispatcher
         return null;
     }
 
+    /// <summary>The markdown page --markdown names, or why it cannot open (upstream markdownContent,
+    /// #866). The port has no --chromeless, --persistent or --browse, so the error names flags it never sees.</summary>
+    private static HtmlSource.Markdown? MarkdownContent(string path, ControlArgs? args, out string error)
+    {
+        error = "";
+        if (args?.Cwd is not null || args?.Wait == true || args?.Navigation == true || args?.Javascript == true)
+            error = OverlayHtmlError.MarkdownOptions;
+        else if (!Path.IsPathFullyQualified(path))
+            error = OverlayHtmlError.MarkdownNotAbsolute;
+        else if (!LinkPolicy.IsMarkdownPath(Path.GetFullPath(path)))
+            error = OverlayHtmlError.MarkdownType;
+        else
+            return new HtmlSource.Markdown(Path.GetFullPath(path));
+        return null;
+    }
+
     private const string InvalidPickItem = "invalid request: pick item requires id and label";
 
     /// <summary>Port of upstream ControlDispatcher+Pick: host-free validation in upstream's order,
@@ -921,9 +937,17 @@ public sealed partial class ControlDispatcher
                 HtmlSource? page = null;
                 if (request.Args?.Image is { } image)
                 {
-                    if (command.Length > 0 || html is not null || url is not null) return Err(OverlayHtmlError.OneSource);
+                    if (command.Length > 0 || html is not null || url is not null || request.Args.MarkdownFile is not null)
+                        return Err(OverlayHtmlError.OneSource);
                     if (ImageContent(image, request.Args, out var imageError) is not { } picture) return Err(imageError);
                     page = picture;
+                }
+                else if (request.Args?.MarkdownFile is { } markdown)
+                {
+                    if (command.Length > 0 || html is not null || url is not null) return Err(OverlayHtmlError.OneSource);
+                    if (MarkdownContent(markdown, request.Args, out var markdownError) is not { } document)
+                        return Err(markdownError);
+                    page = document;
                 }
                 else if (html is null && url is null)
                 {

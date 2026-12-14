@@ -37,6 +37,8 @@ public static class HtmlNavigationPolicy
                 return action.UserActivated ? HtmlNavigationDecision.OpenExternal : HtmlNavigationDecision.Cancel;
             case HtmlSource.Image:
                 return HtmlNavigationDecision.Cancel;
+            case HtmlSource.Markdown:
+                return web && action.UserActivated ? HtmlNavigationDecision.OpenExternal : HtmlNavigationDecision.Cancel;
             default:
                 return HtmlNavigationDecision.Cancel;
         }

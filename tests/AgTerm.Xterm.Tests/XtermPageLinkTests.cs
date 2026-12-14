@@ -69,6 +69,7 @@ public class XtermPageLinkTests
         Assert.Contains("page.TerminalLinkRequested +=", source, StringComparison.Ordinal);
         Assert.Contains("new TerminalLinkOpener().OpenAsync(target, allowPathFallback,", source, StringComparison.Ordinal);
         Assert.Contains("host.ShowImageLinkAsync(paneId, path)", source, StringComparison.Ordinal);
+        Assert.Contains("host.ShowMarkdownLinkAsync(paneId, path)", source, StringComparison.Ordinal);
         Assert.Contains("host.Host.Actions.DisplayScale = ", source, StringComparison.Ordinal);
         Assert.Contains("\"Open terminal link failed\"", source, StringComparison.Ordinal);
         Assert.Contains("QueueFailureNotice(notice)", source, StringComparison.Ordinal);

@@ -7,7 +7,7 @@ namespace AgTerm.Xterm;
 
 /// <summary>
 /// One page in an overlay slot and its web view (upstream HtmlOverlayPage, c63e5158, file and web
-/// sources, and the picture source of #844). It loads the page, keeps navigation inside the grant or the web page's origin, and
+/// sources, the picture source of #844 and the markdown source of #866). It loads the page, keeps navigation inside the grant or the web page's origin, and
 /// reports load state, address,
 /// title and history into the store by the page's id. It keeps its own copy of what it reported,
 /// for the strip on the UI thread, which never reads the store.
@@ -38,13 +38,17 @@ public sealed class HtmlOverlayPage
     private double _zoom;
 
     private readonly Func<string, Task<(ImageProbe? Probe, string? Failure)>> _readImage;
-    // a picture is read off the UI thread; a result is applied only while this still counts the load
-    // that started it, so a close or a newer reload drops a slow read's late result
-    private int _imageLoad;
+    private readonly Func<string, Task<(MarkdownProbe? Probe, string? Failure)>> _readMarkdown;
+    // a picture or a markdown file is read off the UI thread; a result is applied only while this still
+    // counts the load that started it, so a close or a newer reload drops a slow read's late result
+    private int _textLoad;
+    // the address of the app's own load of a markdown document, the one navigation to its host allowed
+    private string? _servedLoadExpected;
 
     public HtmlOverlayPage(HtmlOverlay overlay, IHtmlPageStore store, IHtmlPageView view, IHtmlBrowser browser,
                            HtmlOverlayTheme theme, string? backgroundColor, double zoom = 1,
-                           Func<string, Task<(ImageProbe? Probe, string? Failure)>>? readImage = null)
+                           Func<string, Task<(ImageProbe? Probe, string? Failure)>>? readImage = null,
+                           Func<string, Task<(MarkdownProbe? Probe, string? Failure)>>? readMarkdown = null)
     {
         _overlay = overlay;
         _store = store;
@@ -52,6 +56,7 @@ public sealed class HtmlOverlayPage
         _theme = theme;
         _zoom = zoom;
         _readImage = readImage ?? ReadImage;
+        _readMarkdown = readMarkdown ?? ReadMarkdown;
         _appliedRevision = overlay.ReloadRevision;
         Id = overlay.Id;
         View = view;
@@ -94,19 +99,29 @@ public sealed class HtmlOverlayPage
     public static Task<(ImageProbe? Probe, string? Failure)> ReadImage(string path) =>
         Task.Run(() => (ImageProbe.Load(path, out var failure), failure));
 
-    /// <summary>The picture read in flight, or a done task.</summary>
-    public Task ImageRead { get; private set; } = Task.CompletedTask;
+    /// <summary>The host a markdown page's document and pictures are served from.</summary>
+    public static string MarkdownHost(Guid id) => $"agterm-markdown-{id:N}.example";
+
+    /// <summary>Reads a markdown file and its pictures on the thread pool.</summary>
+    public static Task<(MarkdownProbe? Probe, string? Failure)> ReadMarkdown(string path) =>
+        Task.Run(() => (MarkdownProbe.Load(path, out var failure), failure));
+
+    /// <summary>The picture or markdown read in flight, or a done task.</summary>
+    public Task FileRead { get; private set; } = Task.CompletedTask;
+
+    /// <summary>The markdown render in flight, or a done task.</summary>
+    public Task Rendering { get; private set; } = Task.CompletedTask;
 
     private HtmlSource.File? FileSource => _overlay.Source as HtmlSource.File;
 
     private const string BlockedUrl = "about:blank#blocked";
 
-    // a page without a grant and a picture are loaded from text: they sit at about:blank and cannot
+    // a page without a grant, a picture and a markdown file are loaded from text or served: they cannot
     // navigate, so the file they came from is both the current page and what the user is looking at
-    private bool TextLoaded => FileSource is { GrantRoot: null } || _overlay.Source is HtmlSource.Image;
+    private bool TextLoaded => FileSource is { GrantRoot: null } || _overlay.Source is HtmlSource.Image or HtmlSource.Markdown;
 
     // a web page is styled against its own look: it gets the theme's variables, never its colors
-    private bool Themed => FileSource is not null;
+    private bool Themed => FileSource is not null || _overlay.Source is HtmlSource.Markdown;
 
     /// <summary>Configures the view and loads the page.</summary>
     public async Task StartAsync()
@@ -147,6 +162,7 @@ public sealed class HtmlOverlayPage
                 View.GoForward();
                 break;
             case HtmlNavigation.Browser:
+                if (_overlay.Source is HtmlSource.Markdown) return OverlayHtmlError.MarkdownInOverlay;
                 if (!_browser.Open(BrowserUrl())) return OverlayHtmlError.NoBrowser;
                 break;
             case HtmlNavigation.Finder:
@@ -200,7 +216,7 @@ public sealed class HtmlOverlayPage
     {
         if (IsClosed) return;
         IsClosed = true;
-        _imageLoad += 1;
+        _textLoad += 1;
         EndPrompt();
         View.NavigationStarting -= OnNavigationStarting;
         View.ContentLoading -= OnContentLoading;
@@ -229,6 +245,7 @@ public sealed class HtmlOverlayPage
     private void LoadOriginal()
     {
         _loadPending = true;
+        _servedLoadExpected = null;
         if (_overlay.Source is HtmlSource.Url web)
         {
             _textLoadExpected = false;
@@ -238,7 +255,13 @@ public sealed class HtmlOverlayPage
         if (_overlay.Source is HtmlSource.Image image)
         {
             _textLoadExpected = false;
-            ImageRead = LoadImageAsync(image.Path);
+            FileRead = LoadImageAsync(image.Path);
+            return;
+        }
+        if (_overlay.Source is HtmlSource.Markdown markdown)
+        {
+            _textLoadExpected = false;
+            FileRead = LoadMarkdownAsync(markdown.Path);
             return;
         }
         var source = FileSource!;
@@ -271,17 +294,60 @@ public sealed class HtmlOverlayPage
     // a web view takes at most 2 MB of text; each load asks a new address, so no cached copy is shown
     private async Task LoadImageAsync(string path)
     {
-        var load = ++_imageLoad;
+        var load = ++_textLoad;
         var (probe, failure) = await _readImage(path);
-        if (IsClosed || load != _imageLoad) return;
+        if (IsClosed || load != _textLoad) return;
         if (probe is null)
         {
             Fail(failure ?? "unreadable image: " + path);
             return;
         }
-        View.ServeImage(ImageHost(Id), probe.Bytes, probe.MimeType);
+        View.Serve(ImageHost(Id), new Dictionary<string, HtmlServedFile> { ["/image"] = new(probe.Bytes, probe.MimeType) });
         _textLoadExpected = true;
         View.NavigateToString(ImagePage.Html($"https://{ImageHost(Id)}/image?{load}"));
+    }
+
+    // upstream writes the document and its pictures as data: URIs into a text load; a web view takes at
+    // most 2 MB of text, so here the document and each picture are served from the page's own host, and
+    // the document's policy loads pictures from there alone
+    private async Task LoadMarkdownAsync(string path)
+    {
+        var load = ++_textLoad;
+        var (probe, failure) = await _readMarkdown(path);
+        if (IsClosed || load != _textLoad) return;
+        if (probe is null)
+        {
+            Fail(failure ?? "unreadable markdown file: " + path);
+            return;
+        }
+        var uris = probe.Images.Files.Select((_, index) => $"/image/{index}").ToList();
+        var html = MarkdownPage.Html(probe.Markdown, probe.Images.References, uris, MarkdownAssets.Style);
+        var files = new Dictionary<string, HtmlServedFile> { ["/"] = new(Encoding.UTF8.GetBytes(html), "text/html; charset=utf-8") };
+        for (var i = 0; i < uris.Count; i++)
+            files[uris[i]] = new(probe.Images.Files[i].Bytes, probe.Images.Files[i].MimeType);
+        View.Serve(MarkdownHost(Id), files);
+        _servedLoadExpected = $"https://{MarkdownHost(Id)}/?{load}";
+        View.Navigate(_servedLoadExpected);
+    }
+
+    // the renderer runs after the document loads, as upstream's end-of-document script does; the load
+    // ends only once the page is drawn
+    private async Task RenderMarkdownAsync()
+    {
+        var load = _textLoad;
+        try
+        {
+            await View.EvaluateAsync(MarkdownAssets.Script);
+        }
+        catch (Exception e) when (e is COMException or InvalidOperationException)
+        {
+            if (!IsClosed && load == _textLoad) Fail("page load failed: " + e.Message);
+            return;
+        }
+        if (IsClosed || load != _textLoad) return;
+        _loadPending = false;
+        SetLoadState(HtmlLoadState.Loaded, null);
+        ReportPage();
     }
 
     private static string? ReadFailure(string path)
@@ -343,9 +409,18 @@ public sealed class HtmlOverlayPage
             file = FileSource?.Path;
             return HtmlNavigationDecision.Allow;
         }
+        if (args.Target == HtmlNavigationTarget.MainFrame && _servedLoadExpected is not null && args.Url == _servedLoadExpected)
+        {
+            _servedLoadExpected = null;
+            return HtmlNavigationDecision.Allow;
+        }
         // a URL System.Uri cannot hold (a long data: page) is nothing the policy would allow
         if (!Uri.TryCreate(args.Url, UriKind.Absolute, out var url)) return HtmlNavigationDecision.Cancel;
         shown = url.AbsoluteUri;
+        // the page's own host serves only the app's loads
+        if (string.Equals(url.Host, MarkdownHost(Id), StringComparison.OrdinalIgnoreCase)
+            || string.Equals(url.Host, ImageHost(Id), StringComparison.OrdinalIgnoreCase))
+            return HtmlNavigationDecision.Cancel;
         // Chromium sends a link it cannot resolve, like a relative one on a page without a base, here;
         // upstream's about: rule would show it as an empty page
         if (url.AbsoluteUri == BlockedUrl) return HtmlNavigationDecision.Cancel;
@@ -370,6 +445,11 @@ public sealed class HtmlOverlayPage
     {
         if (completed.IsSuccess)
         {
+            if (_overlay.Source is HtmlSource.Markdown)
+            {
+                Rendering = RenderMarkdownAsync();
+                return;
+            }
             _loadPending = false;
             SetLoadState(HtmlLoadState.Loaded, null);
             ReportPage();
@@ -405,6 +485,7 @@ public sealed class HtmlOverlayPage
             return Shown() is { } shown && shown.Scheme != "about" ? View.Source! : web.Address.OriginalString;
         }
         if (_overlay.Source is HtmlSource.Image image) return image.Path;
+        if (_overlay.Source is HtmlSource.Markdown markdown) return markdown.Path;
         var path = FileSource!.Path;
         if (TextLoaded) return path;
         return Shown() is { } url && FileOnHost(url) is { } file ? file : path;
@@ -419,6 +500,7 @@ public sealed class HtmlOverlayPage
             ? url
             : web.Address,
         HtmlSource.Image image => new Uri(image.Path),
+        HtmlSource.Markdown markdown => new Uri(markdown.Path),
         _ => new Uri(FileSource!.Path),
     };
 

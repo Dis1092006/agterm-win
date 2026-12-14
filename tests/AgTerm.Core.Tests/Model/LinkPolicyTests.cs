@@ -93,4 +93,14 @@ public class LinkPolicyTests
     [InlineData(@"C:\pics\png", false)]
     public void Picture_paths_are_told_by_their_extension(string path, bool expected) =>
         Assert.Equal(expected, LinkPolicy.IsImagePath(path));
+
+    [Theory]
+    [InlineData(@"C:\notes\a.md", true)]
+    [InlineData(@"C:\notes\README.MARKDOWN", true)]
+    [InlineData(@"C:\notes\a.Md", true)]
+    [InlineData(@"C:\notes\a.mdx", false)]
+    [InlineData(@"C:\notes\a.md.txt", false)]
+    [InlineData(@"C:\notes\md", false)]
+    public void Markdown_paths_are_told_by_their_extension(string path, bool expected) =>
+        Assert.Equal(expected, LinkPolicy.IsMarkdownPath(path));
 }

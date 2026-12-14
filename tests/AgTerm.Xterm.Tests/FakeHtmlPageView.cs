@@ -30,9 +30,9 @@ internal sealed class FakeHtmlPageView : IHtmlPageView
 
     public void MapVirtualHost(string host, string folder) => Mapped.Add((host, folder));
 
-    public List<(string Host, byte[] Bytes, string MimeType)> Served { get; } = [];
+    public List<(string Host, IReadOnlyDictionary<string, HtmlServedFile> Files)> Served { get; } = [];
 
-    public void ServeImage(string host, byte[] bytes, string mimeType) => Served.Add((host, bytes, mimeType));
+    public void Serve(string host, IReadOnlyDictionary<string, HtmlServedFile> files) => Served.Add((host, files));
 
     public Task SetDocumentScriptAsync(string script)
     {
@@ -42,10 +42,13 @@ internal sealed class FakeHtmlPageView : IHtmlPageView
 
     public List<string> Evaluated { get; } = [];
 
+    /// <summary>What a later evaluation waits for; done unless a test holds it.</summary>
+    public Task Evaluation { get; set; } = Task.CompletedTask;
+
     public Task EvaluateAsync(string script)
     {
         Evaluated.Add(script);
-        return Task.CompletedTask;
+        return Evaluation;
     }
 
     public void Navigate(string url) => Calls.Add("navigate " + url);

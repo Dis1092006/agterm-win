@@ -17,10 +17,12 @@ public sealed class TerminalLinkOpener
     public LiveFailureNotice? Open(string target, bool allowPathFallback = false) =>
         OpenAsync(target, allowPathFallback).GetAwaiter().GetResult();
 
-    /// <summary>Opens a terminal link. A picture path that exists goes to showImage first and is
-    /// revealed only when it says false (upstream LinkOpener.image, #844).</summary>
+    /// <summary>Opens a terminal link. A picture path that exists goes to showImage first, and a markdown
+    /// path to showMarkdown; either is revealed only when it says false (upstream LinkOpener.image, #844,
+    /// and LinkOpener.markdown, #866).</summary>
     public async Task<LiveFailureNotice?> OpenAsync(
-        string target, bool allowPathFallback = false, Func<string, Task<bool>>? showImage = null)
+        string target, bool allowPathFallback = false, Func<string, Task<bool>>? showImage = null,
+        Func<string, Task<bool>>? showMarkdown = null)
     {
         if (LinkPolicy.ActionFor(target) is HudLinkAction.Open open)
         {
@@ -41,6 +43,9 @@ public sealed class TerminalLinkOpener
                 {
                     if (showImage is not null && LinkPolicy.IsImagePath(reveal.Path)
                         && await showImage(reveal.Path).ConfigureAwait(false))
+                        return null;
+                    if (showMarkdown is not null && LinkPolicy.IsMarkdownPath(reveal.Path)
+                        && await showMarkdown(reveal.Path).ConfigureAwait(false))
                         return null;
                     _start(WindowsExplorer.StartInfo(HudLinkPolicy.ExplorerSelectArguments(reveal.Path)));
                     return null;

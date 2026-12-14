@@ -1830,6 +1830,7 @@ internal static class SessionCommands
             public string? Html { get; init; }
             public string? Url { get; init; }
             public string? Image { get; init; }
+            public string? Markdown { get; init; }
             public bool Navigation { get; init; }
             public bool Javascript { get; init; }
             public string? Cwd { get; init; }
@@ -1850,10 +1851,12 @@ internal static class SessionCommands
             {
                 if (Block && Wait)
                     throw new CliValidationException("--block cannot be combined with --wait");
-                if (new[] { Command, Html, Url, Image }.Count(value => value is not null) != 1)
-                    throw new CliValidationException("provide exactly one of COMMAND, --html, --url or --image");
+                if (new[] { Command, Html, Url, Image, Markdown }.Count(value => value is not null) != 1)
+                    throw new CliValidationException("provide exactly one of COMMAND, --html, --url, --image or --markdown");
                 if (Image is not null && (Block || Wait || Navigation || Javascript || Cwd is not null))
                     throw new CliValidationException("--image takes no --block, --wait, --navigation, --js or --cwd");
+                if (Markdown is not null && (Block || Wait || Navigation || Javascript || Cwd is not null))
+                    throw new CliValidationException("--markdown takes no --block, --wait, --navigation, --js or --cwd");
                 if (Command is null && (Wait || Block))
                     throw new CliValidationException("a page cannot be combined with --wait or --block");
                 if (Navigation && Command is not null)
@@ -1887,6 +1890,7 @@ internal static class SessionCommands
                     Url = Url,
                     Javascript = Javascript ? true : null,
                     Image = Image is null ? null : Path.GetFullPath(Image),
+                    MarkdownFile = Markdown is null ? null : Path.GetFullPath(Markdown),
                 }),
             };
 
@@ -2175,10 +2179,10 @@ internal static class SessionCommands
     private static System.CommandLine.Command BuildOverlayOpen(CommandBindings bindings)
     {
         var cmd = new System.CommandLine.Command("open",
-            "Open an overlay running COMMAND (it closes when COMMAND exits), or showing a page with --html, --url or --image.");
+            "Open an overlay running COMMAND (it closes when COMMAND exits), or showing a page with --html, --url, --image or --markdown.");
         var command = new Argument<string?>("command")
         {
-            Description = "Program to run in the overlay (e.g. revdiff); omit with --html, --url or --image.",
+            Description = "Program to run in the overlay (e.g. revdiff); omit with --html, --url, --image or --markdown.",
             Arity = ArgumentArity.ZeroOrOne,
         };
         var html = new Option<string?>("--html")
@@ -2194,6 +2198,11 @@ internal static class SessionCommands
         {
             Description = "Show this png, jpg, gif or webp picture instead of running COMMAND. Without --size-percent the panel "
                 + "fits the picture, up to 80% of the session; a larger picture is scaled down.",
+        };
+        var markdown = new Option<string?>("--markdown")
+        {
+            Description = "Show this .md or .markdown file rendered with the terminal theme instead of running COMMAND; pictures "
+                + "in its own folder are shown, and a web link opens in the browser after a confirmation.",
         };
         var navigation = new Option<bool>("--navigation")
         {
@@ -2236,6 +2245,7 @@ internal static class SessionCommands
         cmd.Options.Add(html);
         cmd.Options.Add(url);
         cmd.Options.Add(image);
+        cmd.Options.Add(markdown);
         cmd.Options.Add(navigation);
         cmd.Options.Add(javascript);
         cmd.Options.Add(cwd);
@@ -2254,6 +2264,7 @@ internal static class SessionCommands
             Html = result.GetValue(html),
             Url = result.GetValue(url),
             Image = result.GetValue(image),
+            Markdown = result.GetValue(markdown),
             Navigation = result.GetValue(navigation),
             Javascript = result.GetValue(javascript),
             Cwd = result.GetValue(cwd),

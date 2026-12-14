@@ -583,18 +583,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
     /// file is read between two turns of the gate, so a slow disk never holds it.</summary>
     public async Task<bool> ShowImageLinkAsync(string paneId, string path, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(paneId))
-            return false;
-
-        Guid? session = null;
-        await StoreCoordinator.MutateAsync(store =>
-        {
-            var owner = store.Workspaces
-                .SelectMany(workspace => workspace.Sessions)
-                .FirstOrDefault(candidate => candidate.PaneRole(paneId) is not null);
-            if (owner is not null && Host.Actions.CanShowImageLink(owner.Id))
-                session = owner.Id;
-        }, cancellationToken).ConfigureAwait(false);
+        var session = await LinkOverlaySessionAsync(paneId, cancellationToken).ConfigureAwait(false);
         if (session is not { } id)
             return false;
 
@@ -606,6 +595,41 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
         await StoreCoordinator.MutateAsync(
             _ => shown = Host.Actions.OpenImageLink(id, path, probe), cancellationToken).ConfigureAwait(false);
         return shown;
+    }
+
+    /// <summary>Renders a markdown path clicked in pane over the pane's session and says whether it did;
+    /// the caller reveals the file otherwise (upstream openMarkdownLink, #866). The file is checked between
+    /// two turns of the gate, so a slow disk never holds it.</summary>
+    public async Task<bool> ShowMarkdownLinkAsync(string paneId, string path, CancellationToken cancellationToken = default)
+    {
+        var session = await LinkOverlaySessionAsync(paneId, cancellationToken).ConfigureAwait(false);
+        if (session is not { } id)
+            return false;
+
+        if (!await Task.Run(() => MarkdownProbe.Check(path, out _), cancellationToken).ConfigureAwait(false))
+            return false;
+
+        var shown = false;
+        await StoreCoordinator.MutateAsync(
+            _ => shown = Host.Actions.OpenMarkdownLink(id, path), cancellationToken).ConfigureAwait(false);
+        return shown;
+    }
+
+    private async Task<Guid?> LinkOverlaySessionAsync(string paneId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(paneId))
+            return null;
+
+        Guid? session = null;
+        await StoreCoordinator.MutateAsync(store =>
+        {
+            var owner = store.Workspaces
+                .SelectMany(workspace => workspace.Sessions)
+                .FirstOrDefault(candidate => candidate.PaneRole(paneId) is not null);
+            if (owner is not null && Host.Actions.CanShowLinkOverlay(owner.Id))
+                session = owner.Id;
+        }, cancellationToken).ConfigureAwait(false);
+        return session;
     }
 
     public async Task<bool> HighlightDashboardMemberAsync(

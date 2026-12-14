@@ -164,7 +164,7 @@ public sealed class HeadlessImagePageTests : IDisposable
         var path = Picture(600, 400);
         var probe = ImageProbe.Load(path, out _)!;
 
-        Assert.True(_host.Actions.CanShowImageLink(Guid.Parse(id)));
+        Assert.True(_host.Actions.CanShowLinkOverlay(Guid.Parse(id)));
         Assert.True(_host.Actions.OpenImageLink(Guid.Parse(id), path, probe));
 
         var session = StoreSession(id);
@@ -181,17 +181,17 @@ public sealed class HeadlessImagePageTests : IDisposable
         var path = Picture(600, 400);
         var probe = ImageProbe.Load(path, out _)!;
 
-        Assert.False(_host.Actions.CanShowImageLink(Guid.NewGuid()));
+        Assert.False(_host.Actions.CanShowLinkOverlay(Guid.NewGuid()));
         Assert.False(_host.Actions.OpenImageLink(Guid.NewGuid(), path, probe));
 
         Assert.True((await Send(Command.SessionHudOpen, id, new ControlArgs { Message = "building" })).Ok);
-        Assert.False(_host.Actions.CanShowImageLink(session));
+        Assert.False(_host.Actions.CanShowLinkOverlay(session));
         Assert.False(_host.Actions.OpenImageLink(session, path, probe));
         Assert.True(StoreSession(id).HudActive);
         await Send(Command.SessionHudClose, id);
 
         Assert.True((await Send(Command.SurfaceZoom, null, new ControlArgs { Mode = "show" })).Ok);
-        Assert.False(_host.Actions.CanShowImageLink(session));
+        Assert.False(_host.Actions.CanShowLinkOverlay(session));
         Assert.False(_host.Actions.OpenImageLink(session, path, probe));
         await Send(Command.SurfaceZoom, null, new ControlArgs { Mode = "hide" });
 

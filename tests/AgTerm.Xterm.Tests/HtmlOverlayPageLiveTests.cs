@@ -136,6 +136,36 @@ public sealed class HtmlOverlayPageLiveTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AMarkdownFileIsRenderedWithItsPicturesCodeAndThemeWithScriptOff()
+    {
+        File.WriteAllBytes(Path.Combine(_dir, "dot.png"), Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
+        var path = Path.Combine(_dir, "notes.md");
+        File.WriteAllText(path, "# Title\n\n![dot](dot.png)\n\n```js\nconst x = 1;\n```\n");
+        var overlay = new HtmlOverlay(new HtmlSource.Markdown(path));
+        var control = await _webView.CreateWebViewAsync();
+        var view = await _webView.RunAsync(async _ =>
+        {
+            Assert.Null(_store.OpenHtmlOverlay(_session.Id, overlay, sizePercent: null));
+            var adapter = new Win32HtmlPageView(control);
+            await _registry.RealizeAsync(overlay, () => Task.FromResult<IHtmlPageView>(adapter));
+            return adapter;
+        });
+        await WaitAsync(() => overlay.LoadState != HtmlLoadState.Loading, "render");
+
+        Assert.Equal(HtmlLoadState.Loaded, overlay.LoadState);
+        Assert.Equal(new HtmlPageInfo(path, null, false, false), overlay.Current);
+        Assert.Equal("\"Title\"", await EvalAsync(view, "document.querySelector('h1')?.textContent"));
+        Assert.Equal("true", await EvalAsync(view, "!!document.querySelector('pre code .hljs-keyword')"));
+        for (var i = 0; i < 50 && await EvalAsync(view, "document.querySelector('img')?.naturalWidth") != "1"; i++)
+            await Task.Delay(100);
+        Assert.Equal("1", await EvalAsync(view, "document.querySelector('img')?.naturalWidth"));
+        Assert.Equal("\"#102030\"", await EvalAsync(view,
+            "getComputedStyle(document.documentElement).getPropertyValue('--agterm-background').trim()"));
+        Assert.Equal("\"dark\"", await EvalAsync(view, "getComputedStyle(document.documentElement).colorScheme"));
+    }
+
+    [Fact]
     public async Task APageWithoutATitleReportsNone()
     {
         var (overlay, _) = await OpenAsync("plain.html");

@@ -57,7 +57,7 @@ public sealed class HtmlImagePageTests : IDisposable
     {
         var view = new FakeHtmlPageView();
         var page = await _registry.RealizeAsync(overlay, () => Task.FromResult<IHtmlPageView>(view));
-        await page.ImageRead;
+        await page.FileRead;
         return (page, view);
     }
 
@@ -76,8 +76,9 @@ public sealed class HtmlImagePageTests : IDisposable
         Assert.Empty(view.Mapped);
         var served = Assert.Single(view.Served);
         Assert.Equal(HtmlOverlayPage.ImageHost(overlay.Id), served.Host);
-        Assert.Equal(bytes, served.Bytes);
-        Assert.Equal("image/png", served.MimeType);
+        Assert.Equal("/image", Assert.Single(served.Files.Keys));
+        Assert.Equal(bytes, served.Files["/image"].Bytes);
+        Assert.Equal("image/png", served.Files["/image"].MimeType);
         Assert.Equal(["text " + ImagePage.Html(Address(overlay, 1))], view.Calls);
         Assert.NotEqual(HtmlOverlayPage.ImageHost(overlay.Id), HtmlOverlayPage.VirtualHost(overlay.Id));
 
@@ -116,9 +117,9 @@ public sealed class HtmlImagePageTests : IDisposable
         File.WriteAllBytes(path, changed);
 
         Assert.Null(_registry.Reload(_store, _session.Id, HtmlReloadTarget.Current));
-        await page.ImageRead;
+        await page.FileRead;
 
-        Assert.Equal(changed, view.Served[^1].Bytes);
+        Assert.Equal(changed, view.Served[^1].Files["/image"].Bytes);
         Assert.Equal("text " + ImagePage.Html(Address(overlay, 2)), view.Calls[^1]);
     }
 

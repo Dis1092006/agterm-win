@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using Microsoft.Win32.SafeHandles;
 
 namespace AgTerm.Core.Model;
 
@@ -10,10 +9,6 @@ namespace AgTerm.Core.Model;
 /// refused before a read. Upstream reads the header with CGImageSource; the port parses it itself.</summary>
 public sealed record ImageProbe(int PixelWidth, int PixelHeight, int Orientation, string MimeType, byte[] Bytes)
 {
-    // FILE_ATTRIBUTE_RECALL_ON_OPEN and FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: a placeholder whose data
-    // lives in the cloud, which a read would download
-    private const FileAttributes Placeholder = FileAttributes.Offline | (FileAttributes)0x40000 | (FileAttributes)0x400000;
-
     /// <summary>The picture's drawn size in points on a display of scale.</summary>
     public (double Width, double Height) Natural(double scale) =>
         ImagePage.Natural(PixelWidth, PixelHeight, Orientation, scale);
@@ -23,38 +18,11 @@ public sealed record ImageProbe(int PixelWidth, int PixelHeight, int Orientation
     public static ImageProbe? Load(string path, out string? failure, long maxBytes = ImagePage.MaxBytes)
     {
         failure = null;
-        byte[] bytes;
-        try
+        if (BoundedFile.Read(path, maxBytes, out var readFailure) is not { } bytes)
         {
-            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (!IsRegularFile(handle))
-            {
-                failure = Unreadable(path);
-                return null;
-            }
-            var length = RandomAccess.GetLength(handle);
-            if (length > maxBytes)
-            {
-                failure = $"image too large (over {ImagePage.MaxBytes >> 20} MB): {path}";
-                return null;
-            }
-            bytes = new byte[length];
-            var filled = 0;
-            while (filled < bytes.Length)
-            {
-                var count = RandomAccess.Read(handle, bytes.AsSpan(filled), filled);
-                if (count <= 0) break;
-                filled += count;
-            }
-            if (filled != bytes.Length)
-            {
-                failure = Unreadable(path);
-                return null;
-            }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            failure = Unreadable(path);
+            failure = readFailure == BoundedFileFailure.TooLarge
+                ? $"image too large (over {ImagePage.MaxBytes >> 20} MB): {path}"
+                : $"unreadable image: {path}";
             return null;
         }
         if (ImagePage.MimeType(bytes) is not { } mime || Header(bytes, mime) is not { } header
@@ -70,12 +38,6 @@ public sealed record ImageProbe(int PixelWidth, int PixelHeight, int Orientation
         }
         return new ImageProbe(header.Width, header.Height, header.Orientation, mime, bytes);
     }
-
-    private static string Unreadable(string path) => $"unreadable image: {path}";
-
-    // a pipe or a character device fails RandomAccess, which takes only seekable files
-    private static bool IsRegularFile(SafeFileHandle handle) =>
-        (File.GetAttributes(handle) & (FileAttributes.Directory | FileAttributes.Device | Placeholder)) == 0;
 
     private static (int Width, int Height, int Orientation)? Header(ReadOnlySpan<byte> data, string mime) => mime switch
     {

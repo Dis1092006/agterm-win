@@ -2,6 +2,19 @@ using AgTerm.Core.Model;
 
 namespace AgTerm.Xterm;
 
+/// <summary>A response a page's own host serves: the bytes and their content type.</summary>
+public sealed record HtmlServedFile(byte[] Bytes, string MimeType)
+{
+    /// <summary>The file at the path of url on host, or null when url is elsewhere.</summary>
+    public static HtmlServedFile? Find(string url, string host, IReadOnlyDictionary<string, HtmlServedFile> files,
+                                       out bool onHost)
+    {
+        onHost = Uri.TryCreate(url, UriKind.Absolute, out var parsed)
+                 && string.Equals(parsed.Host, host, StringComparison.OrdinalIgnoreCase);
+        return onHost && files.TryGetValue(parsed!.AbsolutePath, out var file) ? file : null;
+    }
+}
+
 /// <summary>A navigation the web view is about to make. Setting Cancel stops it; a new window
 /// never opens whatever Cancel says. Url is the raw string: the data: URL of a text load carries
 /// the whole page, longer than System.Uri takes.</summary>
@@ -37,9 +50,9 @@ public interface IHtmlPageView
     /// <summary>Serves folder as https://host/ for this web view only.</summary>
     void MapVirtualHost(string host, string folder);
 
-    /// <summary>Answers every request to https://host/ for this web view with bytes of the given
-    /// type; a later call replaces them.</summary>
-    void ServeImage(string host, byte[] bytes, string mimeType);
+    /// <summary>Answers every request to https://host/ for this web view from files, keyed by the URL's
+    /// path; any other path gets 404. A later call replaces the files.</summary>
+    void Serve(string host, IReadOnlyDictionary<string, HtmlServedFile> files);
 
     /// <summary>Replaces the script that runs at the creation of every later document, before
     /// the page's own scripts and whether or not page scripts are on.</summary>

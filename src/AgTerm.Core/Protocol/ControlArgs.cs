@@ -400,6 +400,11 @@ public sealed record ControlArgs
     [JsonPropertyName("image")]
     public string? Image { get; init; }
 
+    /// <summary>session.overlay.open: an absolute path of a .md or .markdown file to show rendered
+    /// instead of a command (upstream #866).</summary>
+    [JsonPropertyName("markdownFile")]
+    public string? MarkdownFile { get; init; }
+
     /// <summary>ask.open initial text of the input field.</summary>
     [JsonPropertyName("value")]
     public string? Value { get; init; }

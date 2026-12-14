@@ -175,6 +175,31 @@ public sealed class LiveHtmlOverlayHostTests : IDisposable
         Assert.False(await _host.ShowImageLinkAsync("fake", path));
     }
 
+    [Fact]
+    public async Task AClickedMarkdownFileOpensOverItsPanesSessionOrIsLeftToTheCaller()
+    {
+        var path = Path.Combine(_dir, "notes.md");
+        File.WriteAllText(path, "# notes\n");
+        var session = Guid.Empty;
+        _host.Host.RunLocked(() =>
+        {
+            var active = _host.Host.Store.ActiveSession!;
+            active.Surface = new FakeSurface();
+            session = active.Id;
+        });
+
+        Assert.False(await _host.ShowMarkdownLinkAsync("unknown", path));
+        Assert.False(await _host.ShowMarkdownLinkAsync("fake", Path.Combine(_dir, "missing.md")));
+        Assert.True(await _host.ShowMarkdownLinkAsync("fake", path));
+        _host.Host.RunLocked(() =>
+        {
+            var shown = _host.Host.Store.SessionWithId(session)!;
+            Assert.Equal(new HtmlSource.Markdown(path), shown.HtmlOverlay!.Source);
+            Assert.Equal(HeadlessControlActions.MarkdownLinkSizePercent, shown.OverlaySizePercent);
+        });
+        Assert.False(await _host.ShowMarkdownLinkAsync("fake", path));
+    }
+
     private sealed class FakeSurface : IHeadlessSurface
     {
         public string? PaneToken => "fake";
