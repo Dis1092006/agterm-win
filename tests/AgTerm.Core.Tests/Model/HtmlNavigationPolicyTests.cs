@@ -102,6 +102,23 @@ public class HtmlNavigationPolicyTests
         Assert.Equal(HtmlNavigationDecision.Cancel, HtmlNavigationPolicy.Decide(action, page));
     }
 
+    // upstream #708: a browsing page's main frame goes to any web origin; a new window and a non-web
+    // scheme are judged as for any URL page
+    [Theory]
+    [InlineData("https://example.com/", HtmlNavigationTarget.MainFrame, false, HtmlNavigationDecision.Allow)]
+    [InlineData("http://localhost:5174/", HtmlNavigationTarget.MainFrame, false, HtmlNavigationDecision.Allow)]
+    [InlineData("https://example.com/", HtmlNavigationTarget.NewWindow, true, HtmlNavigationDecision.OpenExternal)]
+    [InlineData("https://example.com/", HtmlNavigationTarget.NewWindow, false, HtmlNavigationDecision.Cancel)]
+    [InlineData("file:///C:/tmp/a/report.html", HtmlNavigationTarget.MainFrame, true, HtmlNavigationDecision.Cancel)]
+    [InlineData("mailto:a@example.com", HtmlNavigationTarget.MainFrame, true, HtmlNavigationDecision.Cancel)]
+    public void ABrowsingUrlPageLeavesItsOrigin(string url, HtmlNavigationTarget target, bool userActivated,
+                                                HtmlNavigationDecision decision)
+    {
+        var page = new HtmlOverlay(new HtmlSource.Url(new Uri("http://localhost:5173/"))) { Browse = true };
+        var action = new HtmlNavigationAction(new Uri(url), target, userActivated);
+        Assert.Equal(decision, HtmlNavigationPolicy.Decide(action, page));
+    }
+
     [Fact]
     public void TheSchemeIsMatchedWhateverItsCase()
     {

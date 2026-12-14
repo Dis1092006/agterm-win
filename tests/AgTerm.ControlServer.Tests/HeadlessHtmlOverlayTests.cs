@@ -109,6 +109,23 @@ public sealed class HeadlessHtmlOverlayTests : IDisposable
         Assert.Null(page.Cwd);
     }
 
+    // upstream #708: a browsing URL page reads back as htmlOverlays[].browse
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AUrlPageKeepsBrowse(bool browse)
+    {
+        var id = await SelectedSession();
+        var response = await Send(Command.SessionOverlayOpen, id,
+                                  new ControlArgs { Url = "https://example.com/", Browse = browse ? true : null });
+        Assert.True(response.Ok, response.Error);
+
+        Assert.Equal(browse, StoreSession(id).HtmlOverlay!.Browse);
+        var node = (await Send(Command.Tree, null)).Result!.Tree!
+            .Workspaces.SelectMany(w => w.Sessions).Single(s => s.Id == id);
+        Assert.Equal(browse, Assert.Single(node.HtmlOverlays!).Browse);
+    }
+
     [Fact]
     public async Task AnOccupiedSlotRefusesAPage()
     {

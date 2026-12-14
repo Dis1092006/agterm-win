@@ -222,7 +222,7 @@ public sealed record ControlHudPlacement(OverlayPane? Pane = null, string? PaneI
 public sealed record ControlSessionOverlayOpenOptions(
     string Command, string? Cwd, bool Wait, int? SizePercent, string? BackgroundColor,
     bool Follow = false, OverlayPointSize Points = default,
-    HtmlSource? Page = null, bool Navigation = false, bool Javascript = false);
+    HtmlSource? Page = null, bool Navigation = false, bool Javascript = false, bool Browse = false);
 
 public sealed record ControlSessionBackgroundOptions(BackgroundWatermark? Watermark);
 

@@ -262,6 +262,7 @@ public static class OverlayHtmlError
     public const string InvalidUrl = "session.overlay.open: --url must be an absolute http or https URL";
     public const string NavigationWithoutPage = "session.overlay.open: --navigation requires --html or --url";
     public const string JavascriptWithoutPage = "session.overlay.open: --js requires --html or --url";
+    public const string BrowseRequiresUrl = "session.overlay.open: --browse requires --url";
     public const string OneSource = "session.overlay.open takes one of a command, --html, --url, --image or --markdown";
     public const string ImageOptions =
         "session.overlay.open: --image takes no --wait, --cwd, --navigation, --js, --chromeless, --persistent or --browse";

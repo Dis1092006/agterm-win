@@ -53,6 +53,11 @@ public sealed class HtmlOverlayPageLiveTests : IAsyncLifetime
         {
             Javascript = javascript,
         };
+        return await RealizeAsync(overlay);
+    }
+
+    private async Task<(HtmlOverlay Overlay, Win32HtmlPageView View)> RealizeAsync(HtmlOverlay overlay)
+    {
         var control = await _webView.CreateWebViewAsync();
         var view = await _webView.RunAsync(async _ =>
         {
@@ -312,5 +317,76 @@ public sealed class HtmlOverlayPageLiveTests : IAsyncLifetime
         Assert.Equal(HtmlLoadState.Loaded, overlay.LoadState);
         Assert.Equal("A", overlay.Current?.Title);
         Assert.Equal("\"a\"", await EvalAsync(view, "document.querySelector('p').textContent"));
+    }
+
+    // upstream counts only a clicked link as the user's (WebKit's linkActivated); WebView2 counts the
+    // app's own load as user initiated, and its redirect keeps the flag
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheRedirectOfTheAppsOwnLoadIsNotTheUsers(bool browse)
+    {
+        using var server = new RedirectServer();
+        var there = $"http://127.0.0.1:{server.Port}/there";
+        var overlay = new HtmlOverlay(new HtmlSource.Url(new Uri($"http://localhost:{server.Port}/go"))) { Browse = browse };
+        await RealizeAsync(overlay);
+
+        if (browse)
+        {
+            await WaitAsync(() => overlay.LoadState == HtmlLoadState.Loaded && overlay.Current?.Page == there, "redirect");
+            Assert.Equal("There", overlay.Current?.Title);
+        }
+        else
+        {
+            await WaitAsync(() => overlay.LoadState == HtmlLoadState.Failed, "failure");
+            Assert.Equal("navigation blocked: " + there, overlay.LoadError);
+        }
+        Assert.Empty(_browser.Prompts);
+    }
+
+    // answers /go with a redirect to the same port on 127.0.0.1, another origin than localhost
+    private sealed class RedirectServer : IDisposable
+    {
+        private readonly System.Net.Sockets.TcpListener _listener = new(System.Net.IPAddress.Loopback, 0);
+
+        public RedirectServer()
+        {
+            _listener.Start();
+            _ = Task.Run(ServeAsync);
+        }
+
+        public int Port => ((System.Net.IPEndPoint)_listener.LocalEndpoint).Port;
+
+        private async Task ServeAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    var client = await _listener.AcceptTcpClientAsync();
+                    _ = Task.Run(() => AnswerAsync(client));
+                }
+            }
+            catch (System.Net.Sockets.SocketException) { }
+            catch (ObjectDisposedException) { }
+        }
+
+        private async Task AnswerAsync(System.Net.Sockets.TcpClient client)
+        {
+            using var _ = client;
+            var stream = client.GetStream();
+            var reader = new StreamReader(stream);
+            var line = await reader.ReadLineAsync() ?? "";
+            while (!string.IsNullOrEmpty(await reader.ReadLineAsync())) { }
+            var path = line.Split(' ') is [_, var p, ..] ? p : "/";
+            const string body = "<title>There</title><p>there</p>";
+            var reply = path == "/go"
+                ? $"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{Port}/there\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                : $"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}";
+            var bytes = System.Text.Encoding.ASCII.GetBytes(reply);
+            await stream.WriteAsync(bytes);
+        }
+
+        public void Dispose() => _listener.Stop();
     }
 }

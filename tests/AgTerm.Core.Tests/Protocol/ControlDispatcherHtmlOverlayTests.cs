@@ -101,8 +101,8 @@ public class ControlDispatcherHtmlOverlayTests
         "session.overlay.open: --image takes no --wait, --cwd, --navigation, --js, --chromeless, --persistent or --browse";
     private const string ImageType = "session.overlay.open: --image must be a png, jpg, jpeg, gif or webp file";
 
-    // upstream imageOpenRejectsInvalidInputsBeforeCallingActions (#844); the port has no --chromeless,
-    // --persistent or --browse to refuse
+    // upstream imageOpenRejectsInvalidInputsBeforeCallingActions (#844); the port has no --chromeless or
+    // --persistent to refuse
     public static TheoryData<ControlArgs, string> ImageRejections() => new()
     {
         { new ControlArgs { Command = "cat", Image = @"C:\tmp\a.png" }, OneSource },
@@ -112,6 +112,7 @@ public class ControlDispatcherHtmlOverlayTests
         { new ControlArgs { Cwd = @"C:\tmp", Image = @"C:\tmp\a.png" }, ImageOptions },
         { new ControlArgs { Navigation = true, Image = @"C:\tmp\a.png" }, ImageOptions },
         { new ControlArgs { Javascript = true, Image = @"C:\tmp\a.png" }, ImageOptions },
+        { new ControlArgs { Browse = true, Image = @"C:\tmp\a.png" }, ImageOptions },
         { new ControlArgs { Image = "a.png" }, "session.overlay.open: --image must be an absolute path" },
         { new ControlArgs { Image = @"\tmp\a.png" }, "session.overlay.open: --image must be an absolute path" },
         { new ControlArgs { Image = @"C:\tmp\a.svg" }, ImageType },
@@ -142,8 +143,8 @@ public class ControlDispatcherHtmlOverlayTests
         }, actions.Calls);
     }
 
-    // upstream markdownOpenRejectsInvalidInputsBeforeCallingActions (#866); the port has no --chromeless,
-    // --persistent or --browse to refuse
+    // upstream markdownOpenRejectsInvalidInputsBeforeCallingActions (#866); the port has no --chromeless or
+    // --persistent to refuse
     public static TheoryData<ControlArgs, string> MarkdownRejections() => new()
     {
         { new ControlArgs { Command = "cat", MarkdownFile = @"C:\tmp\r.md" }, OneSource },
@@ -153,6 +154,7 @@ public class ControlDispatcherHtmlOverlayTests
         { new ControlArgs { Cwd = @"C:\tmp", MarkdownFile = @"C:\tmp\r.md" }, MarkdownOptions },
         { new ControlArgs { Navigation = true, MarkdownFile = @"C:\tmp\r.md" }, MarkdownOptions },
         { new ControlArgs { Javascript = true, MarkdownFile = @"C:\tmp\r.md" }, MarkdownOptions },
+        { new ControlArgs { Browse = true, MarkdownFile = @"C:\tmp\r.md" }, MarkdownOptions },
         { new ControlArgs { MarkdownFile = "r.md" }, "session.overlay.open: --markdown must be an absolute path" },
         { new ControlArgs { MarkdownFile = @"\tmp\r.md" }, "session.overlay.open: --markdown must be an absolute path" },
         { new ControlArgs { MarkdownFile = @"C:\tmp\r.txt" }, MarkdownType },
@@ -187,6 +189,7 @@ public class ControlDispatcherHtmlOverlayTests
         Assert.Equal("session.overlay.open: --wait cannot be combined with --url", OverlayHtmlError.WaitWithUrl);
         Assert.Equal("session.overlay.open: --cwd cannot be combined with --url", OverlayHtmlError.CwdWithUrl);
         Assert.Equal("session.overlay.open: --url must be an absolute http or https URL", OverlayHtmlError.InvalidUrl);
+        Assert.Equal("session.overlay.open: --browse requires --url", OverlayHtmlError.BrowseRequiresUrl);
     }
 
     [Fact]
@@ -217,9 +220,44 @@ public class ControlDispatcherHtmlOverlayTests
         ExpectError(Command.SessionOverlayOpen, new ControlArgs { Javascript = true, Command = "htop" },
                     OverlayHtmlError.JavascriptWithoutPage);
 
+    // upstream #708: --browse lets a URL page leave its first origin, so it means nothing without --url;
+    // the program arm checks it after --navigation and --js, the --html arm before the grant
+    [Fact]
+    public Task BrowseNeedsAUrl() =>
+        ExpectError(Command.SessionOverlayOpen, new ControlArgs { Browse = true, Command = "htop" },
+                    OverlayHtmlError.BrowseRequiresUrl);
+
+    [Fact]
+    public Task BrowseIsCheckedAfterTheProgramFlags() =>
+        ExpectError(Command.SessionOverlayOpen, new ControlArgs { Browse = true, Javascript = true },
+                    OverlayHtmlError.JavascriptWithoutPage);
+
+    [Fact]
+    public Task AFilePageRefusesBrowseBeforeItsGrant() =>
+        ExpectError(Command.SessionOverlayOpen, new ControlArgs { Html = "r.html", Browse = true },
+                    OverlayHtmlError.BrowseRequiresUrl);
+
+    [Fact]
+    public Task AFilePageRefusesWaitBeforeBrowse() =>
+        ExpectError(Command.SessionOverlayOpen, new ControlArgs { Html = File, Wait = true, Browse = true },
+                    OverlayHtmlError.WaitWithHtml);
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task AUrlPageCarriesBrowse(bool? browse, bool expected)
+    {
+        var (_, actions) = await Post(Command.SessionOverlayOpen,
+                                      new ControlArgs { Url = "https://example.com/", Browse = browse });
+
+        var call = Assert.IsType<MockControlActions.Call.OverlayOpen>(Assert.Single(actions.Calls));
+        Assert.Equal(expected, call.Options.Browse);
+    }
+
     [Fact]
     public Task FalseFlagsNeedNoPage() =>
-        ExpectError(Command.SessionOverlayOpen, new ControlArgs { Navigation = false, Javascript = false },
+        ExpectError(Command.SessionOverlayOpen, new ControlArgs { Navigation = false, Javascript = false, Browse = false },
                     "session.overlay.open requires a command");
 
     [Theory]

@@ -586,9 +586,9 @@ public sealed class HtmlOverlayPageTests : IDisposable
 
     private const string Site = "http://localhost:5173";
 
-    private HtmlOverlay OpenUrl(string address = Site + "/app")
+    private HtmlOverlay OpenUrl(string address = Site + "/app", bool browse = false)
     {
-        var overlay = new HtmlOverlay(new HtmlSource.Url(HtmlSource.WebUrl(address)!));
+        var overlay = new HtmlOverlay(new HtmlSource.Url(HtmlSource.WebUrl(address)!)) { Browse = browse };
         Assert.Null(_store.OpenHtmlOverlay(_session.Id, overlay, sizePercent: null));
         return overlay;
     }
@@ -655,6 +655,28 @@ public sealed class HtmlOverlayPageTests : IDisposable
         Assert.True(view.Start("https://example.com/login"));
         Assert.Equal(HtmlLoadState.Failed, overlay.LoadState);
         Assert.Equal("navigation blocked: https://example.com/login", overlay.LoadError);
+    }
+
+    // upstream #708: a browsing page follows links and redirects to any site without asking, and its
+    // strip and Open in Browser name the document it shows, not one still loading
+    [Fact]
+    public async Task ABrowsingUrlPageLeavesItsOriginAndNamesTheSiteShown()
+    {
+        var overlay = OpenUrl(browse: true);
+        var (page, view) = await Realize(overlay);
+        view.Load(Site + "/app", Site + "/app", "App");
+
+        Assert.False(view.Start("https://example.com/login"));
+        Assert.Empty(_browser.Prompts);
+        Assert.Equal(HtmlLoadState.Loading, overlay.LoadState);
+        Assert.Equal("http://localhost:5173", overlay.IdentityAt(page.Current));
+
+        view.Load("https://example.com/login", "https://example.com/login", "Login");
+        Assert.Equal(HtmlLoadState.Loaded, overlay.LoadState);
+        Assert.Equal("https://example.com/login", page.Current?.Page);
+        Assert.Equal("https://example.com", overlay.IdentityAt(page.Current));
+        Assert.Null(page.Navigate(HtmlNavigation.Browser));
+        Assert.Equal([new Uri("https://example.com/login")], _browser.Opened);
     }
 
     [Fact]

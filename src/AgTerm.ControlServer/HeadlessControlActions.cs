@@ -2019,7 +2019,10 @@ public sealed partial class HeadlessControlActions : IControlActions
     private static ControlResponse OpenHtmlPage(AppStore store, Guid id, HtmlSource source,
                                                 ControlSessionOverlayOpenOptions options)
     {
-        var page = new HtmlOverlay(source) { Navigation = options.Navigation, Javascript = options.Javascript };
+        var page = new HtmlOverlay(source)
+        {
+            Navigation = options.Navigation, Javascript = options.Javascript, Browse = options.Browse,
+        };
         if (store.OpenHtmlOverlay(id, page, options.SizePercent, options.Points, options.BackgroundColor)
             is { } failure)
             return Err(failure.Message());
