@@ -28,8 +28,21 @@ public sealed partial class AppStore
         session.OverlayBackgroundColor = backgroundColor;
         session.HtmlOverlay = overlay;
         session.OverlayActive = true;
+        HtmlPageOutcomes.Shared.Register(overlay.Id);
         NotifySidebar();
         ScheduleTreeChanged();
+        return null;
+    }
+
+    /// <summary>Answers the page in the slot with value and closes it, as the page itself would
+    /// (upstream submitHtmlOverlay, 8cfd0a54). The answer is recorded before the close, so the close
+    /// does not record the page as dismissed.</summary>
+    public HtmlOverlayCommandFailure? SubmitHtmlOverlay(Guid sessionId, OverlayPane? pane, string value)
+    {
+        var (page, failure) = PageIn(sessionId, pane);
+        if (page is null) return failure;
+        HtmlPageOutcomes.Shared.Submit(page.Id, value);
+        CloseOverlay(sessionId);
         return null;
     }
 
@@ -127,6 +140,7 @@ public sealed partial class AppStore
     {
         if (session.HtmlOverlay is not { } page) return;
         session.HtmlOverlay = null;
+        HtmlPageOutcomes.Shared.Dismiss(page.Id);
         HtmlOverlayReleased?.Invoke(page.Id);
     }
 

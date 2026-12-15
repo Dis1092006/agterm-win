@@ -47,6 +47,7 @@ public sealed class WinRtHtmlPageView : IHtmlPageView
         };
         _core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         _core.DownloadStarting += (_, e) => e.Cancel = true;
+        _core.WindowCloseRequested += (_, _) => CloseRequested?.Invoke();
         // the control marks its pointer events handled once it passes them to the page; script cannot
         // raise these. The page's keys go to the browser process: the window's keyboard hook reports them.
         control.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => UserInput?.Invoke()), true);
@@ -70,6 +71,7 @@ public sealed class WinRtHtmlPageView : IHtmlPageView
     public event Action? PageChanged;
     public event Action? ProcessFailed;
     public event Action? UserInput;
+    public event Action? CloseRequested;
 
     /// <summary>A key the user typed into the page, seen by the window's keyboard hook.</summary>
     public void NoteKeyInput() => UserInput?.Invoke();

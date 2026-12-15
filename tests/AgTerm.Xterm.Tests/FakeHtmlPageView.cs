@@ -23,6 +23,7 @@ internal sealed class FakeHtmlPageView : IHtmlPageView
     public event Action? PageChanged;
     public event Action? ProcessFailed;
     public event Action? UserInput;
+    public event Action? CloseRequested;
 
     public bool Subscribed => NavigationStarting is not null;
 
@@ -97,6 +98,11 @@ internal sealed class FakeHtmlPageView : IHtmlPageView
     public void Crash() => ProcessFailed?.Invoke();
 
     public void Input() => UserInput?.Invoke();
+
+    /// <summary>The page's script called window.close() and the web view accepted it.</summary>
+    public void RequestClose() => CloseRequested?.Invoke();
+
+    public bool CloseSubscribed => CloseRequested is not null;
 }
 
 internal sealed class FakeHtmlBrowser : IHtmlBrowser

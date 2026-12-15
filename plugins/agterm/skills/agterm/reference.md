@@ -709,7 +709,18 @@ All are read-only projections of GUI state.
 - `session overlay result [--target] [--window W]` — returns `result.exitCode` once the overlay has
   closed. Wire: `session.overlay.result`. Errors `overlay still running` while up, `no overlay result`
   if none ran, `no overlay result: the slot holds an html page` over a page.
-- `session overlay open --html FILE [--cwd DIR] [--navigation] [--js] [--chromeless] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
+- `session overlay result --page ID` — the outcome of the page `open --html` named (`result.pageID`),
+  readable after the page and its session are gone, up to the 32 most recent finished outcomes (a page still
+  open is never evicted; an aged-out id answers `no such page`): `result.pageOutcome` `{pageID, outcome, value?}` with
+  `outcome` `pending`, `submitted` (with its `value`, possibly empty) or `dismissed`. Prints that JSON and
+  exits 0 submitted, 2 dismissed, 1 still pending or on error. Wire: `session.overlay.result` with `page`
+  and no target. Errors `no such page`, `invalid page id`.
+- `session overlay submit --value TEXT [--pane left|right] [--target] [--window W]` — answer an HTML page
+  with TEXT (empty is a real answer) and close it; a `--block` caller prints it. Wire:
+  `session.overlay.submit` with `value`. Errors `no overlay`, `the overlay is not an html page`,
+  `session.overlay.submit requires a value`. agterm-win has no pane overlays, so `--pane` always answers
+  `no overlay`.
+- `session overlay open --html FILE [--cwd DIR] [--navigation] [--js] [--chromeless] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
   — show a local HTML file in the overlay slot instead of running a program. Wire: `session.overlay.open`
   with `html` (and `navigation`, `javascript`, `chromeless`). The page shows over the session, full or floating, with a
   strip that names the file. It does not take the keyboard until the user clicks it. While it has the
@@ -718,12 +729,19 @@ All are read-only projections of GUI state.
   agtermctl makes `FILE` and `--cwd` absolute against the caller's directory. `--cwd DIR` grants the page
   read access inside `DIR`; it must contain `FILE` and must not be a drive root or the user profile.
   Without `--cwd` the page has no file access. `--js` lets the page run its own JavaScript (off by
-  default); `--navigation` adds the back, forward, reload, open in browser and Show in Explorer buttons.
+  default). A `--js` page, a URL page included, closes its own overlay with `window.close()` when the web
+  view accepts the call; it may refuse, for example after `history.pushState`, and the page then needs
+  `session overlay close`. `--navigation` adds the back, forward, reload, open in browser and Show in Explorer buttons.
   `--chromeless` shows the page without the strip, so the page fills the panel; it takes no
   `--navigation`. There is no Close button then: Alt+W, while the page or its session has the keyboard,
   or `overlay close` closes it.
-  A page takes no `COMMAND`, `--wait` or `--block`. Returns the session id and `result.pageID`, the page's
-  own id. A page holds the slot like a program: `overlay open` over it fails with `overlay already open`,
+  A page takes no `COMMAND` or `--wait`. Returns the session id and `result.pageID`, the page's
+  own id. With `--block` the command waits for the page to answer and prints its outcome as JSON:
+  `{"pageID":"…","outcome":"submitted","value":"main"}` with exit 0, `{"pageID":"…","outcome":"dismissed"}`
+  with exit 2 when the page closes unanswered (the Close button, Alt+W, `session overlay close`, its own
+  `window.close()`, its session closing), exit 1 on error; `--json` prints the raw reply. It polls by that
+  page id, so a page opened later in the same slot cannot answer for it. agterm-win has no page bridge yet,
+  so the page itself cannot answer: `session overlay submit` answers it. A page holds the slot like a program: `overlay open` over it fails with `overlay already open`,
   `overlay close` releases it, `overlay hide` hides it. It shows on `tree` as `htmlOverlays` (`file`,
   `cwd`, `state` = `loading`|`loaded`|`failed`, `error`, `title`, `page`, `canGoBack`/`canGoForward`,
   `navigation`, `javascript`, `chromeless`, `persistent`, `browse`, `hidden`, `id`, `zoom` = the page zoom, see `font`). Errors: `session.overlay.open takes a command or --html, not both`,
@@ -1769,7 +1787,7 @@ Many of these are the start of the message; the full error adds the rejected val
 
 `no such <noun>: <target>` / `ambiguous <noun> prefix …` (target resolution), `no such session`, `invalid split mode` /
 `invalid scratch mode`, `session has no split` (focus), `no selection` (copy), `overlay already open` /
-`no overlay` / `overlay still running` / `no overlay result` (overlay), `invalid flag mode` (session flag), `invalid workspace flag mode: <value>` (workspace flag over the raw socket; the CLI rejects it locally with `mode must be on, off, or toggle`),
+`no overlay` / `overlay still running` / `no overlay result` (overlay), `no such page` / `invalid page id` (an html page outcome), `invalid flag mode` (session flag), `invalid workspace flag mode: <value>` (workspace flag over the raw socket; the CLI rejects it locally with `mode must be on, off, or toggle`),
 `invalid fit` / `invalid position` / `invalid opacity` / `invalid color` / `text too long` /
 `unsupported image (PNG or JPEG only)` / `no such image file` / `image path must not contain control characters` / `invalid background mode` (session background),
 `invalid sidebar mode` (sidebar), `invalid focus mode` (workspace focus),

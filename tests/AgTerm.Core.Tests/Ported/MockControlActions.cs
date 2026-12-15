@@ -113,6 +113,7 @@ public sealed class MockControlActions : IControlActions
         public sealed record OverlayPointResize(string? Target, string? Window, int? SizePercent, OverlayPointSize Points) : Call;
         public sealed record OverlayResult(string? Target, string? Window) : Call;
     public sealed record OverlayVisibility(string? Target, string? Window, OverlayPane? Pane, OverlayVisibilityMode Mode) : Call;
+        public sealed record OverlaySubmit(string? Target, string? Window, OverlayPane? Pane, string Value) : Call;
         public sealed record OverlayReload(string? Target, string? Window, OverlayPane? Pane, bool Current) : Call;
         public sealed record OverlayNavigate(string? Target, string? Window, OverlayPane? Pane, HtmlNavigation Navigation) : Call;
         public sealed record SessionBackground(string? Target, string? Window, ControlSessionBackgroundOptions Options) : Call;
@@ -193,6 +194,7 @@ public sealed class MockControlActions : IControlActions
     public ControlResponse NextOverlayResultResponse = new() { Ok = true };
     public ControlResponse NextOverlayVisibilityResponse = new() { Ok = true };
     public ControlResponse NextOverlayReloadResponse = new() { Ok = true };
+    public ControlResponse NextOverlaySubmitResponse = new() { Ok = true };
     public ControlResponse NextOverlayNavigateResponse = new() { Ok = true };
     public ControlResponse NextSessionBackgroundResponse = new() { Ok = true };
     public ControlResponse NextSessionTextResponse = new() { Ok = true };
@@ -707,6 +709,12 @@ public sealed class MockControlActions : IControlActions
     {
         Calls.Add(new Call.OverlayVisibility(target, window, pane, mode));
         return NextOverlayVisibilityResponse;
+    }
+
+    public ControlResponse SubmitSessionOverlay(string? target, string? window, OverlayPane? pane, string value)
+    {
+        Calls.Add(new Call.OverlaySubmit(target, window, pane, value));
+        return NextOverlaySubmitResponse;
     }
 
     public ControlResponse ReloadSessionOverlay(string? target, string? window, OverlayPane? pane, bool current)

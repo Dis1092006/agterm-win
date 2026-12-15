@@ -95,6 +95,19 @@ public sealed class HtmlOverlayPageLiveTests : IAsyncLifetime
         Assert.Equal(new HtmlPageInfo(Path.Combine(_pages, "a.html"), "A", false, false), overlay.Current);
     }
 
+    // upstream #704: WebView2 raises WindowCloseRequested for a top-level window.close(), and the page
+    // closes its overlay with that
+    [Fact]
+    public async Task AScriptPageThatClosesItsWindowClosesItsOverlay()
+    {
+        var (overlay, view) = await OpenAsync("a.html", javascript: true);
+
+        await EvalAsync(view, "window.close()");
+        await WaitAsync(() => !_session.OverlayActive, "the overlay to close");
+
+        Assert.Equal(HtmlPageOutcomeState.Dismissed, HtmlPageOutcomes.Shared.Outcome(overlay.Id)!.Outcome);
+    }
+
     [Fact]
     public async Task APageWithoutAGrantLoadsAsText()
     {

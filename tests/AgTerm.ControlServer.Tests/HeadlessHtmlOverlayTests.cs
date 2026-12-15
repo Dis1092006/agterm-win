@@ -217,6 +217,47 @@ public sealed class HeadlessHtmlOverlayTests : IDisposable
     }
 
     [Fact]
+    public async Task SubmitAnswersThePageAndTheResultReadsItAfterTheSessionIsGone()
+    {
+        var id = await NewSession();
+        var pageId = (await OpenPage(id)).Result!.PageId!;
+        Assert.Equal(HtmlPageOutcomeState.Pending, (await Send(Command.SessionOverlayResult, null, new ControlArgs { Page = pageId })).Result!.PageOutcome!.Outcome);
+
+        var submit = await Send(Command.SessionOverlaySubmit, id, new ControlArgs { Value = "main" });
+
+        Assert.True(submit.Ok, submit.Error);
+        Assert.Equal(id, submit.Result!.Id);
+        Assert.False(StoreSession(id).OverlayActive);
+        Assert.True((await Send(Command.SessionClose, id)).Ok);
+        var result = await Send(Command.SessionOverlayResult, null, new ControlArgs { Page = pageId });
+        Assert.Equal(new ControlHtmlPageOutcome(pageId, HtmlPageOutcomeState.Submitted, "main"), result.Result!.PageOutcome);
+    }
+
+    [Fact]
+    public async Task AClosedPageReadsDismissed()
+    {
+        var id = await SelectedSession();
+        var pageId = (await OpenPage(id)).Result!.PageId!;
+
+        await Send(Command.SessionOverlayClose, id);
+
+        var result = await Send(Command.SessionOverlayResult, null, new ControlArgs { Page = pageId });
+        Assert.Equal(new ControlHtmlPageOutcome(pageId, HtmlPageOutcomeState.Dismissed), result.Result!.PageOutcome);
+    }
+
+    [Fact]
+    public async Task SubmitNeedsAPage()
+    {
+        var id = await SelectedSession();
+        var value = new ControlArgs { Value = "x" };
+
+        Assert.Equal(OverlayHtmlError.NoOverlay, (await Send(Command.SessionOverlaySubmit, id, value)).Error);
+        await Send(Command.SessionOverlayOpen, id, new ControlArgs { Command = "cat" });
+        Assert.Equal(OverlayHtmlError.NotHtml, (await Send(Command.SessionOverlaySubmit, id, value)).Error);
+        Assert.True(StoreSession(id).OverlayActive);
+    }
+
+    [Fact]
     public async Task ReloadAsksForTheOriginalOrTheCurrentPage()
     {
         var id = await SelectedSession();

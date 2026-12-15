@@ -102,6 +102,9 @@ public interface IHtmlPageView
 
     /// <summary>Real keyboard or mouse input reached the page; script cannot raise it.</summary>
     event Action? UserInput;
+
+    /// <summary>The page's script asked to close its window, and the web view accepted the call.</summary>
+    event Action? CloseRequested;
 }
 
 /// <summary>Hands a page's URLs to the user's web browser or the clipboard and its files to Explorer

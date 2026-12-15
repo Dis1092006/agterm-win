@@ -140,6 +140,10 @@ public sealed record ControlResult
     [JsonPropertyName("pageID")]
     public string? PageId { get; init; }
 
+    /// <summary>session.overlay.result --page: how the page ended, or that it is still open.</summary>
+    [JsonPropertyName("pageOutcome")]
+    public ControlHtmlPageOutcome? PageOutcome { get; init; }
+
     /// <summary>recent.list payload: the recently closed entries, newest first.</summary>
     [JsonPropertyName("recent")]
     public ControlRecentItem[]? Recent { get; init; }
@@ -287,6 +291,11 @@ public static class OverlayHtmlError
     public const string NotRealized = "html overlay not realized";
     public const string NoBrowser = "no default web browser to open the page in";
     public const string NoResult = "no overlay result: the slot holds an html page";
+    public const string SubmitValue = "session.overlay.submit requires a value";
+    public const string InvalidPageId = "invalid page id";
+
+    /// <summary>No page with that id was opened, or its outcome aged out of the retained results.</summary>
+    public const string UnknownPage = "no such page";
 
     public static string NoHistory(HtmlNavigation navigation) =>
         $"no page to go {(navigation == HtmlNavigation.Forward ? "forward" : "back")} to";

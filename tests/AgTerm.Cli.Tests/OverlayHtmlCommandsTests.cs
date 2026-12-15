@@ -1,5 +1,6 @@
 using AgTerm.Cli;
 using AgTerm.Cli.Tests.TestSupport;
+using AgTerm.Core.Model;
 using AgTerm.Core.Protocol;
 using Xunit;
 using WireCommand = AgTerm.Core.Protocol.Command;
@@ -128,9 +129,9 @@ public class OverlayHtmlCommandsTests
     [InlineData("provide exactly one of COMMAND, --html, --url, --image or --markdown", "session", "overlay", "open", "htop", "--html", "r.html")]
     [InlineData("provide exactly one of COMMAND, --html, --url, --image or --markdown", "session", "overlay", "open", "htop", "--url", "http://a/")]
     [InlineData("provide exactly one of COMMAND, --html, --url, --image or --markdown", "session", "overlay", "open", "--html", "r.html", "--url", "http://a/")]
-    [InlineData("a page cannot be combined with --wait or --block", "session", "overlay", "open", "--html", "r.html", "--wait")]
-    [InlineData("a page cannot be combined with --wait or --block", "session", "overlay", "open", "--html", "r.html", "--block")]
-    [InlineData("a page cannot be combined with --wait or --block", "session", "overlay", "open", "--url", "http://a/", "--wait")]
+    [InlineData("a page takes no --wait, and a --url page no --block", "session", "overlay", "open", "--html", "r.html", "--wait")]
+    [InlineData("a page takes no --wait, and a --url page no --block", "session", "overlay", "open", "--url", "http://a/", "--wait")]
+    [InlineData("a page takes no --wait, and a --url page no --block", "session", "overlay", "open", "--url", "http://a/", "--block")]
     [InlineData("--cwd cannot be combined with --url", "session", "overlay", "open", "--url", "http://a/", "--cwd", ".")]
     [InlineData("--navigation requires --html or --url", "session", "overlay", "open", "htop", "--navigation")]
     [InlineData("--js requires --html or --url", "session", "overlay", "open", "htop", "--js")]
@@ -150,6 +151,10 @@ public class OverlayHtmlCommandsTests
     [InlineData("--chromeless cannot be combined with --browse", "session", "overlay", "open", "--html", "r.html", "--chromeless", "--browse")]
     public void OpenRefusesAMismatchedPage(string message, params string[] argv) =>
         Assert.Equal(message, ValidationMessage(argv));
+
+    [Fact]
+    public void AnHtmlPageTakesBlock() =>
+        Assert.Null(ValidationMessage("session", "overlay", "open", "--html", "r.html", "--block"));
 
     // a malformed address is the server's to refuse, as upstream
     [Fact]
@@ -262,6 +267,177 @@ public class OverlayHtmlCommandsTests
     }
 
     [Fact]
+    public void SubmitSendsTheValueAndPane()
+    {
+        CanonicalJson.AssertEqual(
+            new ControlRequest
+            {
+                Cmd = WireCommand.SessionOverlaySubmit, Target = "s",
+                Args = new ControlArgs { Pane = "right", Value = "main" },
+            },
+            Request("session", "overlay", "submit", "--value", "main", "--pane", "right", "--target", "s"));
+    }
+
+    [Fact]
+    public void SubmitSendsAnEmptyValue() =>
+        Assert.Equal("", Request("session", "overlay", "submit", "--value", "").Args!.Value);
+
+    [Fact]
+    public void SubmitNeedsAValueAndAKnownPane()
+    {
+        Assert.NotNull(ValidationMessage("session", "overlay", "submit"));
+        Assert.Equal("--pane must be left or right",
+                     ValidationMessage("session", "overlay", "submit", "--value", "x", "--pane", "scratch"));
+    }
+
+    // the page id is global, so the read names no session and no window
+    [Fact]
+    public void ResultPageSendsOnlyThePage()
+    {
+        CanonicalJson.AssertEqual(
+            new ControlRequest { Cmd = WireCommand.SessionOverlayResult, Args = new ControlArgs { Page = "P" } },
+            Request("session", "overlay", "result", "--page", "P", "--target", "s", "--window", "w"));
+    }
+
+    private const string OpenedPage = "11111111-2222-3333-4444-555555555555";
+
+    private sealed class PageServer
+    {
+        public ControlResponse Opened { get; init; } = new() { Ok = true, Result = new ControlResult { Id = "S", PageId = OpenedPage } };
+        public required Queue<ControlResponse> Polls { get; init; }
+        public List<ControlRequest> Requests { get; } = [];
+        public List<TimeSpan> Sleeps { get; } = [];
+        public StringWriter Out { get; } = new();
+        public StringWriter Error { get; } = new();
+
+        public CliEnvironment Env => new()
+        {
+            GetEnv = _ => "test-pipe",
+            Out = Out,
+            Error = Error,
+            Sleep = Sleeps.Add,
+            Send = TestReply.Replying((_, request) =>
+            {
+                Requests.Add(request);
+                return request.Cmd == WireCommand.SessionOverlayOpen ? Opened : Polls.Dequeue();
+            }),
+        };
+
+        public int Run(params string[] argv) => Agtermctl.Run(argv, Env);
+    }
+
+    private static ControlResponse Outcome(HtmlPageOutcomeState state, string? value = null) =>
+        new() { Ok = true, Result = new ControlResult { PageOutcome = new ControlHtmlPageOutcome(OpenedPage, state, value) } };
+
+    [Fact]
+    public void HtmlBlockPollsThePageUntilItSubmits()
+    {
+        var server = new PageServer
+        {
+            Polls = new([Outcome(HtmlPageOutcomeState.Pending), Outcome(HtmlPageOutcomeState.Pending),
+                         Outcome(HtmlPageOutcomeState.Submitted, "main")]),
+        };
+
+        Assert.Equal(0, server.Run("session", "overlay", "open", "--html", "r.html", "--block"));
+
+        Assert.Equal($"{{\"pageID\":\"{OpenedPage}\",\"outcome\":\"submitted\",\"value\":\"main\"}}", server.Out.ToString().TrimEnd());
+        Assert.Equal([WireCommand.SessionOverlayOpen, WireCommand.SessionOverlayResult, WireCommand.SessionOverlayResult,
+                      WireCommand.SessionOverlayResult], server.Requests.Select(r => r.Cmd));
+        Assert.All(server.Requests.Skip(1), poll =>
+            CanonicalJson.AssertEqual(new ControlRequest { Cmd = WireCommand.SessionOverlayResult, Args = new ControlArgs { Page = OpenedPage } }, poll));
+        Assert.Equal([TimeSpan.FromSeconds(0.1), TimeSpan.FromSeconds(0.1)], server.Sleeps);
+    }
+
+    [Fact]
+    public void HtmlBlockExitsTwoWhenThePageIsDismissed()
+    {
+        var server = new PageServer { Polls = new([Outcome(HtmlPageOutcomeState.Dismissed)]) };
+        Assert.Equal(2, server.Run("session", "overlay", "open", "--html", "r.html", "--block"));
+        Assert.Equal($"{{\"pageID\":\"{OpenedPage}\",\"outcome\":\"dismissed\"}}", server.Out.ToString().TrimEnd());
+    }
+
+    [Fact]
+    public void HtmlBlockWithJsonPrintsTheRawReply()
+    {
+        var final = Outcome(HtmlPageOutcomeState.Submitted, "");
+        var server = new PageServer { Polls = new([final]) };
+        Assert.Equal(0, server.Run("session", "overlay", "open", "--html", "r.html", "--block", "--json"));
+        Assert.Equal(ControlJson.Serialize(final), server.Out.ToString().TrimEnd());
+    }
+
+    [Fact]
+    public void HtmlBlockFailsWhenTheOpenFails()
+    {
+        var server = new PageServer { Opened = new ControlResponse { Ok = false, Error = "no such session" }, Polls = new() };
+        Assert.Equal(1, server.Run("session", "overlay", "open", "--html", "r.html", "--block"));
+        Assert.Equal("error: no such session", server.Error.ToString().TrimEnd());
+        Assert.Single(server.Requests);
+
+        var json = new PageServer { Opened = server.Opened, Polls = new() };
+        Assert.Equal(1, json.Run("session", "overlay", "open", "--html", "r.html", "--block", "--json"));
+        Assert.Equal(ControlJson.Serialize(server.Opened), json.Out.ToString().TrimEnd());
+    }
+
+    [Fact]
+    public void HtmlBlockFailsWithoutAPageId()
+    {
+        var server = new PageServer { Opened = new ControlResponse { Ok = true, Result = new ControlResult { Id = "S" } }, Polls = new() };
+        Assert.Equal(1, server.Run("session", "overlay", "open", "--html", "r.html", "--block"));
+        Assert.Equal("error: session.overlay.open result missing pageID", server.Error.ToString().TrimEnd());
+    }
+
+    [Fact]
+    public void HtmlBlockFailsOnAFailedOrEmptyPoll()
+    {
+        var failed = new PageServer { Polls = new([new ControlResponse { Ok = false, Error = "unknown page" }]) };
+        Assert.Equal(1, failed.Run("session", "overlay", "open", "--html", "r.html", "--block"));
+        Assert.Equal("error: unknown page", failed.Error.ToString().TrimEnd());
+
+        var empty = new PageServer { Polls = new([new ControlResponse { Ok = true, Result = new ControlResult() }]) };
+        Assert.Equal(1, empty.Run("session", "overlay", "open", "--html", "r.html", "--block"));
+        Assert.Equal("error: session.overlay.result missing the page outcome", empty.Error.ToString().TrimEnd());
+    }
+
+    // one read, so a page still open exits 1 instead of waiting
+    [Theory]
+    [InlineData(HtmlPageOutcomeState.Pending, 1)]
+    [InlineData(HtmlPageOutcomeState.Submitted, 0)]
+    [InlineData(HtmlPageOutcomeState.Dismissed, 2)]
+    public void ResultPageReadsTheOutcomeOnce(HtmlPageOutcomeState state, int exit)
+    {
+        var value = state == HtmlPageOutcomeState.Submitted ? "v" : null;
+        var server = new PageServer { Polls = new([Outcome(state, value)]) };
+        Assert.Equal(exit, server.Run("session", "overlay", "result", "--page", OpenedPage));
+        Assert.Equal(ControlJson.Serialize(new ControlHtmlPageOutcome(OpenedPage, state, value)), server.Out.ToString().TrimEnd());
+        Assert.Single(server.Requests);
+        Assert.Empty(server.Sleeps);
+    }
+
+    [Fact]
+    public void ResultWithoutPageKeepsThePlainOutput()
+    {
+        var server = new PageServer { Polls = new([new ControlResponse { Ok = true, Result = new ControlResult { Id = "S", ExitCode = 3 } }]) };
+        Assert.Equal(0, server.Run("session", "overlay", "result", "--target", "s"));
+        Assert.Equal("s", server.Requests.Single().Target);
+    }
+
+    [Fact]
+    public void HelpNamesSubmitAndPageReads()
+    {
+        Assert.Contains("With --html, wait for the page to submit or close, print its outcome JSON, and exit 0 when submitted, "
+                        + "2 when dismissed, 1 on error.", Help("session", "overlay", "open"), StringComparison.Ordinal);
+        var result = Help("session", "overlay", "result");
+        Assert.Contains("Print the overlay program's exit status, or with --page an HTML page's outcome.", result, StringComparison.Ordinal);
+        Assert.Contains("Read the outcome of the HTML page with this id, as a --block open prints it.", result, StringComparison.Ordinal);
+        var submit = Help("session", "overlay", "submit");
+        Assert.Contains("Answer an HTML overlay with a value and close it, as its page would; a waiting --block prints the value.",
+                        submit, StringComparison.Ordinal);
+        Assert.Contains("The answer handed back to the caller; empty is a real answer.", submit, StringComparison.Ordinal);
+        Assert.Contains("Answer that split pane's page (primary/left/top or split/right/bottom); omit for the session-wide overlay.",
+                        submit, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void HelpNamesThePageFlags()
     {
         var open = Help("session", "overlay", "open");
@@ -291,7 +467,7 @@ public class OverlayHtmlCommandsTests
     {
         var help = Help("session", "overlay");
         help = help[help.IndexOf("Commands:", StringComparison.Ordinal)..];
-        var order = new[] { "open", "close", "hide", "show", "toggle", "resize", "reload", "navigate", "result" }
+        var order = new[] { "open", "close", "hide", "show", "toggle", "resize", "reload", "navigate", "result", "submit" }
             .Select(verb => help.IndexOf($" {verb} ", StringComparison.Ordinal)).ToList();
         Assert.DoesNotContain(-1, order);
         Assert.Equal(order.OrderBy(i => i), order);
