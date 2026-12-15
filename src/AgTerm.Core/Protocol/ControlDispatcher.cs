@@ -126,13 +126,12 @@ public sealed partial class ControlDispatcher
     private static string? CanonicalSurfacePane(string? raw) =>
         raw is null ? null : StatusPanes.Wire(StatusPanes.FromControlName(raw)!.Value);
 
-    /// <summary>The picture page --image names, or why it cannot open (upstream imageContent, #844).
-    /// The port has no --chromeless, so the error names a flag it never sees.</summary>
+    /// <summary>The picture page --image names, or why it cannot open (upstream imageContent, #844).</summary>
     private static HtmlSource.Image? ImageContent(string path, ControlArgs? args, out string error)
     {
         error = "";
         if (args?.Cwd is not null || args?.Wait == true || args?.Navigation == true || args?.Javascript == true
-            || args?.Persistent == true || args?.Browse == true)
+            || args?.Chromeless == true || args?.Persistent == true || args?.Browse == true)
             error = OverlayHtmlError.ImageOptions;
         else if (!Path.IsPathFullyQualified(path))
             error = OverlayHtmlError.ImageNotAbsolute;
@@ -144,12 +143,12 @@ public sealed partial class ControlDispatcher
     }
 
     /// <summary>The markdown page --markdown names, or why it cannot open (upstream markdownContent,
-    /// #866). The port has no --chromeless, so the error names a flag it never sees.</summary>
+    /// #866).</summary>
     private static HtmlSource.Markdown? MarkdownContent(string path, ControlArgs? args, out string error)
     {
         error = "";
         if (args?.Cwd is not null || args?.Wait == true || args?.Navigation == true || args?.Javascript == true
-            || args?.Persistent == true || args?.Browse == true)
+            || args?.Chromeless == true || args?.Persistent == true || args?.Browse == true)
             error = OverlayHtmlError.MarkdownOptions;
         else if (!Path.IsPathFullyQualified(path))
             error = OverlayHtmlError.MarkdownNotAbsolute;
@@ -969,6 +968,7 @@ public sealed partial class ControlDispatcher
                 {
                     if (request.Args?.Navigation == true) return Err(OverlayHtmlError.NavigationWithoutPage);
                     if (request.Args?.Javascript == true) return Err(OverlayHtmlError.JavascriptWithoutPage);
+                    if (request.Args?.Chromeless == true) return Err(OverlayHtmlError.ChromelessRequiresFile);
                     if (request.Args?.Persistent == true) return Err(OverlayHtmlError.PersistentRequiresUrl);
                     if (request.Args?.Browse == true) return Err(OverlayHtmlError.BrowseRequiresUrl);
                     if (command.Length == 0) return Err("session.overlay.open requires a command");
@@ -978,6 +978,8 @@ public sealed partial class ControlDispatcher
                 {
                     if (command.Length > 0) return Err(OverlayHtmlError.CommandAndHtml);
                     if (request.Args?.Wait == true) return Err(OverlayHtmlError.WaitWithHtml);
+                    if (request.Args?.Chromeless == true && request.Args.Navigation == true)
+                        return Err(OverlayHtmlError.ChromelessWithNavigation);
                     if (request.Args?.Persistent == true) return Err(OverlayHtmlError.PersistentRequiresUrl);
                     if (request.Args?.Browse == true) return Err(OverlayHtmlError.BrowseRequiresUrl);
                     var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -990,7 +992,13 @@ public sealed partial class ControlDispatcher
                     if (command.Length > 0) return Err(OverlayHtmlError.CommandAndUrl);
                     if (request.Args?.Wait == true) return Err(OverlayHtmlError.WaitWithUrl);
                     if (request.Args?.Cwd is not null) return Err(OverlayHtmlError.CwdWithUrl);
+                    if (request.Args?.Chromeless == true && request.Args.Navigation == true)
+                        return Err(OverlayHtmlError.ChromelessWithNavigation);
+                    if (request.Args?.Chromeless == true && request.Args.Browse == true)
+                        return Err(OverlayHtmlError.ChromelessWithBrowse);
                     if (HtmlSource.WebUrl(url) is not { } address) return Err(OverlayHtmlError.InvalidUrl);
+                    if (request.Args?.Chromeless == true && !HtmlSource.IsLoopback(url))
+                        return Err(OverlayHtmlError.ChromelessRequiresLoopback);
                     page = new HtmlSource.Url(address);
                 }
                 if (request.Args?.Color is { } color && !WatermarkConfig.IsValidColorHex(color))
@@ -1012,7 +1020,8 @@ public sealed partial class ControlDispatcher
                         Navigation: page is not null && request.Args?.Navigation == true,
                         Javascript: page is not null && request.Args?.Javascript == true,
                         Browse: page is HtmlSource.Url && request.Args?.Browse == true,
-                        Persistent: page is HtmlSource.Url && request.Args?.Persistent == true));
+                        Persistent: page is HtmlSource.Url && request.Args?.Persistent == true,
+                        Chromeless: page is HtmlSource.File or HtmlSource.Url && request.Args?.Chromeless == true));
             }
             case Command.SessionOverlayReload:
             {

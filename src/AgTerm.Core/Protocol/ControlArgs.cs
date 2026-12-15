@@ -395,6 +395,11 @@ public sealed record ControlArgs
     [JsonPropertyName("javascript")]
     public bool? Javascript { get; init; }
 
+    /// <summary>session.overlay.open: show an --html page, or a --url page on a loopback host,
+    /// without agterm's strip (upstream #678, #750).</summary>
+    [JsonPropertyName("chromeless")]
+    public bool? Chromeless { get; init; }
+
     /// <summary>session.overlay.open: open a --url page on the saved browser store instead of an
     /// in-memory one (upstream #689).</summary>
     [JsonPropertyName("persistent")]

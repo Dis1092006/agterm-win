@@ -93,6 +93,25 @@ public sealed class HeadlessHtmlOverlayTests : IDisposable
         Assert.Equal("loading", page.State);
     }
 
+    // upstream #678, #750: the page keeps the flag and the tree reports it
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AChromelessPageShowsInTheTree(bool url)
+    {
+        var id = await SelectedSession();
+        var response = url
+            ? await Send(Command.SessionOverlayOpen, id, new ControlArgs { Url = "http://127.0.0.1:8792/", Chromeless = true })
+            : await OpenPage(id, new ControlArgs { Chromeless = true });
+        Assert.True(response.Ok, response.Error);
+
+        var node = (await Send(Command.Tree, null)).Result!.Tree!
+            .Workspaces.SelectMany(w => w.Sessions).Single(s => s.Id == id);
+
+        Assert.True(StoreSession(id).HtmlOverlay!.Chromeless);
+        Assert.True(Assert.Single(node.HtmlOverlays!).Chromeless);
+    }
+
     [Fact]
     public async Task AUrlPageShowsInTheTreeAsGiven()
     {

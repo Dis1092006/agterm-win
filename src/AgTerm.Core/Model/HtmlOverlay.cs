@@ -57,6 +57,32 @@ public abstract record HtmlSource
     public static Uri? WebUrl(string text) =>
         Uri.TryCreate(text, UriKind.Absolute, out var url) && Origin(url) is not null ? url : null;
 
+    /// <summary>Whether --url names a loopback host a --chromeless page may show (upstream
+    /// HtmlSource.isLoopback): 127.0.0.1, [::1] or localhost, as typed. Uri.Host canonicalizes
+    /// 127.1 and 2130706433 to 127.0.0.1, so the host is read from the text, as upstream's URL
+    /// parser leaves it.</summary>
+    public static bool IsLoopback(string text)
+    {
+        if (WebUrl(text) is null) return false;
+        var start = text.IndexOf("://", StringComparison.Ordinal) + 3;
+        var end = text.IndexOfAny(['/', '?', '#'], start);
+        var authority = end < 0 ? text[start..] : text[start..end];
+        authority = authority[(authority.LastIndexOf('@') + 1)..];
+        string host;
+        if (authority.StartsWith('['))
+        {
+            var close = authority.IndexOf(']');
+            if (close < 0) return false;
+            host = authority[..(close + 1)];
+        }
+        else
+        {
+            var colon = authority.IndexOf(':');
+            host = colon < 0 ? authority : authority[..colon];
+        }
+        return host.ToLowerInvariant() is "127.0.0.1" or "[::1]" or "localhost";
+    }
+
     /// <summary>Whether two URLs have the same web origin: scheme, host and effective port.</summary>
     public static bool SameOrigin(Uri left, Uri right) =>
         Origin(left) is { } origin && origin == Origin(right);
