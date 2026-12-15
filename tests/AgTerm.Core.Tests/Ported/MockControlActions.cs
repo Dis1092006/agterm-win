@@ -78,6 +78,7 @@ public sealed class MockControlActions : IControlActions
         public sealed record KeymapList : Call;
         public sealed record HooksReload : Call;
         public sealed record ClearBrowser : Call;
+        public sealed record LinkOpenMode(Core.Model.LinkOpenMode? Mode) : Call;
         public sealed record HooksList : Call;
         public sealed record KeymapRun(string Name, string? Target, string? Window) : Call;
         public sealed record ConfigReload : Call;
@@ -172,6 +173,7 @@ public sealed class MockControlActions : IControlActions
     public ControlResponse NextKeymapListResponse = new() { Ok = true };
     public ControlResponse NextHooksReloadResponse = new() { Ok = true };
     public ControlResponse NextClearBrowserResponse = new() { Ok = true };
+    public ControlResponse NextLinkOpenModeResponse = new() { Ok = true };
     public ControlResponse NextHooksListResponse = new() { Ok = true };
     public ControlResponse NextKeymapRunResponse = new() { Ok = true };
     public ControlResponse NextConfigResponse = new() { Ok = true };
@@ -501,6 +503,12 @@ public sealed class MockControlActions : IControlActions
     {
         Calls.Add(new Call.KeymapReload());
         return NextKeymapResponse;
+    }
+
+    public ControlResponse LinkOpenMode(Core.Model.LinkOpenMode? mode)
+    {
+        Calls.Add(new Call.LinkOpenMode(mode));
+        return NextLinkOpenModeResponse;
     }
 
     public Task<ControlResponse> ClearBrowser()

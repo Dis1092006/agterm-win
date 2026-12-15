@@ -80,6 +80,9 @@ public sealed record AppSettings
     /// <summary>The raw FlaggedViewLayout for the flagged sidebar view; null means flat. Resolved by
     /// EffectiveFlaggedViewLayout.</summary>
     [JsonPropertyName("flaggedViewLayout")] public string? FlaggedViewLayout { get; init; }
+    /// <summary>The raw LinkOpenMode for a clicked web link; null means browser. Resolved by
+    /// EffectiveLinkOpenMode.</summary>
+    [JsonPropertyName("linkOpenMode")] public string? LinkOpenMode { get; init; }
     /// <summary>The page zoom every HTML overlay shares; null means actual size. Resolved by
     /// EffectiveHtmlOverlayZoom; it has no Settings row, the font keys and commands over a page step it.</summary>
     [JsonPropertyName("htmlOverlayZoom"), JsonConverter(typeof(Protocol.FiniteDoubleConverter))]
@@ -126,6 +129,10 @@ public sealed record AppSettings
     /// <summary>The explicit flaggedViewLayout when it is a known raw value, else flat.</summary>
     [JsonIgnore] public Model.FlaggedViewLayout EffectiveFlaggedViewLayout =>
         FlaggedViewLayouts.FromRaw(FlaggedViewLayout) ?? Model.FlaggedViewLayout.Flat;
+
+    /// <summary>The explicit linkOpenMode when it is a known raw value, else browser.</summary>
+    [JsonIgnore] public Model.LinkOpenMode EffectiveLinkOpenMode =>
+        LinkOpenModes.FromRaw(LinkOpenMode) ?? Model.LinkOpenMode.Browser;
 
     [JsonIgnore] public double EffectiveHtmlOverlayZoom => HtmlZoom.Resolve(HtmlOverlayZoom);
 
@@ -220,6 +227,7 @@ public sealed record AppSettings
         CopyOnSelect == other.CopyOnSelect && StatusReset == other.StatusReset &&
         SessionInfoDisplay == other.SessionInfoDisplay &&
         FlaggedViewLayout == other.FlaggedViewLayout &&
+        LinkOpenMode == other.LinkOpenMode &&
         HtmlOverlayZoom == other.HtmlOverlayZoom &&
         AttentionIncludesActive == other.AttentionIncludesActive &&
         AttentionNavigationAcrossWindows == other.AttentionNavigationAcrossWindows &&

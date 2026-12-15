@@ -76,6 +76,10 @@ public sealed partial class AppStore
 
     private FlaggedViewLayout _flaggedLayout = FlaggedViewLayout.Flat;
 
+    /// <summary>Where a clicked web link opens. App-wide and not persisted here: the host sets it on every
+    /// window's store from AppSettings.linkOpenMode, and the tree reports it.</summary>
+    public LinkOpenMode LinkMode { get; set; } = LinkOpenMode.Browser;
+
     /// <summary>Whether the sidebar shows workspace rows: always in the ordinary tree, and in the
     /// flagged view only in its tree layout. Gates the workspace folds.</summary>
     public bool RendersWorkspaceRows =>
@@ -420,6 +424,7 @@ public sealed partial class AppStore
             SidebarMode = SidebarMode == SidebarMode.Flagged ? "flagged" : "tree",
             SidebarFlaggedLayout = FlaggedLayout.RawValue(),
             FlaggedOrder = FlaggedOrderReadback,
+            LinkOpenMode = LinkMode.RawValue(),
             WorkspaceFilter = FocusEnabled,
             QuickVisible = quickVisible?.Invoke(),
             ZoomedSurface = zoomedSurface?.Invoke(),

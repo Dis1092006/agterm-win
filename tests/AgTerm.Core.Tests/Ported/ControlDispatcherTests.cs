@@ -1873,10 +1873,59 @@ public class ControlDispatcherTests
         Assert.Equal(new MockControlActions.Call[] { new MockControlActions.Call.ClearBrowser() }, actions.Calls);
     }
 
+    // upstream ControlDispatcherBrowserTests.browserLinksSetsTheModeAndKeepsTheReply (e597b63e + f60c20db)
+    [Theory]
+    [InlineData("browser", LinkOpenMode.Browser)]
+    [InlineData("overlay", LinkOpenMode.Overlay)]
+    [InlineData("overlay95", LinkOpenMode.Overlay95)]
+    [InlineData("overlay75", LinkOpenMode.Overlay75)]
+    [InlineData("overlay50", LinkOpenMode.Overlay50)]
+    public async Task BrowserLinksSetsTheModeAndKeepsTheReply(string raw, LinkOpenMode mode)
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+        actions.NextLinkOpenModeResponse = new ControlResponse { Ok = true, Result = new ControlResult { Text = raw } };
+
+        var response = await dispatcher.Dispatch(new ControlRequest
+        {
+            Cmd = Command.BrowserLinks, Args = new ControlArgs { Mode = raw },
+        });
+
+        ExpectResponse(new ControlResponse { Ok = true, Result = new ControlResult { Text = raw } }, response);
+        Assert.Equal(new MockControlActions.Call[] { new MockControlActions.Call.LinkOpenMode(mode) }, actions.Calls);
+    }
+
+    [Fact]
+    public async Task BrowserLinksWithNoModeReads()
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+
+        await dispatcher.Dispatch(new ControlRequest { Cmd = Command.BrowserLinks });
+
+        Assert.Equal(new MockControlActions.Call[] { new MockControlActions.Call.LinkOpenMode(null) }, actions.Calls);
+    }
+
+    [Fact]
+    public async Task BrowserLinksRefusesAnUnknownModeBeforeAnyAction()
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+
+        var unknown = await dispatcher.Dispatch(new ControlRequest
+        {
+            Cmd = Command.BrowserLinks, Args = new ControlArgs { Mode = "tab" },
+        });
+
+        ExpectResponse(Err("invalid link mode: tab"), unknown);
+        Assert.Empty(actions.Calls);
+    }
+
     [Theory]
     [InlineData(Command.HooksReload, "hooks.reload")]
     [InlineData(Command.HooksList, "hooks.list")]
     [InlineData(Command.BrowserClear, "browser.clear")]
+    [InlineData(Command.BrowserLinks, "browser.links")]
     public async Task HooksCommandsRefuseTargetAndWindow(Command command, string wire)
     {
         var actions = new MockControlActions();

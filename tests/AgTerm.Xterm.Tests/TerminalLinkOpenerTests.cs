@@ -220,4 +220,38 @@ public class TerminalLinkOpenerTests
 
         Assert.Single(started);
     }
+
+    [Theory]
+    [InlineData("https://example.com/docs")]
+    [InlineData("http://localhost:8080/")]
+    public async Task A_web_link_shown_in_an_overlay_is_not_launched(string target)
+    {
+        var asked = new List<string>();
+        var notice = await new TerminalLinkOpener(_ => Assert.Fail("unexpected launch"), _ => throw new InvalidOperationException("unexpected probe"))
+            .OpenAsync(target, showUrl: value => { asked.Add(value); return Task.FromResult(true); });
+
+        Assert.Null(notice);
+        Assert.Equal([target], asked);
+    }
+
+    [Fact]
+    public async Task A_web_link_the_overlay_refuses_opens_in_the_browser()
+    {
+        var started = new List<ProcessStartInfo>();
+        await new TerminalLinkOpener(started.Add).OpenAsync("https://example.com", showUrl: _ => Task.FromResult(false));
+
+        Assert.Equal("https://example.com", Assert.Single(started).FileName);
+    }
+
+    [Theory]
+    [InlineData("mailto:someone@example.com")]
+    [InlineData("ftp://host/file.txt")]
+    public async Task Links_an_overlay_cannot_show_are_not_offered_to_it(string target)
+    {
+        var started = new List<ProcessStartInfo>();
+        await new TerminalLinkOpener(started.Add)
+            .OpenAsync(target, showUrl: _ => throw new InvalidOperationException("unexpected overlay"));
+
+        Assert.Equal(target, Assert.Single(started).FileName);
+    }
 }

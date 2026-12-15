@@ -261,6 +261,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
         Host.Actions.ThemeUpdateRequested += update => ThemeUpdateRequested?.Invoke(update);
         Host.Actions.FlaggedLayoutChangeRequested += layout => FlaggedLayoutChangeRequested?.Invoke(layout);
         Host.Actions.HtmlZoomChangeRequested += zoom => HtmlZoomChangeRequested?.Invoke(zoom);
+        Host.Actions.LinkOpenModeChangeRequested += mode => LinkOpenModeChangeRequested?.Invoke(mode);
         Host.Actions.StatusReset = _notificationSettings.EffectiveStatusReset;
         Host.Actions.HtmlOverlayNavigator = NavigateHtmlOverlay;
         Host.Actions.CloseGraceUndoEnabled = _notificationSettings.CloseGraceUndoEnabled ?? true;
@@ -615,6 +616,24 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
         return shown;
     }
 
+    /// <summary>Shows an http or https link clicked in pane as a browsing page over the pane's session
+    /// when the link mode is an overlay, and says whether it did; the caller opens the link in the
+    /// browser otherwise (upstream openLinkOverlay, #708).</summary>
+    public async Task<bool> ShowWebLinkAsync(string paneId, string url, CancellationToken cancellationToken = default)
+    {
+        if (Host.Actions.LinkOpenMode == LinkOpenMode.Browser || HtmlSource.WebUrl(url) is not { } web)
+            return false;
+
+        var session = await LinkOverlaySessionAsync(paneId, cancellationToken).ConfigureAwait(false);
+        if (session is not { } id)
+            return false;
+
+        var shown = false;
+        await StoreCoordinator.MutateAsync(
+            _ => shown = Host.Actions.OpenWebLink(id, web), cancellationToken).ConfigureAwait(false);
+        return shown;
+    }
+
     private async Task<Guid?> LinkOverlaySessionAsync(string paneId, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(paneId))
@@ -844,6 +863,10 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
     /// <summary>A font action stepped the page zoom (upstream #670), for the owner to save; raised
     /// under the store gate.</summary>
     public event Action<double>? HtmlZoomChangeRequested;
+
+    /// <summary>browser.links set a new link mode (upstream #708), for the owner to save; raised under
+    /// the store gate.</summary>
+    public event Action<LinkOpenMode>? LinkOpenModeChangeRequested;
 
     public void SetNotificationSettings(AppSettings settings)
     {

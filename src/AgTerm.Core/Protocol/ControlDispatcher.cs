@@ -75,6 +75,8 @@ public sealed partial class ControlDispatcher
             case Command.BrowserClear:
                 // app-global: one saved store serves every window (upstream dispatchBrowserCommand)
                 return RecentRefusal(request) ?? await _actions.ClearBrowser();
+            case Command.BrowserLinks:
+                return RecentRefusal(request) ?? DispatchBrowserLinks(request);
             case Command.RecentOpen:
                 return _actions.OpenRecentClosed(request.Target, request.Args?.Window);
             case Command.PickOpen or Command.PickResult or Command.PickCancel:
@@ -101,6 +103,15 @@ public sealed partial class ControlDispatcher
         request.Target is not null || request.Args?.Window is not null
             ? Err($"{request.Cmd.ToWire()} takes no target or --window")
             : null;
+
+    private ControlResponse DispatchBrowserLinks(ControlRequest request)
+    {
+        if (request.Args?.Mode is not { } raw)
+            return _actions.LinkOpenMode(null);
+        return LinkOpenModes.FromRaw(raw) is { } mode
+            ? _actions.LinkOpenMode(mode)
+            : Err($"invalid link mode: {raw}");
+    }
 
     private static ControlResponse? NulRejection(string text) =>
         text.Contains('\0') ? Err("text must not contain a NUL byte") : null;

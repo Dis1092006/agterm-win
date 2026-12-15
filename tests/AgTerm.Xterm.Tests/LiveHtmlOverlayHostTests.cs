@@ -195,9 +195,40 @@ public sealed class LiveHtmlOverlayHostTests : IDisposable
         {
             var shown = _host.Host.Store.SessionWithId(session)!;
             Assert.Equal(new HtmlSource.Markdown(path), shown.HtmlOverlay!.Source);
-            Assert.Equal(HeadlessControlActions.MarkdownLinkSizePercent, shown.OverlaySizePercent);
+            Assert.Equal(95, shown.OverlaySizePercent);
         });
         Assert.False(await _host.ShowMarkdownLinkAsync("fake", path));
+    }
+
+    [Fact]
+    public async Task AClickedWebLinkOpensOverItsPanesSessionOnlyInAnOverlayMode()
+    {
+        var url = "https://example.com/docs";
+        var session = Guid.Empty;
+        var requested = new List<LinkOpenMode>();
+        _host.LinkOpenModeChangeRequested += requested.Add;
+        _host.Host.RunLocked(() =>
+        {
+            var active = _host.Host.Store.ActiveSession!;
+            active.Surface = new FakeSurface();
+            session = active.Id;
+        });
+
+        Assert.False(await _host.ShowWebLinkAsync("fake", url));
+        _host.Host.RunLocked(() => ((IControlActions)_host.Host.Actions).LinkOpenMode(LinkOpenMode.Overlay75));
+        Assert.Equal([LinkOpenMode.Overlay75], requested);
+
+        Assert.False(await _host.ShowWebLinkAsync("unknown", url));
+        Assert.False(await _host.ShowWebLinkAsync("fake", "mailto:someone@example.com"));
+        Assert.True(await _host.ShowWebLinkAsync("fake", url));
+        _host.Host.RunLocked(() =>
+        {
+            var shown = _host.Host.Store.SessionWithId(session)!;
+            Assert.Equal(new HtmlSource.Url(new Uri(url)), shown.HtmlOverlay!.Source);
+            Assert.True(shown.HtmlOverlay.Browse);
+            Assert.Equal(75, shown.OverlaySizePercent);
+        });
+        Assert.False(await _host.ShowWebLinkAsync("fake", url));
     }
 
     private sealed class FakeSurface : IHeadlessSurface

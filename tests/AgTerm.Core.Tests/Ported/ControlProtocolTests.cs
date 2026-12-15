@@ -963,8 +963,15 @@ public class ControlProtocolTests
         var ordered = ControlJson.Serialize(new ControlTree
         {
             Workspaces = Array.Empty<ControlWorkspaceNode>(), SidebarMode = "flagged", SidebarFlaggedLayout = "plain",
-            FlaggedOrder = ["A"], WorkspaceFilter = false,
+            FlaggedOrder = ["A"], LinkOpenMode = "overlay", WorkspaceFilter = false,
         });
+        // upstream encodes linkOpenMode right after flaggedOrder (e597b63e)
+        Assert.True(ordered.IndexOf("\"flaggedOrder\"", StringComparison.Ordinal)
+            < ordered.IndexOf("\"linkOpenMode\":\"overlay\"", StringComparison.Ordinal));
+        Assert.True(ordered.IndexOf("\"linkOpenMode\"", StringComparison.Ordinal)
+            < ordered.IndexOf("\"workspaceFilter\"", StringComparison.Ordinal));
+        Assert.DoesNotContain("linkOpenMode",
+            ControlJson.Serialize(new ControlTree { Workspaces = Array.Empty<ControlWorkspaceNode>() }));
         Assert.True(ordered.IndexOf("\"sidebarMode\"", StringComparison.Ordinal)
             < ordered.IndexOf("\"sidebarFlaggedLayout\"", StringComparison.Ordinal));
         // upstream encodes flaggedOrder right after sidebarFlaggedLayout (8088e146)
@@ -1327,6 +1334,7 @@ public class ControlProtocolTests
     [InlineData("hooks.reload", Command.HooksReload)]
     [InlineData("hooks.list", Command.HooksList)]
     [InlineData("browser.clear", Command.BrowserClear)]
+    [InlineData("browser.links", Command.BrowserLinks)]
     public void HooksCommandsMapToWireStrings(string wire, Command command)
     {
         Assert.Equal(command, ControlJson.Deserialize<ControlRequest>("{\"cmd\":\"" + wire + "\"}")!.Cmd);

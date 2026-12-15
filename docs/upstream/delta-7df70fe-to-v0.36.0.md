@@ -70,7 +70,7 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 - Bridge to the control API: `data-agterm="<cmd>"` without JS, `agterm.request(cmd, {target, args})` with `--js`. Commands without a target act on their own session, window or pane. Streaming commands are refused #672. Port: not done.
 - `window.close()` on a `--js` page closes the overlay with the result `dismissed` #704. Port: not done.
 - Page zoom with Cmd+/Cmd-/Cmd+0 and `font inc|dec|reset`, one value for the app: the setting `htmlOverlayZoom` #670. Port: done, with Alt++/Alt+-/Alt+0.
-- `browser.clear`, `browser.links [browser|overlay]`, the setting `linkOpenMode`: a link from the terminal opens in the browser or in an overlay #708. Port: `browser.clear` is taken; the rest is not done.
+- `browser.clear`, `browser.links [browser|overlay]`, the setting `linkOpenMode`: a link from the terminal opens in the browser or in an overlay #708. Port: done. `browser.clear`, `browser.links` and `linkOpenMode` are taken.
 - The page gets the terminal theme through CSS variables. Port: not done.
 - In `tree`: `htmlOverlays[]` with `id`, `page`, `zoom`, `persistent`, `browse`. In the reply: `pageID`, `pageOutcome`. Port: `htmlOverlays[]` with `zoom`, `persistent` and `browse`, and `pageID`, are taken; `pageOutcome` is not done.
 
@@ -156,7 +156,7 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 - `Snapshot`: `focusedWorkspaceID` is replaced by `focusedWorkspaceIDs` and `focusEnabled`. Old `workspaces.json` files have to be migrated on read. Port: done in agterm-win A5.
 - `SessionSnapshot`, new fields: `paneIdentity`, `splitPaneIdentity`, `hasSplit`, `splitAxis`, `context`, `splitInitialCommand`, `splitCommandWait`, `paneBackgrounds`. Port: `context` done in agterm-win A3; the others not done.
 - An unknown value of an optional field in `workspaces.json` becomes nil instead of failing the whole snapshot #363. Port: done with focus as a set of workspaces (PLATFORM-NOTES).
-- `AppSettings`, new fields: `cursorBlink`, `cursorStyle`, `flaggedViewLayout`, `htmlOverlayZoom`, `interfaceFontSize`, `linkOpenMode`, `newSessionPlacement`, `quickTerminalSizePercent`, `restoreMode`, `shownInterfaceElements`, `statusReset`, `welcomeShown`, `workspaceRowClickExpands`. Port: partly: `flaggedViewLayout` (B5a), `statusReset` and `shownInterfaceElements` (B11a) are done.
+- `AppSettings`, new fields: `cursorBlink`, `cursorStyle`, `flaggedViewLayout`, `htmlOverlayZoom`, `interfaceFontSize`, `linkOpenMode`, `newSessionPlacement`, `quickTerminalSizePercent`, `restoreMode`, `shownInterfaceElements`, `statusReset`, `welcomeShown`, `workspaceRowClickExpands`. Port: partly: `flaggedViewLayout` (B5a), `statusReset` and `shownInterfaceElements` (B11a), and `linkOpenMode` are done.
 
 ## 12. Behavior changes in commands already implemented
 

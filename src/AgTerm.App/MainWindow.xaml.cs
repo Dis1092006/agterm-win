@@ -792,22 +792,24 @@ public sealed partial class MainWindow : Window
         page.AskFocusChanged += OnPageAskFocusChanged;
         page.AskDraftReceived += OnPageAskDraftReceived;
         page.HudLinkRequested += OnPageHudLinkRequested;
-        page.TerminalLinkRequested += (paneId, target, allowPathFallback) => ObserveTaskFault(
-            OpenTerminalLinkAsync(paneId, target, allowPathFallback), "Open terminal link failed");
+        page.TerminalLinkRequested += (paneId, target, allowPathFallback, browser) => ObserveTaskFault(
+            OpenTerminalLinkAsync(paneId, target, allowPathFallback, browser), "Open terminal link failed");
         page.HudMetricsReceived += OnPageHudMetricsReceived;
         ApplyComposition(_rendererSettings);
         await page.ApplyRendererSettingsAsync(_rendererSettings);
         return page;
     }
 
-    private async Task OpenTerminalLinkAsync(string paneId, string target, bool allowPathFallback)
+    private async Task OpenTerminalLinkAsync(string paneId, string target, bool allowPathFallback, bool browser)
     {
         try
         {
-            // a picture or markdown path shows over the clicked pane's session; a refused one is revealed
+            // a picture or markdown path shows over the clicked pane's session; a refused one is revealed.
+            // A web link shows there too in an overlay link mode, unless Ctrl+Shift asked for the browser
             var notice = await Task.Run(() => new TerminalLinkOpener().OpenAsync(target, allowPathFallback,
                 path => _host is { } host ? host.ShowImageLinkAsync(paneId, path) : Task.FromResult(false),
-                path => _host is { } host ? host.ShowMarkdownLinkAsync(paneId, path) : Task.FromResult(false)));
+                path => _host is { } host ? host.ShowMarkdownLinkAsync(paneId, path) : Task.FromResult(false),
+                browser ? null : (string url) => _host is { } host ? host.ShowWebLinkAsync(paneId, url) : Task.FromResult(false)));
             if (notice is not null)
                 QueueFailureNotice(notice);
         }
@@ -991,6 +993,8 @@ public sealed partial class MainWindow : Window
             ObserveTaskFault(SaveFlaggedLayoutWithFailureAsync(layout), "Flagged layout save failed");
         host.HtmlZoomChangeRequested += zoom =>
             ObserveTaskFault(SaveHtmlZoomWithFailureAsync(zoom), "Html zoom save failed");
+        host.LinkOpenModeChangeRequested += mode =>
+            ObserveTaskFault(SaveLinkOpenModeWithFailureAsync(mode), "Link open mode save failed");
         host.AttentionRequested += () => ObserveTaskFault(
             ((App)Application.Current).RequestTaskbarAttentionAsync(_windowId), "Taskbar attention failed");
         host.NotificationRequested += notification => DispatcherQueue.TryEnqueue(() =>
@@ -3520,6 +3524,22 @@ public sealed partial class MainWindow : Window
         {
             QueueFailureNotice(new LiveFailureNotice(
                 "Flagged view layout could not be saved",
+                ex.GetBaseException().Message));
+            throw;
+        }
+    }
+
+    private async Task SaveLinkOpenModeWithFailureAsync(LinkOpenMode mode)
+    {
+        try
+        {
+            await _applicationHost.Settings.UpdateCurrentAsync(
+                settings => mode.WriteTo(settings), SettingsApplyKind.Command);
+        }
+        catch (Exception ex)
+        {
+            QueueFailureNotice(new LiveFailureNotice(
+                "Link open mode could not be saved",
                 ex.GetBaseException().Message));
             throw;
         }

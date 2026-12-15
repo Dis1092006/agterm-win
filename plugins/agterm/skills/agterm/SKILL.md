@@ -20,7 +20,7 @@ when_to_use: >
   theme.set, theme.list, events, events.read, event subscription, pane.focused, app.launched, session wait, wait for session status,
   recent.list, recent.open, recent.clear, recently closed sessions, reopen closed session, clipboard set, select theme, edit keymap,
   msg.send, msg.read, msg.ack, message bus, send a message to the other pane or another agent, read my messages, wait for a message,
-  hooks.reload, hooks.list, hooks.conf, event hooks, run a command on an event, browser.clear, keep me logged in to a page in an overlay, session.selected, pane.split, pane.scratch,
+  hooks.reload, hooks.list, hooks.conf, event hooks, run a command on an event, browser.clear, keep me logged in to a page in an overlay, browser.links, open clicked links in an overlay instead of the browser, session.selected, pane.split, pane.scratch,
   AGTERM_SESSION_ID, AGTERM_SOCKET, and asks to drive or script agterm. Also: troubleshoot agterm,
   keymap chord does nothing, custom action / custom command not working, agterm diagnostics, file an agterm
   bug, report an agterm issue, ask an agterm question / feature request.
@@ -153,7 +153,7 @@ read-only top-level fields: `workspaceFilter` (whether the sidebar focus filter 
 navigation also stops on active sessions), `attentionNavigationAcrossWindows` (whether GUI attention
 navigation walks every open window; `session go` stays in its window), `sidebarVisible` (whether the window's
 sidebar is currently shown — the read side of the write-only `sidebar` command), `sidebarMode`
-(`tree` or `flagged` — the read side of `sidebar mode`), `sidebarFlaggedLayout` (`flat`, `plain` or `tree` — the read side of `sidebar flagged-layout`), `flaggedOrder` (the flagged session ids in the flat list's saved order, the read side of `session flag move`; omitted when nothing is flagged), and `quickVisible` (the same app-level panel visibility in every window's tree). List windows with
+(`tree` or `flagged` — the read side of `sidebar mode`), `sidebarFlaggedLayout` (`flat`, `plain` or `tree` — the read side of `sidebar flagged-layout`), `flaggedOrder` (the flagged session ids in the flat list's saved order, the read side of `session flag move`; omitted when nothing is flagged), and `quickVisible` (the same app-level panel visibility in every window's tree), and `linkOpenMode` (where a clicked web link opens, the read side of `browser links`). List windows with
 `agtermctl window list --json`; each window also reports `autoFollowMs`, `sidebarVisible`, `geometry`
 (the live frame `{x, y, width, height, display}` in the units `window move`/`window resize` take — the
 read side, so record it then restore the exact frame; logical points relative to the display, `y`
@@ -265,7 +265,9 @@ as one JSON object on stdin and `AGT_EVENT_KIND`, `AGT_EVENT_STATUS`, `AGT_EVENT
 `AGT_WORKSPACE_ID`, `AGT_WINDOW_ID` and `AGT_SOCKET`. The palette's Edit Hooks opens the file, and Reload Hooks applies it.
 
 **browser** — `browser clear` (remove every cookie and all site data that `--persistent` URL overlays saved; refused
-while one is open). App-global, no target or `--window`.
+while one is open) · `browser links [browser|overlay|overlay95|overlay75|overlay50]` (where a Ctrl+clicked web link
+opens: the browser, or a browsing `--persistent` overlay over the pane's session at full, 95%, 75% or 50% size; with
+no mode it prints the current one, the tree's `linkOpenMode`). App-global, no target or `--window`.
 
 **workspace** — `new [name] [--collapsed] [--tint COLOR [--tint-on PARTS]]` (`--collapsed` creates it closed in the sidebar so you can fill
 it with `session new --no-select` without it opening; `--tint` creates it tinted) · `rename <name>` · `delete` · `select` ·

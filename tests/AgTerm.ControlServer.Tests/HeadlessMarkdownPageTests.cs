@@ -129,8 +129,7 @@ public sealed class HeadlessMarkdownPageTests : IDisposable
 
         var session = StoreSession(id);
         Assert.Equal(new HtmlSource.Markdown(doc), session.HtmlOverlay!.Source);
-        Assert.Equal(HeadlessControlActions.MarkdownLinkSizePercent, session.OverlaySizePercent);
-        Assert.Equal(95, HeadlessControlActions.MarkdownLinkSizePercent);
+        Assert.Equal(95, session.OverlaySizePercent);
         Assert.Equal(other, await SelectedSession());
     }
 

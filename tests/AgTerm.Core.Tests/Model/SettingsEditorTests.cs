@@ -166,6 +166,32 @@ public sealed class SettingsEditorTests : IDisposable
     }
 
     [Fact]
+    public async Task Open_links_in_is_a_general_choice_under_layout_conversion_that_defaults_to_the_browser()
+    {
+        var field = Assert.Single(SettingsEditor.Fields, field => field.Key == "linkOpenMode");
+        Assert.Equal("General", field.Tab);
+        Assert.Equal("Open links in", field.Label);
+        Assert.Equal(SettingControl.Choice, field.Control);
+        Assert.Null(field.Default);
+        Assert.Equal([null, "overlay", "overlay95", "overlay75", "overlay50"], field.Choices!.Select(choice => choice.Value));
+        Assert.Equal(["Browser", "Session overlay", "Session overlay at 95%", "Session overlay at 75%", "Session overlay at 50%"],
+                     field.Choices!.Select(choice => choice.Label));
+        var general = SettingsEditor.Fields.Where(field => field.Tab == "General").Select(field => field.Key).ToList();
+                // upstream puts it under rightClickPaste; the Windows-only clipboard and layout rows sit between them
+        Assert.Equal(general.IndexOf("layoutConversionPair") + 1, general.IndexOf("linkOpenMode"));
+
+        var editor = new SettingsEditor(new SettingsCoordinator(Store));
+        await editor.SetAsync("linkOpenMode", "overlay75");
+        Assert.Equal("overlay75", JsonNode.Parse(File.ReadAllText(Store.FilePath))!["linkOpenMode"]?.GetValue<string>());
+        Assert.Equal("overlay75", editor.ChoiceValue("linkOpenMode"));
+        await editor.SetAsync("linkOpenMode", null);
+        Assert.False(JsonNode.Parse(File.ReadAllText(Store.FilePath))!.AsObject().ContainsKey("linkOpenMode"));
+
+        File.WriteAllText(Store.FilePath, """{"linkOpenMode":"tab"}""");
+        Assert.Null(new SettingsEditor(new SettingsCoordinator(Store)).ChoiceValue("linkOpenMode"));
+    }
+
+    [Fact]
     public async Task Resume_agent_sessions_sits_under_restore_running_commands_and_needs_it()
     {
         var field = Assert.Single(SettingsEditor.Fields, field => field.Key == "resumeAgentSessions");

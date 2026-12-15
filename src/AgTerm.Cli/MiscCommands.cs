@@ -170,9 +170,31 @@ internal static class BrowserCommands
         public ControlRequest MakeRequest() => new() { Cmd = WireCommand.BrowserClear };
     }
 
+    /// <summary>`agtermctl browser links [MODE]` sets or reads where a clicked web link opens. A setting
+    /// of the whole app, so no `--window` selector.</summary>
+    internal sealed class Links : IRequestCommand
+    {
+        public string? Mode { get; init; }
+        public required BasicOptions Basic { get; init; }
+        public IConnectionOptions Options => Basic;
+
+        public void Validate()
+        {
+            if (Mode is not (null or "browser" or "overlay" or "overlay95" or "overlay75" or "overlay50"))
+                throw new CliValidationException("mode must be browser, overlay, overlay95, overlay75 or overlay50");
+        }
+
+        public ControlRequest MakeRequest() => new()
+        {
+            Cmd = WireCommand.BrowserLinks,
+            Args = Mode is null ? null : new ControlArgs { Mode = Mode },
+        };
+    }
+
     public static System.CommandLine.Command Build(CommandBindings bindings)
     {
-        var browser = new System.CommandLine.Command("browser", "Saved browser storage of --persistent URL overlays.");
+        var browser = new System.CommandLine.Command("browser",
+            "Saved browser storage of --persistent URL overlays, and where clicked links open.");
         var cmd = new System.CommandLine.Command("clear",
             "Remove every cookie and all site data the saved browser store holds.\n\n"
             + "Refused while a --persistent page is open, one in a just-closed session that can still be restored "
@@ -181,7 +203,28 @@ internal static class BrowserCommands
         options.AddTo(cmd);
         bindings.Register(cmd, result => new Clear { Basic = options.Read(result) });
         browser.Subcommands.Add(cmd);
+        browser.Subcommands.Add(BuildLinks(bindings));
         return browser;
+    }
+
+    private static System.CommandLine.Command BuildLinks(CommandBindings bindings)
+    {
+        var cmd = new System.CommandLine.Command("links",
+            "Set or read where a clicked web link in a terminal opens (browser|overlay|overlay95|overlay75|overlay50).\n\n"
+            + "overlay opens http and https links in a full session web overlay with JavaScript, navigation buttons and "
+            + "the saved browser store; overlay95, overlay75 and overlay50 open it at that percent of the session. With "
+            + "no MODE the current one is printed. A link in a HUD, a link clicked while a HUD is up or the terminal is "
+            + "zoomed, and a link the overlay cannot show open in the browser.");
+        var mode = new Argument<string?>("mode")
+        {
+            Description = "Mode: browser, overlay, overlay95, overlay75 or overlay50. Omit to read the current mode.",
+            Arity = ArgumentArity.ZeroOrOne,
+        };
+        var options = new BasicOptions.Binder();
+        cmd.Arguments.Add(mode);
+        options.AddTo(cmd);
+        bindings.Register(cmd, result => new Links { Mode = result.GetValue(mode), Basic = options.Read(result) });
+        return cmd;
     }
 }
 
