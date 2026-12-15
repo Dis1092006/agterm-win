@@ -101,8 +101,7 @@ public class ControlDispatcherHtmlOverlayTests
         "session.overlay.open: --image takes no --wait, --cwd, --navigation, --js, --chromeless, --persistent or --browse";
     private const string ImageType = "session.overlay.open: --image must be a png, jpg, jpeg, gif or webp file";
 
-    // upstream imageOpenRejectsInvalidInputsBeforeCallingActions (#844); the port has no --chromeless or
-    // --persistent to refuse
+    // upstream imageOpenRejectsInvalidInputsBeforeCallingActions (#844); the port has no --chromeless to refuse
     public static TheoryData<ControlArgs, string> ImageRejections() => new()
     {
         { new ControlArgs { Command = "cat", Image = @"C:\tmp\a.png" }, OneSource },
@@ -113,6 +112,7 @@ public class ControlDispatcherHtmlOverlayTests
         { new ControlArgs { Navigation = true, Image = @"C:\tmp\a.png" }, ImageOptions },
         { new ControlArgs { Javascript = true, Image = @"C:\tmp\a.png" }, ImageOptions },
         { new ControlArgs { Browse = true, Image = @"C:\tmp\a.png" }, ImageOptions },
+        { new ControlArgs { Persistent = true, Image = @"C:\tmp\a.png" }, ImageOptions },
         { new ControlArgs { Image = "a.png" }, "session.overlay.open: --image must be an absolute path" },
         { new ControlArgs { Image = @"\tmp\a.png" }, "session.overlay.open: --image must be an absolute path" },
         { new ControlArgs { Image = @"C:\tmp\a.svg" }, ImageType },
@@ -143,8 +143,7 @@ public class ControlDispatcherHtmlOverlayTests
         }, actions.Calls);
     }
 
-    // upstream markdownOpenRejectsInvalidInputsBeforeCallingActions (#866); the port has no --chromeless or
-    // --persistent to refuse
+    // upstream markdownOpenRejectsInvalidInputsBeforeCallingActions (#866); the port has no --chromeless to refuse
     public static TheoryData<ControlArgs, string> MarkdownRejections() => new()
     {
         { new ControlArgs { Command = "cat", MarkdownFile = @"C:\tmp\r.md" }, OneSource },
@@ -155,6 +154,7 @@ public class ControlDispatcherHtmlOverlayTests
         { new ControlArgs { Navigation = true, MarkdownFile = @"C:\tmp\r.md" }, MarkdownOptions },
         { new ControlArgs { Javascript = true, MarkdownFile = @"C:\tmp\r.md" }, MarkdownOptions },
         { new ControlArgs { Browse = true, MarkdownFile = @"C:\tmp\r.md" }, MarkdownOptions },
+        { new ControlArgs { Persistent = true, MarkdownFile = @"C:\tmp\r.md" }, MarkdownOptions },
         { new ControlArgs { MarkdownFile = "r.md" }, "session.overlay.open: --markdown must be an absolute path" },
         { new ControlArgs { MarkdownFile = @"\tmp\r.md" }, "session.overlay.open: --markdown must be an absolute path" },
         { new ControlArgs { MarkdownFile = @"C:\tmp\r.txt" }, MarkdownType },
@@ -190,6 +190,8 @@ public class ControlDispatcherHtmlOverlayTests
         Assert.Equal("session.overlay.open: --cwd cannot be combined with --url", OverlayHtmlError.CwdWithUrl);
         Assert.Equal("session.overlay.open: --url must be an absolute http or https URL", OverlayHtmlError.InvalidUrl);
         Assert.Equal("session.overlay.open: --browse requires --url", OverlayHtmlError.BrowseRequiresUrl);
+        Assert.Equal("session.overlay.open: --persistent requires --url", OverlayHtmlError.PersistentRequiresUrl);
+        Assert.Equal("persistent browser storage is not available", OverlayHtmlError.PersistentUnavailable);
     }
 
     [Fact]
@@ -255,9 +257,48 @@ public class ControlDispatcherHtmlOverlayTests
         Assert.Equal(expected, call.Options.Browse);
     }
 
+    // upstream #689: only a URL page can use the saved browser store; the program arm checks it after
+    // --navigation and --js and before --browse, the --html arm after --wait and before --browse and the grant
+    [Fact]
+    public Task PersistentNeedsAUrl() =>
+        ExpectError(Command.SessionOverlayOpen, new ControlArgs { Persistent = true, Command = "htop" },
+                    OverlayHtmlError.PersistentRequiresUrl);
+
+    [Fact]
+    public async Task PersistentIsCheckedAfterTheProgramFlagsAndBeforeBrowse()
+    {
+        await ExpectError(Command.SessionOverlayOpen, new ControlArgs { Persistent = true, Javascript = true },
+                          OverlayHtmlError.JavascriptWithoutPage);
+        await ExpectError(Command.SessionOverlayOpen, new ControlArgs { Persistent = true, Browse = true },
+                          OverlayHtmlError.PersistentRequiresUrl);
+    }
+
+    [Fact]
+    public Task AFilePageRefusesPersistentBeforeBrowseAndItsGrant() =>
+        ExpectError(Command.SessionOverlayOpen, new ControlArgs { Html = "r.html", Persistent = true, Browse = true },
+                    OverlayHtmlError.PersistentRequiresUrl);
+
+    [Fact]
+    public Task AFilePageRefusesWaitBeforePersistent() =>
+        ExpectError(Command.SessionOverlayOpen, new ControlArgs { Html = File, Wait = true, Persistent = true },
+                    OverlayHtmlError.WaitWithHtml);
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task AUrlPageCarriesPersistent(bool? persistent, bool expected)
+    {
+        var (_, actions) = await Post(Command.SessionOverlayOpen,
+                                      new ControlArgs { Url = "https://example.com/", Persistent = persistent });
+
+        var call = Assert.IsType<MockControlActions.Call.OverlayOpen>(Assert.Single(actions.Calls));
+        Assert.Equal(expected, call.Options.Persistent);
+    }
+
     [Fact]
     public Task FalseFlagsNeedNoPage() =>
-        ExpectError(Command.SessionOverlayOpen, new ControlArgs { Navigation = false, Javascript = false, Browse = false },
+        ExpectError(Command.SessionOverlayOpen, new ControlArgs { Navigation = false, Javascript = false, Browse = false, Persistent = false },
                     "session.overlay.open requires a command");
 
     [Theory]

@@ -129,6 +129,7 @@ public static class Agtermctl
                      FontCommands.Build(bindings),
                      KeymapCommands.Build(bindings),
                      HooksCommands.Build(bindings),
+                     BrowserCommands.Build(bindings),
                      ConfigCommands.Build(bindings),
                      ThemeCommands.Build(bindings),
                      IconCommands.Build(bindings),

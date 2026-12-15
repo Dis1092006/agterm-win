@@ -1859,9 +1859,24 @@ public class ControlDispatcherTests
         }, actions.Calls);
     }
 
+    // upstream ControlDispatcherBrowserTests (#689)
+    [Fact]
+    public async Task BrowserClearRoutesToActions()
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+        actions.NextClearBrowserResponse = Err("browser.clear: 1 persistent page still open");
+
+        var clear = await dispatcher.Dispatch(new ControlRequest { Cmd = Command.BrowserClear });
+
+        ExpectResponse(Err("browser.clear: 1 persistent page still open"), clear);
+        Assert.Equal(new MockControlActions.Call[] { new MockControlActions.Call.ClearBrowser() }, actions.Calls);
+    }
+
     [Theory]
     [InlineData(Command.HooksReload, "hooks.reload")]
     [InlineData(Command.HooksList, "hooks.list")]
+    [InlineData(Command.BrowserClear, "browser.clear")]
     public async Task HooksCommandsRefuseTargetAndWindow(Command command, string wire)
     {
         var actions = new MockControlActions();

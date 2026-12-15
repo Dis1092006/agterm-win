@@ -110,6 +110,8 @@ public interface IControlActions : IMessagePaneHost
     ControlResponse ReloadHooks();
     /// <summary>hooks.list: the hooks with their running child, queue depth and last failure.</summary>
     ControlResponse ListHooks();
+    /// <summary>browser.clear: empties the saved browser store of --persistent URL pages (upstream #689).</summary>
+    Task<ControlResponse> ClearBrowser();
     Task<ControlResponse> RunCustomCommand(string name, string? target, string? window);
     ControlResponse ReloadGhosttyConfig();
     ControlResponse SendNotification(string? target, string? window, string? title, string body);
@@ -222,7 +224,8 @@ public sealed record ControlHudPlacement(OverlayPane? Pane = null, string? PaneI
 public sealed record ControlSessionOverlayOpenOptions(
     string Command, string? Cwd, bool Wait, int? SizePercent, string? BackgroundColor,
     bool Follow = false, OverlayPointSize Points = default,
-    HtmlSource? Page = null, bool Navigation = false, bool Javascript = false, bool Browse = false);
+    HtmlSource? Page = null, bool Navigation = false, bool Javascript = false, bool Browse = false,
+    bool Persistent = false);
 
 public sealed record ControlSessionBackgroundOptions(BackgroundWatermark? Watermark);
 

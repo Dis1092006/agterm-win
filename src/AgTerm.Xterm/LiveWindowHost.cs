@@ -24,6 +24,7 @@ public sealed class LiveWindowHost
     private string? _acceptedPaneId;
     private readonly HeadlessQuickTerminal _quick;
     private readonly AgTerm.Core.Hooks.HooksController? _hooks;
+    private readonly PersistentBrowserStore? _persistentBrowser;
 
     internal LiveWindowHost(
         Guid windowId,
@@ -38,9 +39,11 @@ public sealed class LiveWindowHost
         Action<Guid>? scheduleTreeChanged = null,
         HeadlessQuickTerminal? quick = null,
         AgTerm.Core.Hooks.HooksController? hooks = null,
-        FlaggedViewLayout flaggedLayout = FlaggedViewLayout.Flat)
+        FlaggedViewLayout flaggedLayout = FlaggedViewLayout.Flat,
+        PersistentBrowserStore? persistentBrowser = null)
     {
         _hooks = hooks;
+        _persistentBrowser = persistentBrowser;
         _quick = quick ?? new HeadlessQuickTerminal();
         WindowId = windowId;
         Picks = picks ?? new PickRegistry();
@@ -302,6 +305,7 @@ public sealed class LiveWindowHost
 
             Actions = actions;
             actions.Hooks = _hooks;
+            actions.PersistentBrowser = _persistentBrowser;
             _dispatcher = new ControlDispatcher(actions);
             _dispatchScopeFactory = dispatchScopeFactory;
             Store.SurfaceRealizer = surfaceRealizer;
@@ -378,5 +382,6 @@ public sealed class LiveWindowHost
             quick: _quick)
         {
             Hooks = _hooks,
+            PersistentBrowser = _persistentBrowser,
         };
 }

@@ -2084,6 +2084,7 @@ public sealed partial class MainWindow : Window
     {
         var page = await registry.RealizeAsync(overlay, async () =>
         {
+            var profile = HtmlPageProfile.For(overlay, _applicationHost.PersistentBrowser.Identifier);
             _htmlPageEnvironment ??= CoreWebView2Environment.CreateWithOptionsAsync(
                 string.Empty, WebViewProfile.Directory(), new CoreWebView2EnvironmentOptions()).AsTask();
             var environment = await _htmlPageEnvironment;
@@ -2091,7 +2092,7 @@ public sealed partial class MainWindow : Window
                                                       opaque: overlay.Source is HtmlSource.Url);
             try
             {
-                var view = await WinRtHtmlPageView.CreateAsync(control, environment, overlay.Id);
+                var view = await WinRtHtmlPageView.CreateAsync(control, environment, profile);
                 _htmlPageViews[overlay.Id] = view;
                 return view;
             }

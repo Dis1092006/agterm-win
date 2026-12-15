@@ -181,6 +181,12 @@ public sealed class HeadlessHost : IDisposable
             zoomTargetAvailable: options.ZoomTargetAvailable,
             sounds: new SoundCatalog(options.StateDir ?? PersistenceStore.DefaultDirectory, log: options.Log),
             recentClosed: recentClosed);
+        // no web view holds data here, so a clear only runs its checks
+        var browserProfile = new BrowserProfile(options.StateDir ?? PersistenceStore.DefaultDirectory);
+        Actions.PersistentBrowser = new PersistentBrowserStore(browserProfile, _ => Task.CompletedTask)
+        {
+            OpenPages = () => { lock (_gate) return Store.PersistentHtmlOverlayCount(); },
+        };
         _dispatcher = new ControlDispatcher(Actions);
         if (options.HookLauncher is { } hookLauncher)
         {

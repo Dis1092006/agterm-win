@@ -263,6 +263,8 @@ public static class OverlayHtmlError
     public const string NavigationWithoutPage = "session.overlay.open: --navigation requires --html or --url";
     public const string JavascriptWithoutPage = "session.overlay.open: --js requires --html or --url";
     public const string BrowseRequiresUrl = "session.overlay.open: --browse requires --url";
+    public const string PersistentRequiresUrl = "session.overlay.open: --persistent requires --url";
+    public const string PersistentUnavailable = "persistent browser storage is not available";
     public const string OneSource = "session.overlay.open takes one of a command, --html, --url, --image or --markdown";
     public const string ImageOptions =
         "session.overlay.open: --image takes no --wait, --cwd, --navigation, --js, --chromeless, --persistent or --browse";
@@ -283,6 +285,15 @@ public static class OverlayHtmlError
 
     public static string NoHistory(HtmlNavigation navigation) =>
         $"no page to go {(navigation == HtmlNavigation.Forward ? "forward" : "back")} to";
+}
+
+/// <summary>Why the saved browser store cannot be cleared or opened right now (upstream
+/// BrowserClearError, #689).</summary>
+public static class BrowserClearError
+{
+    public const string Clearing = "browser storage is being cleared";
+
+    public static string PagesOpen(int count) => $"{count} persistent {(count == 1 ? "page" : "pages")} still open";
 }
 
 /// <summary>

@@ -33,6 +33,11 @@ public sealed record LiveApplicationHostOptions
     /// <summary>Starts the hook children. Null runs no hooks: hooks.reload and hooks.list then answer
     /// "hooks are not available".</summary>
     public AgTerm.Core.Hooks.IHookLauncher? HookLauncher { get; init; }
+
+    /// <summary>Empties the saved browser store named by a profile id and completes when the browser
+    /// is done. Null leaves the app without one: --persistent pages and browser.clear then answer that
+    /// persistent browser storage is not available.</summary>
+    public Func<Guid, Task>? BrowserDataClearer { get; init; }
 }
 
 public sealed record LiveWindowEntry(
@@ -88,6 +93,12 @@ public sealed partial class LiveApplicationHost : IDisposable
         _recentClosedStore = new RecentClosedStore(_stateDirectory);
         CustomCommandUsage = new CustomCommandUsageStore(_stateDirectory);
         Ring = new ControlEventRing();
+        PersistentBrowser = new PersistentBrowserStore(
+            options.BrowserDataClearer is null ? null : new BrowserProfile(_stateDirectory),
+            options.BrowserDataClearer ?? (_ => Task.CompletedTask))
+        {
+            OpenPages = CountPersistentPages,
+        };
         if (options.HookLauncher is { } hookLauncher)
         {
             Hooks = new AgTerm.Core.Hooks.HooksController(
@@ -205,6 +216,29 @@ public sealed partial class LiveApplicationHost : IDisposable
     });
 
     public HeadlessQuickTerminal Quick { get; } = new();
+
+    /// <summary>The saved browser store of --persistent URL pages, shared by every window. The page
+    /// view builds a persistent page on the browser profile its Identifier names.</summary>
+    public PersistentBrowserStore PersistentBrowser { get; }
+
+    // a closing window still holds its pages until its store is gone
+    private int CountPersistentPages()
+    {
+        LiveWindowHost[] windows;
+        lock (_gate) windows = [.. _openWindows.Values, .. _closingWindows.Values];
+        var count = 0;
+        foreach (var window in windows)
+            window.RunLocked(() => count += window.Store.PersistentHtmlOverlayCount());
+        return count;
+    }
+
+    private async Task<ControlResponse> ClearBrowserAsync(ControlRequest request)
+    {
+        if (ControlDispatcher.RecentRefusal(request) is { } refusal) return refusal;
+        return await PersistentBrowser.ClearAsync().ConfigureAwait(false) is { } failure
+            ? new ControlResponse { Ok = false, Error = "browser.clear: " + failure }
+            : new ControlResponse { Ok = true };
+    }
 
     /// <summary>The app-wide hooks owner, shared by every window; null when no launcher was given.</summary>
     public AgTerm.Core.Hooks.HooksController? Hooks { get; }
@@ -1032,6 +1066,9 @@ public sealed partial class LiveApplicationHost : IDisposable
             if (request.Args?.Sound is { Length: > 0 } sound && _soundCatalog.Resolve(sound) is null)
                 return new ControlResponse { Ok = false, Error = _soundCatalog.UnknownSoundError(sound) };
         }
+        // app-global, and run outside every window lock: the clearer waits on the UI thread
+        if (request.Cmd == Command.BrowserClear)
+            return await ClearBrowserAsync(request).ConfigureAwait(false);
         if (request.Cmd is Command.HooksReload or Command.HooksList)
             return await DispatchActiveWindowAdapterAsync(request, cancellationToken).ConfigureAwait(false);
         if (request.Cmd is Command.RecentList or Command.RecentOpen or Command.RecentClear)
@@ -2169,7 +2206,8 @@ public sealed partial class LiveApplicationHost : IDisposable
             EmitTreeChanged,
             Quick,
             Hooks,
-            Settings.State.Snapshot.Settings.EffectiveFlaggedViewLayout);
+            Settings.State.Snapshot.Settings.EffectiveFlaggedViewLayout,
+            PersistentBrowser);
 
     private void SetOpen(Guid windowId, bool isOpen)
     {

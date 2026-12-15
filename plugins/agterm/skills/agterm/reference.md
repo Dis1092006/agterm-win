@@ -723,16 +723,16 @@ All are read-only projections of GUI state.
   own id. A page holds the slot like a program: `overlay open` over it fails with `overlay already open`,
   `overlay close` releases it, `overlay hide` hides it. It shows on `tree` as `htmlOverlays` (`file`,
   `cwd`, `state` = `loading`|`loaded`|`failed`, `error`, `title`, `page`, `canGoBack`/`canGoForward`,
-  `navigation`, `javascript`, `browse`, `hidden`, `id`, `zoom` = the page zoom, see `font`). Errors: `session.overlay.open takes a command or --html, not both`,
+  `navigation`, `javascript`, `persistent`, `browse`, `hidden`, `id`, `zoom` = the page zoom, see `font`). Errors: `session.overlay.open takes a command or --html, not both`,
   `session.overlay.open: --wait cannot be combined with --html`,
   `session.overlay.open: --navigation requires --html or --url`,
   `session.overlay.open: --js requires --html or --url`, and `session.overlay.open: ` followed by
   `html file must be an absolute path`, `cwd must be an absolute path`,
   `cwd must not be / or the home directory`, `cwd must be a directory containing the html file` or
   `html file is outside cwd`.
-- `session overlay open --url URL [--navigation] [--js] [--browse] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
+- `session overlay open --url URL [--navigation] [--js] [--persistent] [--browse] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
   — show a web page in the overlay slot instead of running a program. Wire: `session.overlay.open` with
-  `url` (and `navigation`, `javascript`, `browse`). `URL` must be an absolute `http` or `https` URL and is sent as
+  `url` (and `navigation`, `javascript`, `persistent`, `browse`). `URL` must be an absolute `http` or `https` URL and is sent as
   typed; `localhost` is the PC running agterm-win. The strip names the page's origin, and the page keeps
   its own white background. A link to the same origin loads in place; a click on a link to another site
   asks the user, then opens it in the default browser; a page's own redirect to another site fails the
@@ -741,6 +741,12 @@ All are read-only projections of GUI state.
   the browser, and the strip, `page` and open in browser follow the address shown. `--navigation` adds the back, forward, reload, open in browser and
   copy link buttons (both take the address shown; copy link is a button only, with no command: read the
   address from `page` in `htmlOverlays` on `tree`). It takes no `COMMAND`, `--wait`, `--block` or `--cwd`.
+  Each page gets its own in-memory browser storage, gone when it closes. With `--persistent` the page
+  instead uses one saved store shared by every `--persistent` page of this agterm-win state directory, so
+  cookies, `localStorage` and IndexedDB survive the overlay and an app restart. A login that leaves the
+  site still fails without `--browse`, cookies are shared across ports of one host, and a cookie without
+  an expiry is not promised to outlive the app. The open fails, with nothing opened, when the store
+  cannot be set up, or while `browser clear` is removing it (`browser storage is being cleared`).
   Everything else is as for `--html`: the result, the slot, `reload`, `navigate`, and `htmlOverlays` on
   `tree`, where the page shows as `url` (as typed) instead of `file` and `cwd`. `navigate finder` fails
   on a web page: it has no file to show. Errors: `session.overlay.open takes --html or --url, not both`,
@@ -748,7 +754,9 @@ All are read-only projections of GUI state.
   `session.overlay.open: --wait cannot be combined with --url`,
   `session.overlay.open: --cwd cannot be combined with --url`,
   `session.overlay.open: --url must be an absolute http or https URL` and
-  `session.overlay.open: --browse requires --url` (also with `--html`).
+  `session.overlay.open: --browse requires --url` (also with `--html`),
+  `session.overlay.open: --persistent requires --url` (also with `--html` or a program) and
+  `session.overlay.open: persistent browser storage is not available`.
 - `session overlay open --image FILE [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
   — show a png, jpg, gif or webp picture in the overlay slot. A user's Ctrl+click on the picture's path
   opens the same page. Wire: `session.overlay.open` with `image`. agtermctl makes `FILE` absolute against the caller's
@@ -1645,6 +1653,16 @@ command or the same kind and command as an earlier line is skipped with a diagno
   from the file)` for a removed line whose child still runs. The parse diagnostics follow. Wire: `hooks.list`.
   With `--json`, `result.hooks` carries `path`, `hooks` (`line`, `kind`, `command`, and optional `runningPid`,
   `elapsedSeconds`, `pending`, `dropped`, `lastFailure`, `retired`) and `diagnostics` (`line`, `message`).
+
+## browser
+
+- `agtermctl browser clear` — remove every cookie and all site data held by the saved store of
+  `--persistent` URL overlays. Wire: `browser.clear`. The reply comes after the removal finished. With
+  nothing ever saved it answers ok. Clearing local data does not sign you out on the server. App-global;
+  refuses a target or `--window` (`browser.clear takes no target or --window`). Errors
+  `browser.clear: N persistent page(s) still open` while such a page is open, including one in a
+  just-closed session that can still be restored, `browser.clear: browser storage is being cleared`
+  while another clear runs, and `browser.clear: persistent browser storage is not available`.
 
 ## recent
 

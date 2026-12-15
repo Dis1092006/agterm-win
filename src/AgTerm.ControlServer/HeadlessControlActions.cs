@@ -2005,6 +2005,11 @@ public sealed partial class HeadlessControlActions : IControlActions
                     : Err("session.overlay.open: " + failure);
             if (options.Page is HtmlSource.Markdown markdown && !MarkdownProbe.Check(markdown.Path, out var refusal))
                 return Err("session.overlay.open: " + refusal);
+            // the reason a saved store cannot be used reaches the caller before the page is accepted
+            if (options.Persistent
+                && (PersistentBrowser is { } browser ? browser.Failure() : OverlayHtmlError.PersistentUnavailable)
+                    is { } storeFailure)
+                return Err("session.overlay.open: " + storeFailure);
             if (options.Page is { } source)
                 return OpenHtmlPage(store, id, source, options);
             if (!store.OpenOverlay(id, options.Command, options.Cwd, options.Wait,
@@ -2022,6 +2027,7 @@ public sealed partial class HeadlessControlActions : IControlActions
         var page = new HtmlOverlay(source)
         {
             Navigation = options.Navigation, Javascript = options.Javascript, Browse = options.Browse,
+            Persistent = options.Persistent,
         };
         if (store.OpenHtmlOverlay(id, page, options.SizePercent, options.Points, options.BackgroundColor)
             is { } failure)
@@ -2382,6 +2388,18 @@ public sealed partial class HeadlessControlActions : IControlActions
     /// <summary>The app-wide hooks owner behind hooks.reload and hooks.list. Null when the host runs no
     /// hooks. The live host shares one controller across every window's actions.</summary>
     public HooksController? Hooks { get; set; }
+
+    public async Task<ControlResponse> ClearBrowser()
+    {
+        if (PersistentBrowser is not { } browser)
+            return Err("browser.clear: " + OverlayHtmlError.PersistentUnavailable);
+        return await browser.ClearAsync() is { } failure ? Err("browser.clear: " + failure) : new ControlResponse { Ok = true };
+    }
+
+    /// <summary>The app-wide saved browser store of --persistent URL pages. Null when the host has
+    /// none, which answers that persistent storage is not available. The live host shares one store
+    /// across every window's actions.</summary>
+    public PersistentBrowserStore? PersistentBrowser { get; set; }
 
     public ControlResponse ReloadGhosttyConfig() =>
         new() { Ok = true, Result = new ControlResult { Count = _configReload() } };
