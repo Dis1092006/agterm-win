@@ -2079,17 +2079,24 @@ public sealed partial class HeadlessControlActions : IControlActions
         && OpenImageOverlay(_store, session, path, probe,
             new ControlSessionOverlayOpenOptions("", null, false, null, null)).Ok;
 
-    /// <summary>The size a clicked markdown file opens at. Upstream uses it in browser mode, the only
-    /// link mode this port has: a browser would get the raw file.</summary>
-    public const int MarkdownLinkSizePercent = 95;
-
-    /// <summary>Renders a clicked markdown file checked off the gate over session, and says whether it
-    /// did; false reveals the file instead (upstream openMarkdownLink, #866). Called under the gate.</summary>
+    /// <summary>Renders a clicked markdown file checked off the gate over session at the link mode's size,
+    /// 95 in browser mode, and says whether it did; false reveals the file instead (upstream
+    /// openMarkdownLink, #866). Called under the gate.</summary>
     public bool OpenMarkdownLink(Guid session, string path) =>
         CanShowLinkOverlay(session)
         && _store.SessionWithId(session) is { OverlayHidden: false }
         && OpenHtmlPage(_store, session, new HtmlSource.Markdown(path),
-            new ControlSessionOverlayOpenOptions("", null, false, MarkdownLinkSizePercent, null)).Ok;
+            new ControlSessionOverlayOpenOptions("", null, false, LinkOpenMode.MarkdownSizePercent(), null)).Ok;
+
+    /// <summary>Shows a clicked web link as a browsing page over session at the link mode's size, and says
+    /// whether it did; false opens it in the browser instead (upstream openLinkOverlay, #708). The page keeps
+    /// its login in the saved browser store. Called under the gate.</summary>
+    public bool OpenWebLink(Guid session, Uri url) =>
+        CanShowLinkOverlay(session)
+        && OpenSessionOverlay(Uuid(session), null,
+            new ControlSessionOverlayOpenOptions("", null, false, LinkOpenMode.OverlaySizePercent(), null,
+                Page: new HtmlSource.Url(url), Navigation: true, Javascript: true, Browse: true,
+                Persistent: true)).Ok;
 
     public ControlResponse ReloadSessionOverlay(string? target, string? window, OverlayPane? pane, bool current) =>
         ResolveSession(target, window, (store, id) =>
@@ -2281,6 +2288,23 @@ public sealed partial class HeadlessControlActions : IControlActions
 
     private double _htmlZoom = 1;
 
+    /// <summary>browser.links changed where a clicked web link opens (fired under the dispatch gate). The
+    /// live app persists it through the shared settings, and the fan-out sets it on every window.</summary>
+    public event Action<LinkOpenMode>? LinkOpenModeChangeRequested;
+
+    /// <summary>Where a clicked web link opens, mirrored from the settings; the tree reports it.</summary>
+    public LinkOpenMode LinkOpenMode
+    {
+        get => (LinkOpenMode)Volatile.Read(ref _linkOpenMode);
+        private set
+        {
+            Volatile.Write(ref _linkOpenMode, (int)value);
+            _store.LinkMode = value;
+        }
+    }
+
+    private int _linkOpenMode = (int)AgTerm.Core.Model.LinkOpenMode.Browser;
+
     /// <summary>The keymap.conf the actions load; ApplySettings can move it to a new config directory.</summary>
     public string KeymapPath => Volatile.Read(ref _keymap).Path;
 
@@ -2303,6 +2327,7 @@ public sealed partial class HeadlessControlActions : IControlActions
         _store.AttentionNavigationAcrossWindows = settings.EffectiveAttentionNavigationAcrossWindows;
         _store.FlaggedLayout = settings.EffectiveFlaggedViewLayout;
         HtmlZoom = settings.EffectiveHtmlOverlayZoom;
+        LinkOpenMode = settings.EffectiveLinkOpenMode;
         Theme.Light = settings.Theme;
         Theme.Dark = settings.FollowSystemAppearance == true ? settings.DarkTheme : null;
         var keymap = new KeymapStore(settings.ConfigDirectory ?? defaultConfigDirectory);
@@ -2526,6 +2551,18 @@ public sealed partial class HeadlessControlActions : IControlActions
             FlaggedLayoutChangeRequested?.Invoke(want);
         }
         return new ControlResponse { Ok = true, Result = new ControlResult { Text = want.RawValue() } };
+    }
+
+    /// <summary>browser.links (upstream e597b63e): set or read where a clicked web link opens and echo the
+    /// mode. An unchanged mode answers ok without asking the host to save.</summary>
+    ControlResponse IControlActions.LinkOpenMode(LinkOpenMode? mode)
+    {
+        if (mode is { } want && want != LinkOpenMode)
+        {
+            LinkOpenMode = want;
+            LinkOpenModeChangeRequested?.Invoke(want);
+        }
+        return new ControlResponse { Ok = true, Result = new ControlResult { Text = LinkOpenMode.RawValue() } };
     }
 
     /// <summary>sidebar.expand: expand every workspace. Upstream drives the live outline through a

@@ -21,9 +21,10 @@ public class XtermPageLinkTests
         await ready;
         await page.OpenTerminalAsync("known");
         var seen = new List<(string PaneId, string Url)>();
-        page.TerminalLinkRequested += (pane, url, fallback) =>
+        page.TerminalLinkRequested += (pane, url, fallback, browser) =>
         {
             Assert.False(fallback);
+            Assert.False(browser);
             seen.Add((pane, url));
         };
 
@@ -50,12 +51,33 @@ public class XtermPageLinkTests
         await ready;
         await page.OpenTerminalAsync("known");
         var seen = new List<(string PaneId, string Target, bool AllowPathFallback)>();
-        page.TerminalLinkRequested += (pane, target, fallback) => seen.Add((pane, target, fallback));
+        page.TerminalLinkRequested += (pane, target, fallback, _) => seen.Add((pane, target, fallback));
         host.RaiseMessage(System.Text.Json.JsonSerializer.Serialize(new
         {
             type = "terminalLink", paneId = "known", url = @"C:\Program Files\x status", allowPathFallback,
         }));
         Assert.Equal(("known", @"C:\Program Files\x status", allowPathFallback), Assert.Single(seen));
+        await page.ClosePaneAsync("known");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_browser_flag_of_a_ctrl_shift_click_routes_with_the_target(bool browser)
+    {
+        var host = new FakeScriptHost();
+        var page = new XtermPage(host);
+        var ready = page.InitializeAsync();
+        host.RaiseMessage("""{"type":"ready"}""");
+        await ready;
+        await page.OpenTerminalAsync("known");
+        var seen = new List<bool>();
+        page.TerminalLinkRequested += (_, _, _, flag) => seen.Add(flag);
+        host.RaiseMessage(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            type = "terminalLink", paneId = "known", url = "https://example.com", browser,
+        }));
+        Assert.Equal(browser, Assert.Single(seen));
         await page.ClosePaneAsync("known");
     }
 
@@ -70,6 +92,8 @@ public class XtermPageLinkTests
         Assert.Contains("new TerminalLinkOpener().OpenAsync(target, allowPathFallback,", source, StringComparison.Ordinal);
         Assert.Contains("host.ShowImageLinkAsync(paneId, path)", source, StringComparison.Ordinal);
         Assert.Contains("host.ShowMarkdownLinkAsync(paneId, path)", source, StringComparison.Ordinal);
+        Assert.Contains("host.ShowWebLinkAsync(paneId, url)", source, StringComparison.Ordinal);
+        Assert.Contains("host.LinkOpenModeChangeRequested +=", source, StringComparison.Ordinal);
         Assert.Contains("host.Host.Actions.DisplayScale = ", source, StringComparison.Ordinal);
         Assert.Contains("\"Open terminal link failed\"", source, StringComparison.Ordinal);
         Assert.Contains("QueueFailureNotice(notice)", source, StringComparison.Ordinal);

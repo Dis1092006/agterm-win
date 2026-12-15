@@ -254,8 +254,9 @@ public sealed class XtermPage
     /// <summary>Raised when the page requests host-side paste for a known pane id.</summary>
     public event Action<string>? PasteRequested;
 
-    /// <summary>A Ctrl+click on a terminal link in a known pane; the host must classify its target.</summary>
-    public event Action<string, string, bool>? TerminalLinkRequested;
+    /// <summary>A Ctrl+click on a terminal link in a known pane: the pane id, the target, the path
+    /// fallback flag, and whether Ctrl+Shift asked for the browser. The host must classify the target.</summary>
+    public event Action<string, string, bool, bool>? TerminalLinkRequested;
 
     /// <summary>A clipboard copy asked for from a pane: the pane id and the text to write. The
     /// page cannot write the clipboard itself - the browser API refuses without a user gesture -
@@ -623,7 +624,7 @@ public sealed class XtermPage
         if (msg?.Type == "terminalLink")
         {
             if (msg.PaneId is { } linkPaneId && _terminals.ContainsKey(linkPaneId) && msg.Url is { Length: > 0 } target)
-                TerminalLinkRequested?.Invoke(linkPaneId, target, msg.AllowPathFallback == true);
+                TerminalLinkRequested?.Invoke(linkPaneId, target, msg.AllowPathFallback == true, msg.Browser == true);
             return;
         }
         if (msg?.Type == "hudMetrics")
@@ -774,6 +775,7 @@ internal sealed record BridgeMessage
     [JsonPropertyName("uri")] public string? Uri { get; init; }
     [JsonPropertyName("url")] public string? Url { get; init; }
     [JsonPropertyName("allowPathFallback")] public bool? AllowPathFallback { get; init; }
+    [JsonPropertyName("browser")] public bool? Browser { get; init; }
     [JsonPropertyName("ctrl")] public bool? Ctrl { get; init; }
     [JsonPropertyName("alt")] public bool? Alt { get; init; }
     [JsonPropertyName("shift")] public bool? Shift { get; init; }

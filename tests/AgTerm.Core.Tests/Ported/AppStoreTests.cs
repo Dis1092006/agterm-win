@@ -2003,6 +2003,19 @@ public class AppStoreTests
         }
     }
 
+    // the app-wide link-open mode is reported on every window's tree (upstream e597b63e)
+    [Fact]
+    public void ControlTreeReportsTheLinkOpenMode()
+    {
+        var store = MakeStore();
+        Assert.Equal("browser", store.ControlTree().LinkOpenMode);
+        foreach (var mode in LinkOpenModes.All)
+        {
+            store.LinkMode = mode;
+            Assert.Equal(mode.RawValue(), store.ControlTree().LinkOpenMode);
+        }
+    }
+
     [Fact]
     public void ControlTreeReportsQuickVisibleFromClosure()
     {

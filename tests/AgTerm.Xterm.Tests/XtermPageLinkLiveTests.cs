@@ -129,7 +129,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     {
         var (page, view) = await BootAsync(text);
         var seen = new ConcurrentQueue<bool>();
-        page.TerminalLinkRequested += (_, _, fallback) => seen.Enqueue(fallback);
+        page.TerminalLinkRequested += (_, _, fallback, _) => seen.Enqueue(fallback);
         var coordinates = await EvalAsync(view, """
             (() => {
               const term = panes.get('links').term;
@@ -233,7 +233,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
         var (page, view) = await BootAsync(text + "\x1b[?1000h\x1b[?1006h");
         var links = new ConcurrentQueue<string>();
         var input = new ConcurrentQueue<string>();
-        page.TerminalLinkRequested += (_, target, _) => links.Enqueue(target);
+        page.TerminalLinkRequested += (_, target, _, _) => links.Enqueue(target);
         await webView.RunAsync(async _ =>
         {
             var terminal = await page.OpenTerminalAsync("other");
@@ -288,7 +288,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
         var (page, view) = await BootAsync("! terraform -chdir=\"" + target + "\" apply \"prod-destroy.tfplan\""
             + (mouseTracking ? "\x1b[?1000h\x1b[?1006h" : ""));
         var seen = new ConcurrentQueue<string>();
-        page.TerminalLinkRequested += (_, link, _) => seen.Enqueue(link);
+        page.TerminalLinkRequested += (_, link, _, _) => seen.Enqueue(link);
         await EvalAsync(view, """
             window.linkMouseInput = [];
             panes.get('links').term.onData(data => window.linkMouseInput.push(data));
@@ -338,7 +338,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
         var timer = Stopwatch.StartNew();
         var launched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var times = new ConcurrentQueue<string>();
-        page.TerminalLinkRequested += (paneId, target, allowPathFallback) =>
+        page.TerminalLinkRequested += (paneId, target, allowPathFallback, browser) =>
         {
             times.Enqueue($"message={timer.Elapsed.TotalMilliseconds:F1}ms");
             _ = Task.Run(() =>
@@ -407,7 +407,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
         var (page, view) = await BootAsync(@"C:\Windows\System32"
             + (mouseTracking ? "\x1b[?1000h\x1b[?1006h" : ""));
         var seen = new ConcurrentQueue<string>();
-        page.TerminalLinkRequested += (_, link, _) => seen.Enqueue(link);
+        page.TerminalLinkRequested += (_, link, _, _) => seen.Enqueue(link);
         var coordinates = await EvalAsync(view, """
             (() => {
               const term = panes.get('links').term;
@@ -445,7 +445,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     {
         var (page, view) = await BootAsync(@"C:\Windows\System32");
         var seen = new ConcurrentQueue<string>();
-        page.TerminalLinkRequested += (_, link, _) => seen.Enqueue(link);
+        page.TerminalLinkRequested += (_, link, _, _) => seen.Enqueue(link);
         var coordinates = await EvalAsync(view, """
             (() => {
               const term = panes.get('links').term;
@@ -480,7 +480,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     {
         var (page, view) = await BootAsync("");
         var seen = new ConcurrentQueue<string>();
-        page.TerminalLinkRequested += (_, target, _) => seen.Enqueue(target);
+        page.TerminalLinkRequested += (_, target, _, _) => seen.Enqueue(target);
         var label = @"! terraform -chdir=""C:\Windows\System32"" apply ""prod-destroy.tfplan""";
         var line = osc8 ? "\x1b]8;;file:///C:/safe.txt\x1b\\" + label + "\x1b]8;;\x1b\\" : label;
         var prefix = "\x1b[?1049h" + (mouseTracking ? "\x1b[?1000h\x1b[?1006h" : "");
@@ -532,7 +532,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     {
         var (page, view) = await BootAsync("https://example.com\x1b[?1000h\x1b[?1006h");
         var seen = new ConcurrentQueue<string>();
-        page.TerminalLinkRequested += (_, link, _) => seen.Enqueue(link);
+        page.TerminalLinkRequested += (_, link, _, _) => seen.Enqueue(link);
         await EvalAsync(view, """
             window.linkMouseInput = [];
             panes.get('links').term.onData(data => window.linkMouseInput.push(data));
@@ -578,7 +578,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
         var (page, view) = await BootAsync(string.Concat(Enumerable.Repeat("filler\r\n", 5))
             + line + string.Concat(Enumerable.Repeat("\r\nother", 30)), 20);
         var seen = new ConcurrentQueue<string>();
-        page.TerminalLinkRequested += (_, link, _) => seen.Enqueue(link);
+        page.TerminalLinkRequested += (_, link, _, _) => seen.Enqueue(link);
         await EvalAsync(view, "panes.get('links').term.scrollToLine(5)");
         await WaitAsync(view, "panes.get('links').term.buffer.active.viewportY === 5");
         var coordinates = await EvalAsync(view, """
@@ -658,7 +658,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     {
         var (page, view) = await BootAsync("https://example.com");
         var seen = new ConcurrentQueue<string>();
-        page.TerminalLinkRequested += (_, target, _) => seen.Enqueue(target);
+        page.TerminalLinkRequested += (_, target, _, _) => seen.Enqueue(target);
         var coordinates = await EvalAsync(view, """
             (() => {
               const term = panes.get('links').term;
@@ -681,17 +681,17 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     }
 
     [Fact]
-    public async Task Only_ctrl_left_click_activates_and_unknown_or_closed_panes_cannot_post()
+    public async Task Only_ctrl_or_ctrl_shift_left_click_activates_and_unknown_or_closed_panes_cannot_post()
     {
         var (page, view) = await BootAsync("https://example.com");
         var seen = new ConcurrentQueue<string>();
-        page.TerminalLinkRequested += (_, target, _) => seen.Enqueue(target);
+        page.TerminalLinkRequested += (_, target, _, browser) => seen.Enqueue(browser ? target + " browser" : target);
         await EvalAsync(view, """
             (() => {
               let links;
               panes.get('links').linkProvider.provideLinks(1, value => links = value);
               const link = links[0];
-              for (const init of [{}, {ctrlKey:true,shiftKey:true}, {ctrlKey:true,altKey:true},
+              for (const init of [{}, {shiftKey:true}, {ctrlKey:true,altKey:true}, {ctrlKey:true,shiftKey:true,altKey:true},
                                   {metaKey:true}, {ctrlKey:true,button:2}])
                 link.activate(new MouseEvent('click', init), link.text);
               return true;
@@ -704,16 +704,17 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
               panes.get('links').linkProvider.provideLinks(1, value => links = value);
               window.staleLink = links[0];
               staleLink.activate(new MouseEvent('click', {ctrlKey:true,button:0}), staleLink.text);
+              staleLink.activate(new MouseEvent('click', {ctrlKey:true,shiftKey:true,button:0}), staleLink.text);
             })()
             """);
         await WaitAsync(view, "true");
         var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (seen.IsEmpty && DateTime.UtcNow < deadline)
+        while (seen.Count < 2 && DateTime.UtcNow < deadline)
             await Task.Delay(20);
-        Assert.Equal(new[] { "https://example.com" }, seen.ToArray());
+        Assert.Equal(new[] { "https://example.com", "https://example.com browser" }, seen.ToArray());
         await webView.RunAsync(_ => page.ClosePaneAsync("links"));
         await EvalAsync(view, "staleLink.activate(new MouseEvent('click', {ctrlKey:true}), staleLink.text)");
-        Assert.Single(seen);
+        Assert.Equal(2, seen.Count);
     }
 
     [Fact]
@@ -721,7 +722,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     {
         var (page, view) = await BootAsync("\x1b]8;;file:///C:/safe.txt\x1b\\https://example.com\x1b]8;;\x1b\\");
         var seen = new ConcurrentQueue<string>();
-        page.TerminalLinkRequested += (_, target, fallback) =>
+        page.TerminalLinkRequested += (_, target, fallback, _) =>
         {
             Assert.False(fallback);
             seen.Enqueue(target);

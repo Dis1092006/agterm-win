@@ -379,6 +379,11 @@ public sealed record ControlTree
     [JsonPropertyName("flaggedOrder")]
     public string[]? FlaggedOrder { get; init; }
 
+    /// <summary>Where a clicked web link opens (browser | overlay | overlay95 | overlay75 | overlay50).
+    /// App-wide, so every window's tree reports the same value. The read side of browser.links.</summary>
+    [JsonPropertyName("linkOpenMode")]
+    public string? LinkOpenMode { get; init; }
+
     /// <summary>Whether the sidebar focus filter is applied (live). Reported even when false; the
     /// marked set itself is each workspace node's focused flag. Read side of workspace.filter.</summary>
     [JsonPropertyName("workspaceFilter")]

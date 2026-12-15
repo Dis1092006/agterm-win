@@ -112,6 +112,9 @@ public interface IControlActions : IMessagePaneHost
     ControlResponse ListHooks();
     /// <summary>browser.clear: empties the saved browser store of --persistent URL pages (upstream #689).</summary>
     Task<ControlResponse> ClearBrowser();
+    /// <summary>browser.links: sets the app-wide link-open mode, or reads it when <paramref name="mode"/> is
+    /// null; result.text is the effective mode's raw value (upstream e597b63e).</summary>
+    ControlResponse LinkOpenMode(Model.LinkOpenMode? mode);
     Task<ControlResponse> RunCustomCommand(string name, string? target, string? window);
     ControlResponse ReloadGhosttyConfig();
     ControlResponse SendNotification(string? target, string? window, string? title, string body);

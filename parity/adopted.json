@@ -40,7 +40,8 @@
     { "wire": "window.minimize", "upstream": "28cad2c1" },
     { "wire": "session.overlay.reload", "upstream": "11fe64eb" },
     { "wire": "session.overlay.navigate", "upstream": "11fe64eb" },
-    { "wire": "browser.clear", "upstream": "8bf81a57" }
+    { "wire": "browser.clear", "upstream": "8bf81a57" },
+    { "wire": "browser.links", "upstream": "e597b63e" }
   ],
   "args": [
     { "name": "items", "upstream": "6b6323ed" },
@@ -119,7 +120,8 @@
     { "name": "attentionIncludesActive", "upstream": "6864e35a" },
     { "name": "attentionNavigationAcrossWindows", "upstream": "ffffd2b8" },
     { "name": "sidebarFlaggedLayout", "upstream": "902cd853" },
-    { "name": "flaggedOrder", "upstream": "8088e146" }
+    { "name": "flaggedOrder", "upstream": "8088e146" },
+    { "name": "linkOpenMode", "upstream": "e597b63e" }
   ],
   "sessionNode": [
     { "name": "ask", "upstream": "1b765e69" },

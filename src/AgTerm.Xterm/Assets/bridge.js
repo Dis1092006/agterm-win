@@ -16,7 +16,8 @@
 //                                                instead of 'chord' for a key of the manifest's layoutChords
 //                                              {type:'pasted', paneId}            before the data of every paste
 //                                              {type:'bufferChanged', paneId, alternate}
-//                                              {type:'terminalLink', paneId, url, allowPathFallback} Ctrl+click, host-validated
+//                                              {type:'terminalLink', paneId, url, allowPathFallback, browser} Ctrl+click,
+//                                                host-validated; browser is true for Ctrl+Shift+click
 //                                              {type:'switcher', paneId?, key}   Ctrl-Tab switcher: key is
 //                                                tab|reverseTab|escape|controlReleased
 //                                              {type:'dashboardHighlight'|'dashboardActivate', controlRef}
@@ -3085,13 +3086,14 @@ const b64ToBytes = (b64) => {
   return bytes;
 };
 
+// Ctrl+click opens a link; Ctrl+Shift+click opens a web link in the browser whatever the link mode
 function terminalLinkModifier(ev) {
-  return ev.ctrlKey && !ev.altKey && !ev.shiftKey && !ev.metaKey;
+  return ev.ctrlKey && !ev.altKey && !ev.metaKey;
 }
 
 function activateTerminalLink(paneId, ev, target, allowPathFallback = false) {
   if (ev.button !== 0 || !terminalLinkModifier(ev) || !panes.has(paneId)) return;
-  post({ type: "terminalLink", paneId, url: target, allowPathFallback });
+  post({ type: "terminalLink", paneId, url: target, allowPathFallback, browser: ev.shiftKey });
 }
 
 // Match Ghostty's explicit-scheme branch, including its optional bracketed suffix and

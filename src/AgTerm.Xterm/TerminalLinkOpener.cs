@@ -19,13 +19,17 @@ public sealed class TerminalLinkOpener
 
     /// <summary>Opens a terminal link. A picture path that exists goes to showImage first, and a markdown
     /// path to showMarkdown; either is revealed only when it says false (upstream LinkOpener.image, #844,
-    /// and LinkOpener.markdown, #866).</summary>
+    /// and LinkOpener.markdown, #866). An http or https link goes to showUrl first, and opens in the browser
+    /// only when it says false (upstream LinkOpener.overlay, #708).</summary>
     public async Task<LiveFailureNotice?> OpenAsync(
         string target, bool allowPathFallback = false, Func<string, Task<bool>>? showImage = null,
-        Func<string, Task<bool>>? showMarkdown = null)
+        Func<string, Task<bool>>? showMarkdown = null, Func<string, Task<bool>>? showUrl = null)
     {
         if (LinkPolicy.ActionFor(target) is HudLinkAction.Open open)
         {
+            if (showUrl is not null && HtmlSource.WebUrl(open.Url) is not null
+                && await showUrl(open.Url).ConfigureAwait(false))
+                return null;
             _start(new ProcessStartInfo(open.Url) { UseShellExecute = true });
             return null;
         }

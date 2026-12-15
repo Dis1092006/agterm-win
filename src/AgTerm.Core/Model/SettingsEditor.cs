@@ -47,6 +47,9 @@ public sealed class SettingsEditor
             Hint: "Middle-click pastes the selection buffer, or the clipboard when the selection is also copied there. Ctrl+C and right-click use the clipboard."),
         new("layoutConversionPair", "General", "Layout conversion", SettingControl.LayoutPair,
             Hint: "The two keyboard layouts the Convert Layout action (Pause by default) converts the last typed word between. With more than two installed layouts, Automatic picks them by the typed word."),
+        new("linkOpenMode", "General", "Open links in", SettingControl.Choice,
+            Choices: [.. LinkOpenModes.All.Select(mode =>
+                new SettingChoice(mode == LinkOpenMode.Browser ? null : mode.RawValue(), mode.DisplayName()))]),
         new("newSessionDirectory", "General", "New sessions open in", SettingControl.Choice, "home",
             Choices: [new(null, "Default (Home)"), new("home", "Home"),
                 new("currentSession", "Current session"), new("custom", "Custom")]),
@@ -148,6 +151,8 @@ public sealed class SettingsEditor
             ? null : Draft.EffectiveSessionInfoDisplay.RawValue(),
         "flaggedViewLayout" => Draft.EffectiveFlaggedViewLayout == FlaggedViewLayout.Flat
             ? null : Draft.EffectiveFlaggedViewLayout.RawValue(),
+        "linkOpenMode" => Draft.EffectiveLinkOpenMode == LinkOpenMode.Browser
+            ? null : Draft.EffectiveLinkOpenMode.RawValue(),
         _ => Value(key)?.GetValue<string>(),
     };
 

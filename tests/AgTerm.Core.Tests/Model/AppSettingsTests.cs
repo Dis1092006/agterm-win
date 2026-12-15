@@ -136,6 +136,43 @@ public class AppSettingsTests : IDisposable
         Assert.NotEqual(new AppSettings(), new AppSettings { FlaggedViewLayout = "tree" });
     }
 
+    // upstream e597b63e + f60c20db: linkOpenMode defaults to the browser and resolves tolerantly
+    [Fact]
+    public void Link_open_mode_defaults_to_the_browser_and_resolves_tolerantly()
+    {
+        Assert.Null(new AppSettings().LinkOpenMode);
+        Assert.Equal(LinkOpenMode.Browser, new AppSettings().EffectiveLinkOpenMode);
+        var store = new SettingsStore(_dir);
+        foreach (var mode in LinkOpenModes.All)
+        {
+            store.Save(new AppSettings { LinkOpenMode = mode.RawValue() });
+            Assert.Contains($"\"linkOpenMode\":\"{mode.RawValue()}\"", File.ReadAllText(FilePath));
+            Assert.Equal(mode, store.Load().EffectiveLinkOpenMode);
+        }
+        Assert.Equal(LinkOpenMode.Browser, new AppSettings { LinkOpenMode = "tab" }.EffectiveLinkOpenMode);
+        Assert.Equal(LinkOpenMode.Browser, new AppSettings { LinkOpenMode = "Overlay" }.EffectiveLinkOpenMode);
+        Assert.Equal(["browser", "overlay", "overlay95", "overlay75", "overlay50"], LinkOpenModes.All.Select(m => m.RawValue()));
+        Assert.Equal(["Browser", "Session overlay", "Session overlay at 95%", "Session overlay at 75%", "Session overlay at 50%"],
+                     LinkOpenModes.All.Select(m => m.DisplayName()));
+        Assert.Equal([null, null, 95, 75, 50], LinkOpenModes.All.Select(m => m.OverlaySizePercent()));
+        Assert.NotEqual(new AppSettings(), new AppSettings { LinkOpenMode = "overlay" });
+    }
+
+    // upstream SettingsModel.setLinkOpenMode: the browser is stored as absent
+    [Fact]
+    public void Writing_the_browser_link_mode_removes_the_key()
+    {
+        Assert.Equal("overlay75", LinkOpenMode.Overlay75.WriteTo(new AppSettings()).LinkOpenMode);
+        Assert.Null(LinkOpenMode.Browser.WriteTo(new AppSettings { LinkOpenMode = "overlay" }).LinkOpenMode);
+    }
+
+    // a clicked markdown file opens at 95% when links go to the browser, else at the mode's size (upstream 14e75f43)
+    [Fact]
+    public void The_markdown_link_size_follows_the_link_mode()
+    {
+        Assert.Equal([95, null, 95, 75, 50], LinkOpenModes.All.Select(m => m.MarkdownSizePercent()));
+    }
+
     // upstream SettingsModel.setFlaggedViewLayout: flat is stored as absent, every other layout as its raw value
     [Fact]
     public void Writing_a_flagged_view_layout_stores_flat_as_absent()

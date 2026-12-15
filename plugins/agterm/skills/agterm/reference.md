@@ -218,7 +218,7 @@ window's sidebar is currently shown — the read side of the write-only `sidebar
 can restore it, e.g. a tmux-style zoom that hides the sidebar and must re-show it only when it was
 visible before), `sidebarMode` (`tree` or `flagged` — the sidebar view mode, the read side of
 `sidebar mode`), `sidebarFlaggedLayout` (`flat`, `plain` or `tree` — how the flagged view draws, the read side of `sidebar flagged-layout`; the same value in every window's tree), `flaggedOrder` (the window's flagged session ids in the flat list's saved order — the read side of `session flag move`; omitted when nothing is flagged), `quickVisible` (whether the app-level quick panel is currently shown — the read
-side of the write-only `quick` command, so a script can make the toggle idempotent), `zoomedSurface`
+side of the write-only `quick` command, so a script can make the toggle idempotent), `linkOpenMode` (`browser`, `overlay`, `overlay95`, `overlay75` or `overlay50` — where a Ctrl+clicked web link opens, the read side of `browser links`; the same value in every window's tree), `zoomedSurface`
 (the control id of the surface terminal zoom currently fills the window with —
 `surface:<session-id>:<kind>` or `quick`; omitted when nothing is zoomed — the read side of the
 write-only `surface zoom` command, so a script can check "is it already zoomed" and
@@ -231,7 +231,7 @@ the mode is `untouched`), and `dashboardFontMode` (`auto` for `--auto-size`, `fi
 `untouched`), plus `pickPending` (the id of the window's pending `pick`, omitted when none) and
 `askPending` (the id of the window's pending gui-style `ask`, omitted when none). `idleMs` is live
 and grows while the window is idle, so it is on `tree` only, never `window.list`; `sidebarVisible` is on
-both; `workspaceFilter`, `sidebarMode`, `sidebarFlaggedLayout`, `flaggedOrder`, `quickVisible`, `zoomedSurface`, and the four `dashboard*` fields are `tree`-only
+both; `workspaceFilter`, `sidebarMode`, `sidebarFlaggedLayout`, `flaggedOrder`, `quickVisible`, `linkOpenMode`, `zoomedSurface`, and the four `dashboard*` fields are `tree`-only
 (a GUI/keyboard change would leave a cached copy stale).
 All are read-only projections of GUI state.
 
@@ -1575,10 +1575,12 @@ Fields this reference names: `fontFamily`, `fontSize`, `theme`,
 `darkTheme`, `followSystemAppearance`, `backgroundOpacity`, `backgroundBlur`, `notificationsEnabled`,
 `notificationBadgeEnabled`, `notificationSoundName`, `blockedStatusSoundName`, `dockBounce`, the
 `active`/`blocked`/`completed` `StatusColorHex` and `StatusShape` fields, `configDirectory`,
-`restoreRunningCommand`, `resumeAgentSessions`, `newSessionDirectory`, `closeGraceUndoEnabled`, `statusReset`, `htmlOverlayZoom` and `layoutConversionPair`. An omitted field keeps its
+`restoreRunningCommand`, `resumeAgentSessions`, `newSessionDirectory`, `closeGraceUndoEnabled`, `statusReset`, `htmlOverlayZoom`, `linkOpenMode` and `layoutConversionPair`. An omitted field keeps its
 default.
 
 `htmlOverlayZoom` is the page zoom of every HTML overlay (0.5 to 3; absent, `null` or out-of-range values read as 1 or the nearest bound). The font chords and `font` over a page step it and save it, and `config reload` applies an edited value to the open pages.
+
+`linkOpenMode` is where a Ctrl+clicked web link opens: `browser` (absent or unknown values read as this), `overlay`, `overlay95`, `overlay75` or `overlay50`. `agtermctl browser links` and Settings > "Open links in" set it.
 
 `layoutConversionPair` in `settings.json` sets the two layouts `convert_layout` and `revert_layout` convert between. It is an array of two Windows keyboard layout identifiers (KLID, eight hex digits), for example `["00000409", "00000419"]` for US English and Russian. Absent means automatic: with exactly two installed layouts, those two; with three or more, the first installed layout that explains every character of the word and the installed layout after it in the Windows order; after the last one comes the first. When no installed layout explains every character of the word, the word is not converted. A value that is not two different eight-hex-digit strings, or that does not name two installed layouts, is ignored and the automatic choice is used. A configured pair is used for every word: a word with a character that neither of its layouts types is not converted, and the automatic choice is not tried. Settings > General > "Layout conversion" offers Automatic or Pair with two lists of the installed layouts; Automatic removes the key. A change in Settings applies to open panes at once, without a restart; after a hand edit of the file run `agtermctl config reload`. The setting is Windows-only. It has no wire command and no CLI flag of its own.
 
@@ -1663,6 +1665,16 @@ command or the same kind and command as an earlier line is skipped with a diagno
   `browser.clear: N persistent page(s) still open` while such a page is open, including one in a
   just-closed session that can still be restored, `browser.clear: browser storage is being cleared`
   while another clear runs, and `browser.clear: persistent browser storage is not available`.
+- `agtermctl browser links [MODE]` — read or set where a Ctrl+clicked web link from a terminal opens.
+  Wire: `browser.links` with optional `args: ["MODE"]`; the reply text is the mode in effect. `browser` opens
+  the system browser. `overlay`, `overlay95`, `overlay75` and `overlay50` open an http or https link as a
+  browsing, `--persistent` URL overlay over the clicked pane's session, at full size or that percent. The
+  browser opens it instead when the session shows a HUD, a pane is zoomed, or the overlay slot is taken or
+  hidden. Ctrl+Shift+click always opens the browser. A link in a HUD and other schemes open as before. In
+  `browser` mode a Ctrl+clicked markdown path opens at 95%; in an overlay mode at that mode's size. The mode
+  is saved as the setting `linkOpenMode` and read back as the tree's `linkOpenMode`. App-global; refuses a
+  target or `--window` (`browser.links takes no target or --window`). An unknown mode errors with
+  `invalid link mode: MODE`; the CLI checks it first (`mode must be browser, overlay, overlay95, overlay75 or overlay50`).
 
 ## recent
 

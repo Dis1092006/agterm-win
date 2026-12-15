@@ -2349,6 +2349,37 @@ public class CommandsTests
         Assert.ThrowsAny<Exception>(() => Agtermctl.ParseAsRoot(new[] { "browser", "clear", "--window", "w1" }));
     }
 
+    // upstream #708 browserLinksReadsWithoutAMode
+    [Fact]
+    public void BrowserLinksReadsWithoutAMode()
+    {
+        CanonicalJson.AssertEqual(new ControlRequest { Cmd = WireCommand.BrowserLinks }, Request("browser", "links"));
+    }
+
+    // upstream #708 browserLinksSetsAMode
+    [Theory]
+    [InlineData("browser")]
+    [InlineData("overlay")]
+    [InlineData("overlay95")]
+    [InlineData("overlay75")]
+    [InlineData("overlay50")]
+    public void BrowserLinksSetsAMode(string mode)
+    {
+        CanonicalJson.AssertEqual(
+            new ControlRequest { Cmd = WireCommand.BrowserLinks, Args = new ControlArgs { Mode = mode } },
+            Request("browser", "links", mode));
+    }
+
+    // upstream #708 browserLinksRejectsAnUnknownModeAndAWindow
+    [Fact]
+    public void BrowserLinksRejectsAnUnknownModeAndAWindow()
+    {
+        foreach (var mode in new[] { "tab", "overlay60" })
+            Assert.Equal("mode must be browser, overlay, overlay95, overlay75 or overlay50",
+                Assert.Throws<CliValidationException>(() => Agtermctl.ParseAsRoot(new[] { "browser", "links", mode })).Message);
+        Assert.ThrowsAny<Exception>(() => Agtermctl.ParseAsRoot(new[] { "browser", "links", "overlay", "--window", "w1" }));
+    }
+
     [Fact]
     public void ConfigReload()
     {

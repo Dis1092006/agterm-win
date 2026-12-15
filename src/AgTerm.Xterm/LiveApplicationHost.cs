@@ -1071,6 +1071,11 @@ public sealed partial class LiveApplicationHost : IDisposable
             return await ClearBrowserAsync(request).ConfigureAwait(false);
         if (request.Cmd is Command.HooksReload or Command.HooksList)
             return await DispatchActiveWindowAdapterAsync(request, cancellationToken).ConfigureAwait(false);
+        // the mode is a setting: the active window takes it and its owner saves it, and the settings
+        // reload hands it to every other window
+        if (request.Cmd == Command.BrowserLinks)
+            return ControlDispatcher.RecentRefusal(request)
+                ?? await DispatchActiveWindowAdapterAsync(request, cancellationToken).ConfigureAwait(false);
         if (request.Cmd is Command.RecentList or Command.RecentOpen or Command.RecentClear)
             return await DispatchRecentAsync(request, cancellationToken).ConfigureAwait(false);
         if (request.Cmd is Command.MsgSend or Command.MsgRead or Command.MsgAck)

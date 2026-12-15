@@ -85,6 +85,19 @@ public sealed class LivePersistentBrowserControlTests : IDisposable
     }
 
     [Fact]
+    public void The_link_mode_refuses_a_target_or_window_and_reads_back_what_it_set()
+    {
+        var application = Application();
+
+        Assert.Equal("browser.links takes no target or --window", Send(application, Command.BrowserLinks, target: "x").Error);
+        Assert.Equal("browser.links takes no target or --window",
+                     Send(application, Command.BrowserLinks, args: new ControlArgs { Window = "x" }).Error);
+        Assert.Equal("overlay50", Send(application, Command.BrowserLinks, args: new ControlArgs { Mode = "overlay50" }).Result!.Text);
+        Assert.Equal("overlay50", Send(application, Command.BrowserLinks).Result!.Text);
+        Assert.Equal("overlay50", Send(application, Command.Tree).Result!.Tree!.LinkOpenMode);
+    }
+
+    [Fact]
     public void A_page_in_any_window_refuses_the_clear_until_it_closes()
     {
         var application = Application(twoWindows: true);
