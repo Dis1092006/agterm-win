@@ -298,8 +298,87 @@ public class ControlDispatcherHtmlOverlayTests
 
     [Fact]
     public Task FalseFlagsNeedNoPage() =>
-        ExpectError(Command.SessionOverlayOpen, new ControlArgs { Navigation = false, Javascript = false, Browse = false, Persistent = false },
+        ExpectError(Command.SessionOverlayOpen,
+                    new ControlArgs { Navigation = false, Javascript = false, Browse = false, Persistent = false, Chromeless = false },
                     "session.overlay.open requires a command");
+
+    // upstream #678, #750: --chromeless drops the strip that names the page, so it takes an --html page or a
+    // --url page on this PC only, and nothing that adds the strip back
+    [Fact]
+    public void TheChromelessErrorsAreUpstreamText()
+    {
+        Assert.Equal("session.overlay.open: --chromeless requires --html or a loopback --url",
+                     OverlayHtmlError.ChromelessRequiresFile);
+        Assert.Equal("session.overlay.open: --chromeless with --url requires a loopback host: 127.0.0.1, ::1 or localhost",
+                     OverlayHtmlError.ChromelessRequiresLoopback);
+        Assert.Equal("session.overlay.open: --chromeless cannot be combined with --navigation",
+                     OverlayHtmlError.ChromelessWithNavigation);
+        Assert.Equal("session.overlay.open: --chromeless cannot be combined with --browse",
+                     OverlayHtmlError.ChromelessWithBrowse);
+    }
+
+    // upstream htmlOpenRejectsInvalidInputsBeforeCallingActions, the chromeless rows, and the order of the checks
+    public static TheoryData<ControlArgs, string> ChromelessRejections() => new()
+    {
+        { new ControlArgs { Command = "cat", Chromeless = true }, OverlayHtmlError.ChromelessRequiresFile },
+        { new ControlArgs { Url = "http://example.com/", Chromeless = true }, OverlayHtmlError.ChromelessRequiresLoopback },
+        { new ControlArgs { Url = "http://127.0.0.2:8792/", Chromeless = true }, OverlayHtmlError.ChromelessRequiresLoopback },
+        { new ControlArgs { Url = "http://localhost:5173/", Navigation = true, Chromeless = true }, OverlayHtmlError.ChromelessWithNavigation },
+        { new ControlArgs { Html = File, Navigation = true, Chromeless = true }, OverlayHtmlError.ChromelessWithNavigation },
+        { new ControlArgs { Url = "http://localhost:5173/", Chromeless = true, Browse = true }, OverlayHtmlError.ChromelessWithBrowse },
+        { new ControlArgs { Chromeless = true, Image = @"C:\tmp\a.png" }, ImageOptions },
+        { new ControlArgs { Chromeless = true, MarkdownFile = @"C:\tmp\r.md" }, MarkdownOptions },
+        // the program arm: after --navigation and --js, before --persistent and --browse
+        { new ControlArgs { Javascript = true, Chromeless = true }, OverlayHtmlError.JavascriptWithoutPage },
+        { new ControlArgs { Chromeless = true, Persistent = true, Browse = true }, OverlayHtmlError.ChromelessRequiresFile },
+        // the --html arm: after --wait, before --persistent, --browse and the grant
+        { new ControlArgs { Html = File, Wait = true, Navigation = true, Chromeless = true }, OverlayHtmlError.WaitWithHtml },
+        { new ControlArgs { Html = "r.html", Navigation = true, Chromeless = true, Persistent = true }, OverlayHtmlError.ChromelessWithNavigation },
+        { new ControlArgs { Html = File, Chromeless = true, Persistent = true }, OverlayHtmlError.PersistentRequiresUrl },
+        // the --url arm: after --cwd, --navigation before --browse, both before the address
+        { new ControlArgs { Url = "http://example.com/", Cwd = @"C:\tmp", Navigation = true, Chromeless = true }, OverlayHtmlError.CwdWithUrl },
+        { new ControlArgs { Url = "ftp://x/", Navigation = true, Chromeless = true, Browse = true }, OverlayHtmlError.ChromelessWithNavigation },
+        { new ControlArgs { Url = "ftp://x/", Chromeless = true, Browse = true }, OverlayHtmlError.ChromelessWithBrowse },
+        { new ControlArgs { Url = "localhost:5173", Chromeless = true }, OverlayHtmlError.InvalidUrl },
+    };
+
+    [Theory]
+    [MemberData(nameof(ChromelessRejections))]
+    public Task AChromelessOpenRefusesWhatWouldNameThePageOrLeaveThisPC(ControlArgs args, string error) =>
+        ExpectError(Command.SessionOverlayOpen, args, error);
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(true)]
+    public async Task AFilePageCarriesChromeless(bool? chromeless)
+    {
+        var (_, actions) = await Post(Command.SessionOverlayOpen,
+                                      new ControlArgs { Html = File, Javascript = true, Chromeless = chromeless });
+
+        Assert.Equal(new MockControlActions.Call[]
+        {
+            new MockControlActions.Call.OverlayOpen("s", null,
+                new ControlSessionOverlayOpenOptions("", Cwd: null, Wait: false, SizePercent: null, BackgroundColor: null,
+                    Page: new HtmlSource.File(File, null), Javascript: true, Chromeless: chromeless == true)),
+        }, actions.Calls);
+    }
+
+    [Theory]
+    [InlineData("http://127.0.0.1:8792/")]
+    [InlineData("http://[::1]:8792/")]
+    [InlineData("http://localhost:5173/app")]
+    public async Task AChromelessLoopbackPageIsRouted(string url)
+    {
+        var (response, actions) = await Post(Command.SessionOverlayOpen,
+                                             new ControlArgs { Url = url, Javascript = true, Chromeless = true, Persistent = true });
+
+        Assert.True(response!.Ok);
+        var call = Assert.IsType<MockControlActions.Call.OverlayOpen>(Assert.Single(actions.Calls));
+        Assert.Equal(url, Assert.IsType<HtmlSource.Url>(call.Options.Page).Address.OriginalString);
+        Assert.True(call.Options.Javascript);
+        Assert.True(call.Options.Chromeless);
+        Assert.True(call.Options.Persistent);
+    }
 
     [Theory]
     [InlineData(@"r.html", null, "html file must be an absolute path")]

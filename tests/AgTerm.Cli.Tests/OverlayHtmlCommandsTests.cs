@@ -99,6 +99,18 @@ public class OverlayHtmlCommandsTests
             Request("session", "overlay", "open", "--url", "http://localhost:5173/", "--persistent"));
     }
 
+    // upstream #678, #750: the flag is sent only when set
+    [Theory]
+    [InlineData("--html", "r.html")]
+    [InlineData("--url", "http://127.0.0.1:8792/")]
+    public void OpenSendsChromeless(string source, string value)
+    {
+        var args = Request("session", "overlay", "open", source, value, "--js", "--chromeless").Args!;
+        Assert.True(args.Chromeless);
+        Assert.True(args.Javascript);
+        Assert.Null(Request("session", "overlay", "open", source, value).Args!.Chromeless);
+    }
+
     [Fact]
     public void AProgramKeepsItsCwdAsTyped()
     {
@@ -127,10 +139,24 @@ public class OverlayHtmlCommandsTests
     [InlineData("--persistent requires --url", "session", "overlay", "open", "revdiff", "--persistent")]
     [InlineData("--persistent requires --url", "session", "overlay", "open", "--html", "r.html", "--persistent")]
     [InlineData("--persistent requires --url", "session", "overlay", "open", "--html", "r.html", "--persistent", "--browse")]
+    [InlineData("--chromeless requires --html or a loopback --url", "session", "overlay", "open", "htop", "--chromeless")]
+    [InlineData("--chromeless cannot be combined with --navigation", "session", "overlay", "open", "--html", "r.html", "--chromeless", "--navigation")]
+    [InlineData("--chromeless cannot be combined with --navigation", "session", "overlay", "open", "--url", "http://localhost/", "--chromeless", "--navigation", "--browse")]
+    [InlineData("--chromeless cannot be combined with --browse", "session", "overlay", "open", "--url", "http://localhost/", "--chromeless", "--browse")]
+    [InlineData("--chromeless with --url requires a loopback host: 127.0.0.1, ::1 or localhost", "session", "overlay", "open", "--url", "http://example.com/", "--chromeless")]
+    [InlineData("--chromeless with --url requires a loopback host: 127.0.0.1, ::1 or localhost", "session", "overlay", "open", "--url", "http://127.1/", "--chromeless")]
+    [InlineData("--js requires --html or --url", "session", "overlay", "open", "htop", "--js", "--chromeless")]
+    [InlineData("--chromeless requires --html or a loopback --url", "session", "overlay", "open", "htop", "--chromeless", "--persistent")]
+    [InlineData("--chromeless cannot be combined with --browse", "session", "overlay", "open", "--html", "r.html", "--chromeless", "--browse")]
     public void OpenRefusesAMismatchedPage(string message, params string[] argv) =>
         Assert.Equal(message, ValidationMessage(argv));
 
-    private const string ImageFlags = "--image takes no --block, --wait, --navigation, --js, --persistent, --browse or --cwd";
+    // a malformed address is the server's to refuse, as upstream
+    [Fact]
+    public void AChromelessUrlThatIsNoWebUrlIsLeftToTheServer() =>
+        Assert.Null(ValidationMessage("session", "overlay", "open", "--url", "localhost:5173", "--chromeless"));
+
+    private const string ImageFlags = "--image takes no --block, --wait, --navigation, --js, --chromeless, --persistent, --browse or --cwd";
     private const string OneContent = "provide exactly one of COMMAND, --html, --url, --image or --markdown";
 
     // upstream openRejectsAMissingOrConflictingContent (#844), without the flags the port does not have
@@ -142,6 +168,7 @@ public class OverlayHtmlCommandsTests
     [InlineData(ImageFlags, "--image", "a.png", "--wait")]
     [InlineData(ImageFlags, "--image", "a.png", "--navigation")]
     [InlineData(ImageFlags, "--image", "a.png", "--js")]
+    [InlineData(ImageFlags, "--image", "a.png", "--chromeless")]
     [InlineData(ImageFlags, "--image", "a.png", "--persistent")]
     [InlineData(ImageFlags, "--image", "a.png", "--browse")]
     [InlineData(ImageFlags, "--image", "a.png", "--cwd", ".")]
@@ -161,7 +188,7 @@ public class OverlayHtmlCommandsTests
             Request("session", "overlay", "open", "--image", @"shots\..\shots\a.png", "--follow"));
     }
 
-    private const string MarkdownFlags = "--markdown takes no --block, --wait, --navigation, --js, --persistent, --browse or --cwd";
+    private const string MarkdownFlags = "--markdown takes no --block, --wait, --navigation, --js, --chromeless, --persistent, --browse or --cwd";
 
     // upstream openRejectsAMissingOrConflictingContent (#866), without the flags the port does not have
     [Theory]
@@ -173,6 +200,7 @@ public class OverlayHtmlCommandsTests
     [InlineData(MarkdownFlags, "--markdown", "r.md", "--wait")]
     [InlineData(MarkdownFlags, "--markdown", "r.md", "--navigation")]
     [InlineData(MarkdownFlags, "--markdown", "r.md", "--js")]
+    [InlineData(MarkdownFlags, "--markdown", "r.md", "--chromeless")]
     [InlineData(MarkdownFlags, "--markdown", "r.md", "--persistent")]
     [InlineData(MarkdownFlags, "--markdown", "r.md", "--browse")]
     [InlineData(MarkdownFlags, "--markdown", "r.md", "--cwd", ".")]
@@ -252,6 +280,8 @@ public class OverlayHtmlCommandsTests
         Assert.Contains("With --url, keep cookies and site data in the saved browser store shared by all persistent pages, "
                         + "so a login can outlive the overlay and an app restart; without it each page has its own "
                         + "in-memory store. `browser clear` empties it.", open, StringComparison.Ordinal);
+        Assert.Contains("With --html, or --url on 127.0.0.1, ::1 or localhost, show the page without agterm's strip naming it; "
+                        + "Alt+W or session overlay close closes it.", open, StringComparison.Ordinal);
         Assert.Contains("--current the page shown now", Help("session", "overlay", "reload"), StringComparison.Ordinal);
         Assert.Contains("reveal its current file in Explorer", Help("session", "overlay", "navigate"), StringComparison.Ordinal);
     }

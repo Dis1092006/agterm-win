@@ -265,6 +265,11 @@ public static class OverlayHtmlError
     public const string BrowseRequiresUrl = "session.overlay.open: --browse requires --url";
     public const string PersistentRequiresUrl = "session.overlay.open: --persistent requires --url";
     public const string PersistentUnavailable = "persistent browser storage is not available";
+    public const string ChromelessRequiresFile = "session.overlay.open: --chromeless requires --html or a loopback --url";
+    public const string ChromelessRequiresLoopback =
+        "session.overlay.open: --chromeless with --url requires a loopback host: 127.0.0.1, ::1 or localhost";
+    public const string ChromelessWithNavigation = "session.overlay.open: --chromeless cannot be combined with --navigation";
+    public const string ChromelessWithBrowse = "session.overlay.open: --chromeless cannot be combined with --browse";
     public const string OneSource = "session.overlay.open takes one of a command, --html, --url, --image or --markdown";
     public const string ImageOptions =
         "session.overlay.open: --image takes no --wait, --cwd, --navigation, --js, --chromeless, --persistent or --browse";

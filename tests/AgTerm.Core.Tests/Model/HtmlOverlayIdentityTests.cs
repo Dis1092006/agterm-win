@@ -83,6 +83,30 @@ public class HtmlOverlayIdentityTests
     public void WebUrlAcceptsOnlyAbsoluteHttpWithAHost(string text, bool valid) =>
         Assert.Equal(valid, HtmlSource.WebUrl(text) is not null);
 
+    // upstream isLoopbackMatchesOnlyTheExactLoopbackHosts (#750): .NET rewrites 127.1 and 2130706433 to
+    // 127.0.0.1, so the host is read as typed
+    [Theory]
+    [InlineData("http://127.0.0.1:8792/", true)]
+    [InlineData("https://127.0.0.1/app", true)]
+    [InlineData("http://[::1]:8792/", true)]
+    [InlineData("http://localhost:5173/", true)]
+    [InlineData("http://LOCALHOST/", true)]
+    [InlineData("http://user@localhost/", true)]
+    [InlineData("http://127.0.0.2/", false)]
+    [InlineData("http://127.1/", false)]
+    [InlineData("http://2130706433/", false)]
+    [InlineData("http://0.0.0.0/", false)]
+    [InlineData("http://[::ffff:127.0.0.1]/", false)]
+    [InlineData("http://localhost./", false)]
+    [InlineData("http://app.localhost/", false)]
+    [InlineData("http://localhost.example.com/", false)]
+    [InlineData("http://example.com/", false)]
+    [InlineData("ftp://127.0.0.1/", false)]
+    [InlineData("localhost:5173", false)]
+    [InlineData("", false)]
+    public void IsLoopbackMatchesOnlyTheExactLoopbackHosts(string text, bool loopback) =>
+        Assert.Equal(loopback, HtmlSource.IsLoopback(text));
+
     [Fact]
     public void WebUrlKeepsTheTextAsGiven() =>
         Assert.Equal("HTTP://Example.com:80", HtmlSource.WebUrl("HTTP://Example.com:80")!.OriginalString);

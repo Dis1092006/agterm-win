@@ -709,9 +709,9 @@ All are read-only projections of GUI state.
 - `session overlay result [--target] [--window W]` — returns `result.exitCode` once the overlay has
   closed. Wire: `session.overlay.result`. Errors `overlay still running` while up, `no overlay result`
   if none ran, `no overlay result: the slot holds an html page` over a page.
-- `session overlay open --html FILE [--cwd DIR] [--navigation] [--js] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
+- `session overlay open --html FILE [--cwd DIR] [--navigation] [--js] [--chromeless] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
   — show a local HTML file in the overlay slot instead of running a program. Wire: `session.overlay.open`
-  with `html` (and `navigation`, `javascript`). The page shows over the session, full or floating, with a
+  with `html` (and `navigation`, `javascript`, `chromeless`). The page shows over the session, full or floating, with a
   strip that names the file. It does not take the keyboard until the user clicks it. While it has the
   keyboard, the app's built-in shortcuts, the Ctrl+Tab switcher and Ctrl+Shift+F1 still work; custom
   keymap commands do not.
@@ -719,20 +719,25 @@ All are read-only projections of GUI state.
   read access inside `DIR`; it must contain `FILE` and must not be a drive root or the user profile.
   Without `--cwd` the page has no file access. `--js` lets the page run its own JavaScript (off by
   default); `--navigation` adds the back, forward, reload, open in browser and Show in Explorer buttons.
+  `--chromeless` shows the page without the strip, so the page fills the panel; it takes no
+  `--navigation`. There is no Close button then: Alt+W, while the page or its session has the keyboard,
+  or `overlay close` closes it.
   A page takes no `COMMAND`, `--wait` or `--block`. Returns the session id and `result.pageID`, the page's
   own id. A page holds the slot like a program: `overlay open` over it fails with `overlay already open`,
   `overlay close` releases it, `overlay hide` hides it. It shows on `tree` as `htmlOverlays` (`file`,
   `cwd`, `state` = `loading`|`loaded`|`failed`, `error`, `title`, `page`, `canGoBack`/`canGoForward`,
-  `navigation`, `javascript`, `persistent`, `browse`, `hidden`, `id`, `zoom` = the page zoom, see `font`). Errors: `session.overlay.open takes a command or --html, not both`,
+  `navigation`, `javascript`, `chromeless`, `persistent`, `browse`, `hidden`, `id`, `zoom` = the page zoom, see `font`). Errors: `session.overlay.open takes a command or --html, not both`,
   `session.overlay.open: --wait cannot be combined with --html`,
   `session.overlay.open: --navigation requires --html or --url`,
-  `session.overlay.open: --js requires --html or --url`, and `session.overlay.open: ` followed by
+  `session.overlay.open: --js requires --html or --url`,
+  `session.overlay.open: --chromeless requires --html or a loopback --url` (with a program),
+  `session.overlay.open: --chromeless cannot be combined with --navigation`, and `session.overlay.open: ` followed by
   `html file must be an absolute path`, `cwd must be an absolute path`,
   `cwd must not be / or the home directory`, `cwd must be a directory containing the html file` or
   `html file is outside cwd`.
-- `session overlay open --url URL [--navigation] [--js] [--persistent] [--browse] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
+- `session overlay open --url URL [--navigation] [--js] [--chromeless] [--persistent] [--browse] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
   — show a web page in the overlay slot instead of running a program. Wire: `session.overlay.open` with
-  `url` (and `navigation`, `javascript`, `persistent`, `browse`). `URL` must be an absolute `http` or `https` URL and is sent as
+  `url` (and `navigation`, `javascript`, `chromeless`, `persistent`, `browse`). `URL` must be an absolute `http` or `https` URL and is sent as
   typed; `localhost` is the PC running agterm-win. The strip names the page's origin, and the page keeps
   its own white background. A link to the same origin loads in place; a click on a link to another site
   asks the user, then opens it in the default browser; a page's own redirect to another site fails the
@@ -740,7 +745,10 @@ All are read-only projections of GUI state.
   redirects and scripts load any http or https address in place, a new window still asks and opens in
   the browser, and the strip, `page` and open in browser follow the address shown. `--navigation` adds the back, forward, reload, open in browser and
   copy link buttons (both take the address shown; copy link is a button only, with no command: read the
-  address from `page` in `htmlOverlays` on `tree`). It takes no `COMMAND`, `--wait`, `--block` or `--cwd`.
+  address from `page` in `htmlOverlays` on `tree`). `--chromeless` drops the strip, as for `--html`, only
+  when the host is typed as `127.0.0.1`, `[::1]` or `localhost`, in any case, so a page served from this PC
+  can look like the app's own; `127.1`, `0.0.0.0` or `app.localhost` are refused. It takes no
+  `--navigation` or `--browse`. It takes no `COMMAND`, `--wait`, `--block` or `--cwd`.
   Each page gets its own in-memory browser storage, gone when it closes. With `--persistent` the page
   instead uses one saved store shared by every `--persistent` page of this agterm-win state directory, so
   cookies, `localStorage` and IndexedDB survive the overlay and an app restart. A login that leaves the
@@ -753,7 +761,9 @@ All are read-only projections of GUI state.
   `session.overlay.open takes a command or --url, not both`,
   `session.overlay.open: --wait cannot be combined with --url`,
   `session.overlay.open: --cwd cannot be combined with --url`,
-  `session.overlay.open: --url must be an absolute http or https URL` and
+  `session.overlay.open: --url must be an absolute http or https URL`,
+  `session.overlay.open: --chromeless cannot be combined with --browse`,
+  `session.overlay.open: --chromeless with --url requires a loopback host: 127.0.0.1, ::1 or localhost`,
   `session.overlay.open: --browse requires --url` (also with `--html`),
   `session.overlay.open: --persistent requires --url` (also with `--html` or a program) and
   `session.overlay.open: persistent browser storage is not available`.
@@ -763,7 +773,7 @@ All are read-only projections of GUI state.
   directory. Without a size the panel takes the picture's shape: its natural size on this display, scaled
   up to 240 points wide when narrower and down to fit 80% of the session when larger, the picture filling
   it. A later resize replaces that size. The page embeds the file: no script, no other file access. It
-  takes no `COMMAND`, `--html`, `--url`, `--wait`, `--block`, `--navigation`, `--js`, `--browse` or `--cwd`. The file
+  takes no `COMMAND`, `--html`, `--url`, `--wait`, `--block`, `--navigation`, `--js`, `--chromeless`, `--browse` or `--cwd`. The file
   is read when the command runs, so one on slow or network storage holds the reply until it is read.
   Everything else is as for `--html`: the result, the slot, `reload` (which reads the file again) and
   `htmlOverlays` on `tree`, where the page shows as `image` (the absolute path) instead of `file` and
@@ -785,7 +795,7 @@ All are read-only projections of GUI state.
   resolved first; any other picture, and any past the first 256, shows its alt text and nothing is fetched.
   Raw HTML stays text and the page runs no script of its own; a web link opens in the browser after the
   confirmation, a `#heading` link scrolls, any other link is plain text. It takes no `COMMAND`, `--html`,
-  `--url`, `--image`, `--wait`, `--block`, `--navigation`, `--js`, `--browse` or `--cwd`, so its strip shows only the
+  `--url`, `--image`, `--wait`, `--block`, `--navigation`, `--js`, `--chromeless`, `--browse` or `--cwd`, so its strip shows only the
   file name, Hide and Close. The file is checked when the command runs and read when the page loads.
   Everything else is as for `--html`: the result, the slot, `reload` (which reads the file again) and
   `htmlOverlays` on `tree`, where the page shows as `markdown` (the absolute path) instead of `file` and

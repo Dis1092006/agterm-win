@@ -2027,7 +2027,7 @@ public sealed partial class HeadlessControlActions : IControlActions
         var page = new HtmlOverlay(source)
         {
             Navigation = options.Navigation, Javascript = options.Javascript, Browse = options.Browse,
-            Persistent = options.Persistent,
+            Persistent = options.Persistent, Chromeless = options.Chromeless,
         };
         if (store.OpenHtmlOverlay(id, page, options.SizePercent, options.Points, options.BackgroundColor)
             is { } failure)

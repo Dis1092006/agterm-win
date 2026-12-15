@@ -1833,6 +1833,7 @@ internal static class SessionCommands
             public string? Markdown { get; init; }
             public bool Navigation { get; init; }
             public bool Javascript { get; init; }
+            public bool Chromeless { get; init; }
             public bool Persistent { get; init; }
             public bool Browse { get; init; }
             public string? Cwd { get; init; }
@@ -1855,16 +1856,25 @@ internal static class SessionCommands
                     throw new CliValidationException("--block cannot be combined with --wait");
                 if (new[] { Command, Html, Url, Image, Markdown }.Count(value => value is not null) != 1)
                     throw new CliValidationException("provide exactly one of COMMAND, --html, --url, --image or --markdown");
-                if (Image is not null && (Block || Wait || Navigation || Javascript || Persistent || Browse || Cwd is not null))
-                    throw new CliValidationException("--image takes no --block, --wait, --navigation, --js, --persistent, --browse or --cwd");
-                if (Markdown is not null && (Block || Wait || Navigation || Javascript || Persistent || Browse || Cwd is not null))
-                    throw new CliValidationException("--markdown takes no --block, --wait, --navigation, --js, --persistent, --browse or --cwd");
+                if (Image is not null && (Block || Wait || Navigation || Javascript || Chromeless || Persistent || Browse || Cwd is not null))
+                    throw new CliValidationException("--image takes no --block, --wait, --navigation, --js, --chromeless, --persistent, --browse or --cwd");
+                if (Markdown is not null && (Block || Wait || Navigation || Javascript || Chromeless || Persistent || Browse || Cwd is not null))
+                    throw new CliValidationException("--markdown takes no --block, --wait, --navigation, --js, --chromeless, --persistent, --browse or --cwd");
                 if (Command is null && (Wait || Block))
                     throw new CliValidationException("a page cannot be combined with --wait or --block");
                 if (Navigation && Command is not null)
                     throw new CliValidationException("--navigation requires --html or --url");
                 if (Javascript && Command is not null)
                     throw new CliValidationException("--js requires --html or --url");
+                if (Chromeless && Command is not null)
+                    throw new CliValidationException("--chromeless requires --html or a loopback --url");
+                if (Chromeless && Navigation)
+                    throw new CliValidationException("--chromeless cannot be combined with --navigation");
+                if (Chromeless && Browse)
+                    throw new CliValidationException("--chromeless cannot be combined with --browse");
+                // a malformed address is the server's to refuse
+                if (Chromeless && Url is not null && HtmlSource.WebUrl(Url) is not null && !HtmlSource.IsLoopback(Url))
+                    throw new CliValidationException("--chromeless with --url requires a loopback host: 127.0.0.1, ::1 or localhost");
                 if (Persistent && Url is null)
                     throw new CliValidationException("--persistent requires --url");
                 if (Browse && Url is null)
@@ -1895,6 +1905,7 @@ internal static class SessionCommands
                     Navigation = Navigation ? true : null,
                     Url = Url,
                     Javascript = Javascript ? true : null,
+                    Chromeless = Chromeless ? true : null,
                     Persistent = Persistent ? true : null,
                     Browse = Browse ? true : null,
                     Image = Image is null ? null : Path.GetFullPath(Image),
@@ -2220,6 +2231,11 @@ internal static class SessionCommands
         {
             Description = "With --html or --url, let the page run its own JavaScript (off by default).",
         };
+        var chromeless = new Option<bool>("--chromeless")
+        {
+            Description = "With --html, or --url on 127.0.0.1, ::1 or localhost, show the page without agterm's strip naming it; "
+                + "Alt+W or session overlay close closes it.",
+        };
         var persistent = new Option<bool>("--persistent")
         {
             Description = "With --url, keep cookies and site data in the saved browser store shared by all persistent pages, "
@@ -2267,6 +2283,7 @@ internal static class SessionCommands
         cmd.Options.Add(markdown);
         cmd.Options.Add(navigation);
         cmd.Options.Add(javascript);
+        cmd.Options.Add(chromeless);
         cmd.Options.Add(persistent);
         cmd.Options.Add(browse);
         cmd.Options.Add(cwd);
@@ -2288,6 +2305,7 @@ internal static class SessionCommands
             Markdown = result.GetValue(markdown),
             Navigation = result.GetValue(navigation),
             Javascript = result.GetValue(javascript),
+            Chromeless = result.GetValue(chromeless),
             Persistent = result.GetValue(persistent),
             Browse = result.GetValue(browse),
             Cwd = result.GetValue(cwd),
