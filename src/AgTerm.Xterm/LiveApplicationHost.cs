@@ -1122,6 +1122,10 @@ public sealed partial class LiveApplicationHost : IDisposable
             return RouteAskResult(askId, request.Args?.Window);
         if (request.Cmd == Command.AskCancel && request.Target is { } cancelId)
             return await RouteAskCancelAsync(request, cancelId, cancellationToken).ConfigureAwait(false);
+        // page outcomes are kept by page id for the whole process, so a CLI blocked on a page reads the
+        // answer after the page's window is gone
+        if (request.Cmd == Command.SessionOverlayResult && request.Args?.Page is { } pageId)
+            return HtmlPageOutcomes.Shared.Response(pageId);
 
         var target = request.Args?.Window?.Trim();
         LiveWindowEntry[] entries;
@@ -2119,6 +2123,7 @@ public sealed partial class LiveApplicationHost : IDisposable
         or Command.SessionOverlayClose
         or Command.SessionOverlayResize
         or Command.SessionOverlayResult
+        or Command.SessionOverlaySubmit
         or Command.SessionOverlayHide
         or Command.SessionOverlayShow
         or Command.SessionOverlayToggle

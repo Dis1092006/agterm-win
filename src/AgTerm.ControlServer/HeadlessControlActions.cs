@@ -2098,6 +2098,10 @@ public sealed partial class HeadlessControlActions : IControlActions
                 Page: new HtmlSource.Url(url), Navigation: true, Javascript: true, Browse: true,
                 Persistent: true)).Ok;
 
+    public ControlResponse SubmitSessionOverlay(string? target, string? window, OverlayPane? pane, string value) =>
+        ResolveSession(target, window, (store, id) =>
+            store.SubmitHtmlOverlay(id, pane, value) is { } failure ? Err(failure.Message()) : OkId(id));
+
     public ControlResponse ReloadSessionOverlay(string? target, string? window, OverlayPane? pane, bool current) =>
         ResolveSession(target, window, (store, id) =>
             store.ReloadHtmlOverlay(id, pane, current ? HtmlReloadTarget.Current : HtmlReloadTarget.Original)

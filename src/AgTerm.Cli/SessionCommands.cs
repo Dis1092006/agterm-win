@@ -1860,8 +1860,8 @@ internal static class SessionCommands
                     throw new CliValidationException("--image takes no --block, --wait, --navigation, --js, --chromeless, --persistent, --browse or --cwd");
                 if (Markdown is not null && (Block || Wait || Navigation || Javascript || Chromeless || Persistent || Browse || Cwd is not null))
                     throw new CliValidationException("--markdown takes no --block, --wait, --navigation, --js, --chromeless, --persistent, --browse or --cwd");
-                if (Command is null && (Wait || Block))
-                    throw new CliValidationException("a page cannot be combined with --wait or --block");
+                if (Command is null && (Wait || (Url is not null && Block)))
+                    throw new CliValidationException("a page takes no --wait, and a --url page no --block");
                 if (Navigation && Command is not null)
                     throw new CliValidationException("--navigation requires --html or --url");
                 if (Javascript && Command is not null)
@@ -1916,6 +1916,7 @@ internal static class SessionCommands
             public int Execute(CliEnvironment env)
             {
                 if (!Block) return this.DefaultRun(env);
+                if (Html is not null) return HtmlPageRunner.Block(env, Options, MakeRequest());
                 var pipeName = Options.PipeName(env.GetEnv);
                 // open via the same `MakeRequest()` the non-block path uses (DRY): in block mode `Validate()`
                 // guarantees `!Wait`, so its `wait` is null — identical to opening non-wait, and the floating
@@ -2014,17 +2015,42 @@ internal static class SessionCommands
                 throw new CliValidationException("--width/--height must be positive");
         }
 
+        // a page read prints its outcome and exits like pick; a program read keeps the plain request output
         internal sealed class Result : IRequestCommand
         {
+            public string? Page { get; init; }
             public required TargetOptions Target { get; init; }
             public required ClientOptions Client { get; init; }
             public IConnectionOptions Options => Client;
 
+            public ControlRequest MakeRequest() => Page is not null
+                ? new ControlRequest { Cmd = WireCommand.SessionOverlayResult, Args = new ControlArgs { Page = Page } }
+                : new ControlRequest
+                {
+                    Cmd = WireCommand.SessionOverlayResult,
+                    Target = Target.Target,
+                    Args = Client.WithWindow(),
+                };
+
+            public int Execute(CliEnvironment env) =>
+                Page is null ? this.DefaultRun(env) : HtmlPageRunner.Read(env, Options, Page);
+        }
+
+        internal sealed class Submit : IRequestCommand
+        {
+            public required string Value { get; init; }
+            public string? Pane { get; init; }
+            public required TargetOptions Target { get; init; }
+            public required ClientOptions Client { get; init; }
+            public IConnectionOptions Options => Client;
+
+            public void Validate() => ValidateOverlayPane(Pane);
+
             public ControlRequest MakeRequest() => new()
             {
-                Cmd = WireCommand.SessionOverlayResult,
+                Cmd = WireCommand.SessionOverlaySubmit,
                 Target = Target.Target,
-                Args = Client.WithWindow(),
+                Args = Client.WithWindow(new ControlArgs { Pane = Pane, Value = Value }),
             };
         }
 
@@ -2113,6 +2139,7 @@ internal static class SessionCommands
         overlay.Subcommands.Add(BuildOverlayReload(bindings));
         overlay.Subcommands.Add(BuildOverlayNavigate(bindings));
         overlay.Subcommands.Add(BuildOverlayResult(bindings));
+        overlay.Subcommands.Add(BuildOverlaySubmit(bindings));
         return overlay;
     }
 
@@ -2258,7 +2285,9 @@ internal static class SessionCommands
         };
         var block = new Option<bool>("--block")
         {
-            Description = "Block until COMMAND exits and exit with its status (the program renders normally; capture its output via the program's own output file).",
+            Description = "Block until COMMAND exits and exit with its status (the program renders normally; capture its output via the "
+                + "program's own output file). With --html, wait for the page to submit or close, print its outcome JSON, and "
+                + "exit 0 when submitted, 2 when dismissed, 1 on error.",
         };
         var follow = new Option<bool>("--follow")
         {
@@ -2387,13 +2416,48 @@ internal static class SessionCommands
     private static System.CommandLine.Command BuildOverlayResult(CommandBindings bindings)
     {
         var cmd = new System.CommandLine.Command("result",
-            "Print the overlay program's exit status (errors if it is still running or never ran).");
+            "Print the overlay program's exit status, or with --page an HTML page's outcome.");
+        var page = new Option<string?>("--page")
+        {
+            Description = "Read the outcome of the HTML page with this id, as a --block open prints it.",
+        };
         var target = new TargetOptions.Binder();
         var options = new ClientOptions.Binder();
+        cmd.Options.Add(page);
         target.AddTo(cmd);
         options.AddTo(cmd);
         bindings.Register(cmd, result => new Overlay.Result
         {
+            Page = result.GetValue(page),
+            Target = target.Read(result),
+            Client = options.Read(result),
+        });
+        return cmd;
+    }
+
+    private static System.CommandLine.Command BuildOverlaySubmit(CommandBindings bindings)
+    {
+        var cmd = new System.CommandLine.Command("submit",
+            "Answer an HTML overlay with a value and close it, as its page would; a waiting --block prints the value.");
+        var value = new Option<string>("--value")
+        {
+            Description = "The answer handed back to the caller; empty is a real answer.",
+            Required = true,
+        };
+        var pane = new Option<string?>("--pane")
+        {
+            Description = "Answer that split pane's page (primary/left/top or split/right/bottom); omit for the session-wide overlay.",
+        };
+        var target = new TargetOptions.Binder();
+        var options = new ClientOptions.Binder();
+        cmd.Options.Add(value);
+        cmd.Options.Add(pane);
+        target.AddTo(cmd);
+        options.AddTo(cmd);
+        bindings.Register(cmd, result => new Overlay.Submit
+        {
+            Value = result.GetValue(value)!,
+            Pane = result.GetValue(pane),
             Target = target.Read(result),
             Client = options.Read(result),
         });

@@ -44,6 +44,7 @@ public sealed class Win32HtmlPageView : IHtmlPageView
         };
         _core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         _core.DownloadStarting += (_, e) => e.Cancel = true;
+        _core.WindowCloseRequested += (_, _) => CloseRequested?.Invoke();
     }
 
     public event Action<HtmlPageNavigationStarting>? NavigationStarting;
@@ -52,6 +53,7 @@ public sealed class Win32HtmlPageView : IHtmlPageView
     public event Action? PageChanged;
     public event Action? ProcessFailed;
     public event Action? UserInput;
+    public event Action? CloseRequested;
 
     public CoreWebView2 Core => _core;
 

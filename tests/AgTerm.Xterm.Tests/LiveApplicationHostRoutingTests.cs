@@ -20,6 +20,7 @@ public class LiveApplicationHostRoutingTests
     [InlineData(Command.SessionOverlayToggle)]
     [InlineData(Command.SessionOverlayReload)]
     [InlineData(Command.SessionOverlayNavigate)]
+    [InlineData(Command.SessionOverlaySubmit)]
     public void OverlayVisibilityCommandsRouteByTheirSessionTarget(Command command)
     {
         Assert.True(LiveApplicationHost.UsesSingleSessionTarget(command));

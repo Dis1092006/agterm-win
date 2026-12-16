@@ -8,6 +8,9 @@ public interface IHtmlPageStore
     void SetLoadState(Guid id, HtmlLoadState state, string? error);
 
     void SetPage(Guid id, HtmlPageInfo? info);
+
+    /// <summary>Closes the overlay showing the page, as its close button does; nothing when no slot shows it.</summary>
+    void Close(Guid id);
 }
 
 /// <summary>Writes into a store the caller already holds.</summary>
@@ -16,6 +19,8 @@ public sealed class DirectHtmlPageStore(AppStore store) : IHtmlPageStore
     public void SetLoadState(Guid id, HtmlLoadState state, string? error) => store.SetHtmlLoadState(id, state, error);
 
     public void SetPage(Guid id, HtmlPageInfo? info) => store.SetHtmlPage(id, info);
+
+    public void Close(Guid id) => store.CloseHtmlOverlay(id);
 }
 
 /// <summary>
@@ -41,6 +46,8 @@ public sealed class LiveHtmlPageStore(ILiveStoreCoordinator coordinator, Action<
         Enqueue(store => store.SetHtmlLoadState(id, state, error));
 
     public void SetPage(Guid id, HtmlPageInfo? info) => Enqueue(store => store.SetHtmlPage(id, info));
+
+    public void Close(Guid id) => Enqueue(store => store.CloseHtmlOverlay(id));
 
     private void Enqueue(Action<AppStore> mutate)
     {

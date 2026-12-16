@@ -41,7 +41,8 @@
     { "wire": "session.overlay.reload", "upstream": "11fe64eb" },
     { "wire": "session.overlay.navigate", "upstream": "11fe64eb" },
     { "wire": "browser.clear", "upstream": "8bf81a57" },
-    { "wire": "browser.links", "upstream": "e597b63e" }
+    { "wire": "browser.links", "upstream": "e597b63e" },
+    { "wire": "session.overlay.submit", "upstream": "8cfd0a54" }
   ],
   "args": [
     { "name": "items", "upstream": "6b6323ed" },
@@ -89,7 +90,8 @@
     { "name": "persistent", "upstream": "8bf81a57" },
     { "name": "browse", "upstream": "e597b63e" },
     { "name": "image", "upstream": "4cfb58c8" },
-    { "name": "markdownFile", "upstream": "fb614c93" }
+    { "name": "markdownFile", "upstream": "fb614c93" },
+    { "name": "page", "upstream": "8cfd0a54" }
   ],
   "result": [
     { "name": "sidebarWidth", "upstream": "7977f202" },
@@ -112,7 +114,8 @@
     { "name": "acked", "upstream": "b0839692" },
     { "name": "width", "upstream": "d5a7fc2d" },
     { "name": "height", "upstream": "d5a7fc2d" },
-    { "name": "pageID", "upstream": "11fe64eb" }
+    { "name": "pageID", "upstream": "11fe64eb" },
+    { "name": "pageOutcome", "upstream": "8cfd0a54" }
   ],
   "tree": [
     { "name": "pickPending", "upstream": "6b6323ed" },

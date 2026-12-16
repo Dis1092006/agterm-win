@@ -40,7 +40,7 @@ public sealed partial class ControlDispatcher
                 or Command.SessionResize or Command.SurfaceZoom or Command.SurfaceCursor or Command.SessionType
                 or Command.SessionCopy or Command.SessionPaste or Command.SessionSelectAll
                 or Command.SessionSearch or Command.SessionOverlayOpen or Command.SessionOverlayClose
-                or Command.SessionOverlayResize or Command.SessionOverlayResult
+                or Command.SessionOverlayResize or Command.SessionOverlayResult or Command.SessionOverlaySubmit
                 or Command.SessionOverlayHide or Command.SessionOverlayShow or Command.SessionOverlayToggle
                 or Command.SessionOverlayReload or Command.SessionOverlayNavigate
                 or Command.SessionBackground or Command.SessionText:
@@ -1061,7 +1061,16 @@ public sealed partial class ControlDispatcher
                     wantsFull ? null : percent);
             }
             case Command.SessionOverlayResult:
+                if (request.Args?.Page is { } pageId) return HtmlPageOutcomes.Shared.Response(pageId);
                 return _actions.SessionOverlayResult(request.Target, request.Args?.Window);
+            case Command.SessionOverlaySubmit:
+            {
+                if (request.Args?.Value is not { } value) return Err(OverlayHtmlError.SubmitValue);
+                OverlayPane? pane = null;
+                if (request.Args.Pane is { } rawPane && (pane = OverlayPanes.FromControlName(rawPane)) is null)
+                    return Err(PaneOverlayError.InvalidPane);
+                return _actions.SubmitSessionOverlay(request.Target, request.Args.Window, pane, value);
+            }
             case Command.SessionOverlayHide or Command.SessionOverlayShow or Command.SessionOverlayToggle:
             {
                 var mode = request.Cmd switch

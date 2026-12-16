@@ -21,5 +21,6 @@ namespace AgTerm.Core.Protocol;
 [JsonSerializable(typeof(BackgroundWatermark))]
 [JsonSerializable(typeof(SidebarTint))]
 [JsonSerializable(typeof(AgentStatus))]
+[JsonSerializable(typeof(ControlHtmlPageOutcome))]
 [JsonSerializable(typeof(string))]
 internal partial class ControlJsonContext : JsonSerializerContext;

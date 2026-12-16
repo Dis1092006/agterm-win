@@ -396,8 +396,9 @@ omitted when expanded).
   session.
   `--background-color` gives the overlay pane its own solid color, independent of the session's. The
   command runs through `%COMSPEC% /c`, so cmd.exe resolves it on PATH.
-- `overlay open --html FILE [--cwd DIR] [--navigation] [--js] [--chromeless]` · `overlay open --url URL [--navigation] [--js] [--chromeless] [--persistent] [--browse]` ·
+- `overlay open --html FILE [--cwd DIR] [--navigation] [--js] [--chromeless] [--block]` · `overlay open --url URL [--navigation] [--js] [--chromeless] [--persistent] [--browse]` ·
   `overlay open --image FILE` · `overlay open --markdown FILE` ·
+  `overlay submit --value TEXT` · `overlay result --page ID` ·
   `overlay reload [--current]` · `overlay navigate back|forward|browser|finder` — show a local HTML file,
   an http(s) web page, a png, jpg, gif or webp picture or a rendered markdown file in the overlay slot
   instead of a program, reload it, or step its history. The page
@@ -416,7 +417,13 @@ omitted when expanded).
   cookie's own lifetime. `browser clear` empties the store and is refused while such a page is open.
   **To show your own page without agterm's strip**, add `--chromeless` to `--html`, or to a `--url` on
   `127.0.0.1`, `::1` or `localhost` (a dev server on this PC). It takes no `--navigation` or `--browse`.
-  The page has no Close button: Alt+W or `session overlay close` closes it.
+  The page has no Close button: Alt+W or `session overlay close` closes it. A `--js` page can also close
+  itself with `window.close()`.
+  **To get an answer back from a page**, open it with `--html FILE --block`: the command waits and prints
+  `{"pageID":"…","outcome":"submitted","value":"…"}` with exit 0 once `overlay submit --value TEXT`
+  answers it, or `{"pageID":"…","outcome":"dismissed"}` with exit 2 when the page closes unanswered.
+  `overlay result --page ID` reads the outcome later by the `pageID` an open returned. The page has no
+  bridge to answer by itself yet.
 
 - `session hud [open] <message> [--detail T] [--spinner] [--spinner-style S] [--position P] [--background-color #rrggbb] [--text-color #rrggbb] [--size-percent N] [--sticky] [--no-frame] [--hide-after SECONDS] [--pane P] [--pane-id ID]` ·
   `session hud update <message> [--detail T] [--spinner] [--spinner-style S] [--position P] [--text-color #rrggbb] [--size-percent N] [--sticky] [--no-frame] [--hide-after SECONDS] [--pane P] [--pane-id ID]` ·

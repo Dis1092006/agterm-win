@@ -165,6 +165,8 @@ public interface IControlActions : IMessagePaneHost
     /// overrides whole, without one only the given axes of a floating overlay change.</summary>
     ControlResponse ResizeSessionOverlay(string? target, string? window, int? sizePercent, OverlayPointSize points);
     ControlResponse SessionOverlayResult(string? target, string? window);
+    /// <summary>Answers the page in the overlay slot with value and closes it, as the page would.</summary>
+    ControlResponse SubmitSessionOverlay(string? target, string? window, OverlayPane? pane, string value);
     /// <summary>Hides, shows or toggles the session's overlays, or one pane's; a hidden overlay keeps running.</summary>
     ControlResponse SetSessionOverlayVisibility(string? target, string? window, OverlayPane? pane, OverlayVisibilityMode mode);
     /// <summary>Reloads the page in the overlay slot: the source it opened with, or with current the page shown now.</summary>

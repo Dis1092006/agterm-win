@@ -119,6 +119,39 @@ public sealed class HtmlOverlayPageTests : IDisposable
         Assert.Null(_registry.Existing(overlay.Id));
     }
 
+    // upstream #704: window.close() closes the overlay as its close button does, and the page reads dismissed
+    [Fact]
+    public async Task APageThatClosesItsWindowClosesItsOverlay()
+    {
+        var (overlay, page, view) = await Loaded(javascript: true);
+
+        view.RequestClose();
+
+        Assert.False(_session.OverlayActive);
+        Assert.True(page.IsClosed);
+        Assert.False(view.CloseSubscribed);
+        Assert.Equal(HtmlPageOutcomeState.Dismissed, HtmlPageOutcomes.Shared.Outcome(overlay.Id)!.Outcome);
+    }
+
+    // a session in an undoable close has no slot to close, so the page keeps the request and closes when
+    // the session comes back
+    [Fact]
+    public async Task APageThatClosesWhileItsSessionIsPendingClosesWhenTheCloseIsUndone()
+    {
+        var (overlay, page, view) = await Loaded(javascript: true);
+        Assert.True(_store.SoftCloseSession(_session.Id, grace: 60));
+        page.SetOnScreen(false);
+
+        view.RequestClose();
+        Assert.False(page.IsClosed);
+
+        Assert.True(_store.UndoPendingClose());
+        page.SetOnScreen(true);
+
+        Assert.True(page.IsClosed);
+        Assert.Null(_registry.Existing(overlay.Id));
+    }
+
     [Fact]
     public async Task AGrantedPageIsServedFromItsOwnHostWithTheThemeAndItsScriptSetting()
     {

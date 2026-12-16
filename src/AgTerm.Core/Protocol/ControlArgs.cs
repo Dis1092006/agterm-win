@@ -420,9 +420,15 @@ public sealed record ControlArgs
     [JsonPropertyName("markdownFile")]
     public string? MarkdownFile { get; init; }
 
-    /// <summary>ask.open initial text of the input field.</summary>
+    /// <summary>ask.open initial text of the input field; session.overlay.submit the answer handed back
+    /// to the page's caller, empty included.</summary>
     [JsonPropertyName("value")]
     public string? Value { get; init; }
+
+    /// <summary>session.overlay.result: the id of the HTML page whose outcome to read, as
+    /// session.overlay.open --html returned it.</summary>
+    [JsonPropertyName("page")]
+    public string? Page { get; init; }
 
     /// <summary>The SESSION:PANE addresses msg.send --to names; the scalar to keeps its navigation meaning.</summary>
     [JsonPropertyName("recipients")]

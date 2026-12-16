@@ -34,6 +34,9 @@ public sealed class HtmlOverlayPage
     private bool _textLoadExpected;
     // the file the last allowed main-frame navigation went to, to name a missing file when it fails
     private string? _navigatedFile;
+    // stays set while the session sits in an undoable close, where no slot is found to close, so a
+    // restored page closes when it is shown again
+    private bool _closeRequested;
 
     private double _zoom;
 
@@ -67,6 +70,7 @@ public sealed class HtmlOverlayPage
         view.PageChanged += ReportPage;
         view.ProcessFailed += OnProcessFailed;
         view.UserInput += OnUserInput;
+        view.CloseRequested += OnCloseRequested;
     }
 
     public Guid Id { get; }
@@ -141,6 +145,7 @@ public sealed class HtmlOverlayPage
     public void Apply(HtmlOverlay overlay)
     {
         _overlay = overlay;
+        CloseIfRequested();
         if (IsClosed || overlay.ReloadRevision == _appliedRevision) return;
         _appliedRevision = overlay.ReloadRevision;
         // the store reset its own copy when it took the reload
@@ -187,6 +192,20 @@ public sealed class HtmlOverlayPage
     {
         _onScreen = onScreen;
         if (!onScreen) EndPrompt();
+        else CloseIfRequested();
+    }
+
+    // upstream #704: a page whose window.close() the web view accepted closes its overlay, as the close
+    // button does
+    private void OnCloseRequested()
+    {
+        _closeRequested = true;
+        CloseIfRequested();
+    }
+
+    private void CloseIfRequested()
+    {
+        if (_closeRequested && !IsClosed) _store.Close(Id);
     }
 
     /// <summary>Gives later loads a changed theme and reloads what a file page shows; a web page keeps
@@ -224,6 +243,7 @@ public sealed class HtmlOverlayPage
         View.PageChanged -= ReportPage;
         View.ProcessFailed -= OnProcessFailed;
         View.UserInput -= OnUserInput;
+        View.CloseRequested -= OnCloseRequested;
         View.Stop();
         View.Close();
     }

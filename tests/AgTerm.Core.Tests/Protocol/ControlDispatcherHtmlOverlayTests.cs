@@ -412,6 +412,53 @@ public class ControlDispatcherHtmlOverlayTests
     }
 
     [Fact]
+    public async Task SubmitRoutesTheValue()
+    {
+        var (_, actions) = await Post(Command.SessionOverlaySubmit, new ControlArgs { Value = "main", Window = "win" });
+        var (_, empty) = await Post(Command.SessionOverlaySubmit, new ControlArgs { Value = "", Pane = "right" });
+
+        Assert.Equal([new MockControlActions.Call.OverlaySubmit("s", "win", null, "main")], actions.Calls);
+        Assert.Equal([new MockControlActions.Call.OverlaySubmit("s", null, OverlayPane.Right, "")], empty.Calls);
+    }
+
+    [Fact]
+    public Task SubmitRequiresAValueBeforeThePane() =>
+        ExpectError(Command.SessionOverlaySubmit, new ControlArgs { Pane = "middle" }, OverlayHtmlError.SubmitValue);
+
+    [Fact]
+    public Task SubmitRefusesABadPane() =>
+        ExpectError(Command.SessionOverlaySubmit, new ControlArgs { Value = "x", Pane = "middle" }, PaneOverlayError.InvalidPane);
+
+    [Fact]
+    public async Task ResultWithAPageReadsItsOutcomeAndNoSession()
+    {
+        var id = Guid.NewGuid();
+        HtmlPageOutcomes.Shared.Register(id);
+        HtmlPageOutcomes.Shared.Submit(id, "v");
+
+        var (response, actions) = await Post(Command.SessionOverlayResult,
+            new ControlArgs { Page = id.ToString("D").ToLowerInvariant(), Pane = "middle" });
+
+        Assert.Equal(HtmlPageOutcomes.Shared.Response(id), response);
+        Assert.Equal("v", response?.Result?.PageOutcome?.Value);
+        Assert.Empty(actions.Calls);
+    }
+
+    [Fact]
+    public async Task ResultNamesAnUnknownPage()
+    {
+        var (response, _) = await Post(Command.SessionOverlayResult, new ControlArgs { Page = Guid.NewGuid().ToString() });
+        Assert.Equal(Err(OverlayHtmlError.UnknownPage), response);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("nope")]
+    [InlineData("{0B0C0D0E-0000-0000-0000-000000000000}")]
+    public Task ResultRefusesAPageIdThatIsNotAUuid(string page) =>
+        ExpectError(Command.SessionOverlayResult, new ControlArgs { Page = page }, OverlayHtmlError.InvalidPageId);
+
+    [Fact]
     public Task ReloadRefusesABadPane() =>
         ExpectError(Command.SessionOverlayReload, new ControlArgs { Pane = "middle" }, PaneOverlayError.InvalidPane);
 

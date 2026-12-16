@@ -2010,6 +2010,24 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         Assert.Equal("no open window", new ControlPipeClient(application.PipeName).Send(OpenPickRequest()).Error);
     }
 
+    [Fact]
+    public async Task Page_result_reads_outcomes_with_no_open_window()
+    {
+        var onlyId = Guid.NewGuid();
+        WriteWindowSnapshot(onlyId, "alpha");
+        WriteIndex(onlyId, new IndexEntry(onlyId, "only", IsOpen: true));
+        using var application = CreateApplication(new FakeWindowController());
+        application.Start();
+        await application.CloseWindowAsync(onlyId);
+        var client = new ControlPipeClient(application.PipeName);
+
+        ControlResponse Result(string page) =>
+            client.Send(new ControlRequest { Cmd = Command.SessionOverlayResult, Args = new ControlArgs { Page = page } });
+
+        Assert.Equal(OverlayHtmlError.UnknownPage, Result(Guid.NewGuid().ToString("D")).Error);
+        Assert.Equal(OverlayHtmlError.InvalidPageId, Result("nope").Error);
+    }
+
     private static ControlRequest OpenAskRequest(string style = "gui", string? window = null, string? target = null, bool follow = false) => new()
     {
         Cmd = Command.AskOpen,
