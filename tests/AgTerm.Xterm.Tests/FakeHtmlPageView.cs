@@ -103,6 +103,29 @@ internal sealed class FakeHtmlPageView : IHtmlPageView
     public void RequestClose() => CloseRequested?.Invoke();
 
     public bool CloseSubscribed => CloseRequested is not null;
+
+    public List<(string Adapter, string? Helper)> Bridges { get; } = [];
+
+    public event Action<HtmlBridgeMessage>? BridgeRequested;
+
+    public bool BridgeSubscribed => BridgeRequested is not null;
+
+    public Task StartBridgeAsync(string adapter, string? helper)
+    {
+        Bridges.Add((adapter, helper));
+        return Task.CompletedTask;
+    }
+
+    /// <summary>The page sends body and the answer it gets: the result JSON or the error.</summary>
+    public Task<(string? Result, string? Error)> Request(string body, bool mainFrame = true)
+    {
+        var replied = new TaskCompletionSource<(string?, string?)>();
+        BridgeRequested?.Invoke(new HtmlBridgeMessage(body, mainFrame, (result, error) =>
+        {
+            Assert.True(replied.TrySetResult((result, error)), "a request was answered twice");
+        }));
+        return replied.Task;
+    }
 }
 
 internal sealed class FakeHtmlBrowser : IHtmlBrowser

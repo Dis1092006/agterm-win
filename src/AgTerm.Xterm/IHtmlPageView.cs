@@ -105,6 +105,13 @@ public interface IHtmlPageView
 
     /// <summary>The page's script asked to close its window, and the web view accepted the call.</summary>
     event Action? CloseRequested;
+
+    /// <summary>Installs the bridge for every later document: the adapter in a world of its own, and the
+    /// helper, when given, in the page's world (see HtmlProtocolBridge).</summary>
+    Task StartBridgeAsync(string adapter, string? helper);
+
+    /// <summary>A bridged page sent a request.</summary>
+    event Action<HtmlBridgeMessage>? BridgeRequested;
 }
 
 /// <summary>Hands a page's URLs to the user's web browser or the clipboard and its files to Explorer

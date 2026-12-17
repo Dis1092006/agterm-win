@@ -1034,6 +1034,15 @@ public sealed partial class LiveApplicationHost : IDisposable
         Hooks?.Dispose();
     }
 
+    /// <summary>
+    /// Runs an HTML page's request through the pipe's dispatch (upstream HtmlOverlayRegistry.dispatch).
+    /// It runs off the caller's thread, as a pipe request does, so a command that waits on the UI thread
+    /// does not wait on itself, and the seam the pipe declines is declined here with the same words.
+    /// </summary>
+    public async Task<ControlResponse> DispatchPageRequestAsync(ControlRequest request) =>
+        await Task.Run(() => DispatchAsync(request, CancellationToken.None)).ConfigureAwait(false)
+        ?? new ControlResponse { Ok = false, Error = ControlPipeServer.DeclinedSeamError };
+
     private async Task<ControlResponse?> DispatchAsync(
         ControlRequest request,
         CancellationToken cancellationToken)

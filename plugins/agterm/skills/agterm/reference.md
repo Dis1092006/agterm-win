@@ -734,14 +734,13 @@ All are read-only projections of GUI state.
   `session overlay close`. `--navigation` adds the back, forward, reload, open in browser and Show in Explorer buttons.
   `--chromeless` shows the page without the strip, so the page fills the panel; it takes no
   `--navigation`. There is no Close button then: Alt+W, while the page or its session has the keyboard,
-  or `overlay close` closes it.
+  a `data-agterm="session.overlay.close"` button of its own, or `overlay close` closes it.
   A page takes no `COMMAND` or `--wait`. Returns the session id and `result.pageID`, the page's
   own id. With `--block` the command waits for the page to answer and prints its outcome as JSON:
   `{"pageID":"…","outcome":"submitted","value":"main"}` with exit 0, `{"pageID":"…","outcome":"dismissed"}`
   with exit 2 when the page closes unanswered (the Close button, Alt+W, `session overlay close`, its own
   `window.close()`, its session closing), exit 1 on error; `--json` prints the raw reply. It polls by that
-  page id, so a page opened later in the same slot cannot answer for it. agterm-win has no page bridge yet,
-  so the page itself cannot answer: `session overlay submit` answers it. A page holds the slot like a program: `overlay open` over it fails with `overlay already open`,
+  page id, so a page opened later in the same slot cannot answer for it. A page holds the slot like a program: `overlay open` over it fails with `overlay already open`,
   `overlay close` releases it, `overlay hide` hides it. It shows on `tree` as `htmlOverlays` (`file`,
   `cwd`, `state` = `loading`|`loaded`|`failed`, `error`, `title`, `page`, `canGoBack`/`canGoForward`,
   `navigation`, `javascript`, `chromeless`, `persistent`, `browse`, `hidden`, `id`, `zoom` = the page zoom, see `font`). Errors: `session.overlay.open takes a command or --html, not both`,
@@ -753,6 +752,26 @@ All are read-only projections of GUI state.
   `html file must be an absolute path`, `cwd must be an absolute path`,
   `cwd must not be / or the home directory`, `cwd must be a directory containing the html file` or
   `html file is outside cwd`.
+
+  **Page bridge.** The page can run any command itself; it is trusted like a program overlay, and a URL,
+  image or markdown page gets none of this. `data-agterm="<cmd>"` on a button (`type="button"` outside a
+  form) or a form sends the pipe's request with page JavaScript off: `data-agterm-target` is the target,
+  `data-agterm-args` a JSON object of fixed arguments, and a form's named, enabled controls override
+  matching keys by field name (`type=number` sends a number and an empty one nothing, a checkbox true or
+  false, a selected radio, the clicked named submit button or anything else a string; controls a disabled
+  fieldset covers are skipped). A form is refused before it sends with `more than one value for NAME`
+  (a key with two values), `file inputs are not supported: NAME` or `not a number: NAME`.
+  `data-agterm-into="<selector>"` shows `result.text`, else the result's JSON, or the error, as text. A
+  `--js` page also gets `agterm.request(cmd, {target, args})`, returning a promise that resolves with the
+  result or rejects with the error. What the page leaves out comes from where it sits NOW: a session
+  command (the `session.*` names bar `new` and `go`, plus `notify`, `font.*`, `keymap.run` and a non-gui
+  `ask.open`) gets the page's session; a `window.*` command that takes a window gets it as target; anything
+  else gets `--window`, except the app-global `hooks.*` and `browser.*`, which get none. An explicit
+  target, `active`, window or batch is used as given, and `dashboard` keeps its ids and still lands in the
+  page's window. A page's `reload` defaults to `--current`. Besides the pipe's own errors a request can
+  answer `requests from frames are refused` (any request from a frame), `page closed` (the page went away
+  while it waited), `invalid request` (a body that is not an object) and `control is unavailable` (the
+  app is not taking control requests). Escape outside text you put in a page: it can run commands.
 - `session overlay open --url URL [--navigation] [--js] [--chromeless] [--persistent] [--browse] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
   — show a web page in the overlay slot instead of running a program. Wire: `session.overlay.open` with
   `url` (and `navigation`, `javascript`, `chromeless`, `persistent`, `browse`). `URL` must be an absolute `http` or `https` URL and is sent as

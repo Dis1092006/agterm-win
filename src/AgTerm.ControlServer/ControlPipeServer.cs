@@ -31,6 +31,9 @@ public sealed class ControlPipeServer : IDisposable
     /// <summary>Overall seconds a single response write may take, symmetric with the read deadline.</summary>
     public const int WriteDeadlineSeconds = 10;
 
+    /// <summary>The answer to the one command a dispatcher declines (upstream's wording).</summary>
+    public const string DeclinedSeamError = "debug.appearance is a UI-test-only seam";
+
     private readonly string _pipeName;
     private readonly Func<ControlRequest, Task<ControlResponse?>>? _dispatch;
     private readonly Func<ControlRequest, CancellationToken, Task<ControlResponse?>>?
@@ -163,7 +166,7 @@ public sealed class ControlPipeServer : IDisposable
         catch (JsonException e)
         {
             await WriteResponse(pipe,
-                new ControlResponse { Ok = false, Error = $"invalid request: {e.Message}" })
+                new ControlResponse { Ok = false, Error = ControlWire.InvalidRequestMessage(e) })
                 .ConfigureAwait(false);
             return;
         }
@@ -184,7 +187,7 @@ public sealed class ControlPipeServer : IDisposable
                 ? await _dispatchWithCancellation(request, token).ConfigureAwait(false)
                 : await _dispatch!(request).ConfigureAwait(false);
             response = dispatched
-                ?? new ControlResponse { Ok = false, Error = "debug.appearance is a UI-test-only seam" };
+                ?? new ControlResponse { Ok = false, Error = DeclinedSeamError };
         }
         catch (Exception e)
         {

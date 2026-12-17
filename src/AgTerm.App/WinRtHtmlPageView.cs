@@ -72,6 +72,19 @@ public sealed class WinRtHtmlPageView : IHtmlPageView
     public event Action? ProcessFailed;
     public event Action? UserInput;
     public event Action? CloseRequested;
+    public event Action<HtmlBridgeMessage>? BridgeRequested;
+
+    private HtmlProtocolBridge? _bridge;
+
+    public Task StartBridgeAsync(string adapter, string? helper)
+    {
+        _bridge = new HtmlProtocolBridge(
+            (method, parameters) => _core.CallDevToolsProtocolMethodAsync(method, parameters).AsTask(),
+            (name, handler) => _core.GetDevToolsProtocolEventReceiver(name).DevToolsProtocolEventReceived +=
+                (_, e) => handler(e.ParameterObjectAsJson));
+        _bridge.Requested += message => BridgeRequested?.Invoke(message);
+        return _bridge.StartAsync(adapter, helper);
+    }
 
     /// <summary>A key the user typed into the page, seen by the window's keyboard hook.</summary>
     public void NoteKeyInput() => UserInput?.Invoke();
