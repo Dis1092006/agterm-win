@@ -2253,8 +2253,69 @@ public class ControlDispatcherTests
         ExpectResponse(Ok(new ControlResult { Id = "session" }), response);
         Assert.Equal(new MockControlActions.Call[]
         {
-            new MockControlActions.Call.SessionPaste("session", "win"),
+            new MockControlActions.Call.SessionPaste("session", "win", null),
         }, actions.Calls);
+    }
+
+    // an omitted pane stays null rather than becoming a default: the action reads null as the main pane
+    // through AddressableSurface, which is what every caller before --pane got.
+    [Fact]
+    public async Task SessionPasteRoutesPane()
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+        actions.NextSessionPasteResponse = Ok(new ControlResult { Id = "session" });
+
+        var response = await dispatcher.Dispatch(new ControlRequest
+        {
+            Cmd = Command.SessionPaste, Target = "session", Args = new ControlArgs { Pane = "right" },
+        });
+
+        ExpectResponse(Ok(new ControlResult { Id = "session" }), response);
+        Assert.Equal(new MockControlActions.Call[]
+        {
+            new MockControlActions.Call.SessionPaste("session", null, StatusPane.Right),
+        }, actions.Calls);
+    }
+
+    [Theory]
+    [InlineData("primary", StatusPane.Left)]
+    [InlineData("top", StatusPane.Left)]
+    [InlineData("split", StatusPane.Right)]
+    [InlineData("bottom", StatusPane.Right)]
+    [InlineData("scratch", StatusPane.Scratch)]
+    public async Task SessionPasteAcceptsThePaneAliases(string spelling, StatusPane expected)
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+        actions.NextSessionPasteResponse = Ok(new ControlResult { Id = "session" });
+
+        _ = await dispatcher.Dispatch(new ControlRequest
+        {
+            Cmd = Command.SessionPaste, Target = "session", Args = new ControlArgs { Pane = spelling },
+        });
+
+        Assert.Equal(new MockControlActions.Call[]
+        {
+            new MockControlActions.Call.SessionPaste("session", null, expected),
+        }, actions.Calls);
+    }
+
+    // a raw pipe client runs no CLI validation, so the dispatcher gives the same rejection and the action
+    // is not reached.
+    [Fact]
+    public async Task SessionPasteRejectsAnUnknownPaneWithoutCallingTheAction()
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+
+        var response = await dispatcher.Dispatch(new ControlRequest
+        {
+            Cmd = Command.SessionPaste, Target = "session", Args = new ControlArgs { Pane = "other" },
+        });
+
+        ExpectResponse(Err("--pane must be left, right, or scratch"), response);
+        Assert.Empty(actions.Calls);
     }
 
     [Fact]

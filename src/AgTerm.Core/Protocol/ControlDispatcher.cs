@@ -938,7 +938,11 @@ public sealed partial class ControlDispatcher
             case Command.SessionCopy:
                 return _actions.CopySessionSelection(request.Target, request.Args?.Window);
             case Command.SessionPaste:
-                return _actions.PasteSession(request.Target, request.Args?.Window);
+            {
+                if (!TryParsePane(request.Args?.Pane, out var pane, out var rejection))
+                    return rejection;
+                return _actions.PasteSession(request.Target, request.Args?.Window, pane);
+            }
             case Command.SessionSelectAll:
                 return _actions.SelectAllSession(request.Target, request.Args?.Window);
             case Command.SessionSearch:

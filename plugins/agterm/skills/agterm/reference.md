@@ -395,9 +395,15 @@ All are read-only projections of GUI state.
   Wire: `session.copy`.
   Does NOT touch the system clipboard (pipe the returned text into another `session type`). No/empty
   selection → `no selection` error. Selection is readable on any realized session regardless of focus.
-- `session paste [--target] [--window W]` — paste the Windows clipboard text into the
-  session's main pane. Wire: `session.paste`. An empty clipboard pastes nothing. Read it back with
-  `session text`. A never-shown session → `session not realized`.
+- `session paste [--pane left|right|scratch] [--target] [--window W]` — paste the Windows clipboard text
+  into a pane of the session. Wire: `session.paste`. An empty clipboard pastes nothing. `--pane` also
+  accepts the aliases `primary`/`top` for `left` and `split`/`bottom` for `right`. `right` is the split
+  pane (`session has no split pane` when there is none), `scratch` is the scratch terminal even while
+  it is hidden (`session has no scratch terminal` when none opened). Omitted and `left` are the main
+  pane, which still reaches a promoted split survivor. Any other value is
+  `--pane must be left, right, or scratch`; the server gives the same error, so a raw pipe client gets
+  it too. The reply is `result.id` with no `pane`. Read it back with `session text --pane` naming the
+  same pane. A never-shown session → `session not realized`.
 - `session select-all [--target] [--window W]` — select the session's entire terminal buffer (main pane).
   Wire: `session.selectall`. Read the resulting selection
   back with `session copy`. A never-shown session → `session not realized`.

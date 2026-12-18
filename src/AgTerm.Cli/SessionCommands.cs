@@ -926,15 +926,18 @@ internal static class SessionCommands
 
     internal sealed class Paste : IRequestCommand
     {
+        public string? Pane { get; init; }
         public required TargetOptions Target { get; init; }
         public required ClientOptions Client { get; init; }
         public IConnectionOptions Options => Client;
+
+        public void Validate() => ValidatePaneArgument(Pane);
 
         public ControlRequest MakeRequest() => new()
         {
             Cmd = WireCommand.SessionPaste,
             Target = Target.Target,
-            Args = Client.WithWindow(),
+            Args = Client.WithWindow(Pane is null ? null : new ControlArgs { Pane = Pane }),
         };
     }
 
@@ -942,12 +945,18 @@ internal static class SessionCommands
     {
         var cmd = new System.CommandLine.Command("paste",
             "Paste the system clipboard into a session (like Ctrl+V).");
+        var pane = new Option<string?>("--pane")
+        {
+            Description = "Which pane to paste into: primary/left/top, split/right/bottom, or scratch (even when hidden). Defaults to primary.",
+        };
         var target = new TargetOptions.Binder();
         var options = new ClientOptions.Binder();
+        cmd.Options.Add(pane);
         target.AddTo(cmd);
         options.AddTo(cmd);
         bindings.Register(cmd, result => new Paste
         {
+            Pane = result.GetValue(pane),
             Target = target.Read(result),
             Client = options.Read(result),
         });

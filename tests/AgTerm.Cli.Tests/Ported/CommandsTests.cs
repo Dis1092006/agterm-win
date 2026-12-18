@@ -986,6 +986,38 @@ public class CommandsTests
     }
 
     [Fact]
+    public void SessionPasteWithPane()
+    {
+        CanonicalJson.AssertEqual(
+            new ControlRequest { Cmd = WireCommand.SessionPaste, Target = "9f3c", Args = new ControlArgs { Pane = "right" } },
+            Request("session", "paste", "--pane", "right", "--target", "9f3c"));
+    }
+
+    [Fact]
+    public void SessionPasteWithScratchPane()
+    {
+        CanonicalJson.AssertEqual(
+            new ControlRequest { Cmd = WireCommand.SessionPaste, Target = "active", Args = new ControlArgs { Pane = "scratch" } },
+            Request("session", "paste", "--pane", "scratch"));
+    }
+
+    // the CLI checks the spelling and sends it as typed; the dispatcher turns it into a pane.
+    [Fact]
+    public void SessionPasteSendsAPaneAliasAsTyped()
+    {
+        CanonicalJson.AssertEqual(
+            new ControlRequest { Cmd = WireCommand.SessionPaste, Target = "active", Args = new ControlArgs { Pane = "split" } },
+            Request("session", "paste", "--pane", "split"));
+    }
+
+    [Fact]
+    public void SessionPasteRejectsUnknownPane()
+    {
+        Assert.Equal("--pane must be left, right, or scratch",
+            ValidationMessage("session", "paste", "--pane", "other"));
+    }
+
+    [Fact]
     public void SessionSelectAllDefaultsActive()
     {
         CanonicalJson.AssertEqual(
