@@ -25,7 +25,7 @@ The first command puts the app and `agtermctl.exe` into `artifacts\publish\agter
 
 Nothing needs to be set up in `~\.agterm-win`. The app creates it on first start.
 
-Set up your agents (Claude Code, Codex, Copilot CLI) before the next steps. An installer skips an agent whose configuration folder is not there yet.
+Set up your agents (Claude Code, Codex, Copilot CLI) before the next steps. Some installers skip an agent whose configuration folder is not there yet.
 
 Then open the Help button (?) in the title bar and run:
 
@@ -33,7 +33,7 @@ Then open the Help button (?) in the title bar and run:
 - Install Agent Skill: lets Claude Code, Codex and Copilot CLI drive the terminal (see [Agent skill](#agent-skill)).
 - Install Agent Status Hooks: the sidebar shows when Claude Code, Copilot CLI or Pi is working, waiting or done.
 
-To get agent sessions back after a restart, open Settings > General and turn on "Restore running commands on restart" and "Resume agent sessions after restart". The hint under the second setting shows which agents got the hooks. Agents started after that come back with the same session. For an agent you set up later, turn the setting off and on again, or restart agterm-win. [Agent sessions after a restart](#agent-sessions-after-a-restart) has the details for Codex.
+To get agent sessions back after a restart, open Settings > General and turn on "Restore running commands on restart" and "Resume agent sessions after restart". The hint under the second setting shows which agents got the hooks and which ones will not resume. Agents with the hooks that start after that come back with the same session. For an agent you set up later, turn the setting off and on again, or restart agterm-win. [Agent sessions after a restart](#agent-sessions-after-a-restart) has the details for Codex.
 
 ## Parity policy (strict)
 
@@ -194,7 +194,7 @@ Use one of them, not both. With both, the agent loads two copies of the skill.
 
 ## Agent sessions after a restart
 
-Turn on Settings > General > "Restore running commands on restart" and, under it, "Resume agent sessions after restart". A pane that ran Claude Code, Copilot CLI or Codex then comes back with the same agent session after agterm-win restarts. The second setting adds hooks to each agent it finds, and the hint under it shows the result. Codex asks to trust the new hooks the next time it starts. For Codex the setting also turns off its shared background server in `~\.codex\config.toml`, because hooks run there would pin the wrong pane; if one is already running, stop it once with `codex app-server daemon stop`.
+Turn on Settings > General > "Restore running commands on restart" and, under it, "Resume agent sessions after restart". A pane that ran Claude Code, Copilot CLI or Codex then comes back with the same agent session after agterm-win restarts. The second setting adds hooks to each agent it finds, and the hint under it shows the result. Codex asks to trust the new hooks the next time it starts. For Codex the setting also turns off its shared background server in `~\.codex\config.toml`, because hooks run there would pin the wrong pane; if one is already running, stop it once with `codex app-server daemon stop`. A `daemon_auto_start = true` that you set yourself in that file stays as it is, and the hint says Codex sessions are not resumed. Remove that line or set it to `false`, then stop the running server.
 
 ## Hotkeys on Windows
 
