@@ -660,7 +660,7 @@ public class XtermPageLiveTests
         Assert.True(settings.ScreenReaderMode);
 
         var bodyBg = await _webView.RunAsync(async _ =>
-            await view.CoreWebView2.ExecuteScriptAsync("document.body.style.background"));
+            await view.CoreWebView2.ExecuteScriptAsync("document.body.style.backgroundColor"));
         Assert.Equal("\"transparent\"", bodyBg);
     }
 
