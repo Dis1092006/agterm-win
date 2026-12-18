@@ -168,22 +168,38 @@ public sealed class HtmlProtocolBridge
     public const string HelperBinding = "agtermPage";
 
     private readonly Func<string, string, Task<string>> _call;
+    private readonly List<IDisposable> _subscriptions = [];
     private readonly Dictionary<int, (string? Frame, string? Name, bool IsDefault)> _contexts = [];
     private string? _mainFrame;
+    private bool _closed;
 
     /// <param name="call">Calls a protocol method with its parameters as JSON and returns its result as JSON.</param>
-    /// <param name="subscribe">Calls the handler with the parameters of every later event of the name.</param>
-    public HtmlProtocolBridge(Func<string, string, Task<string>> call, Action<string, Action<string>> subscribe)
+    /// <param name="subscribe">
+    /// Calls the handler with the parameters of every later event of the name, until the returned subscription
+    /// is disposed. The subscription must hold the web view's event receiver: a receiver nobody holds is
+    /// collected while its event is still hooked, and the next event then runs into freed memory.
+    /// </param>
+    public HtmlProtocolBridge(Func<string, string, Task<string>> call, Func<string, Action<string>, IDisposable> subscribe)
     {
         _call = call;
-        subscribe("Runtime.executionContextCreated", OnContextCreated);
-        subscribe("Runtime.executionContextDestroyed", OnContextDestroyed);
-        subscribe("Runtime.executionContextsCleared", _ => _contexts.Clear());
-        subscribe("Page.frameNavigated", OnFrameNavigated);
-        subscribe("Runtime.bindingCalled", OnBindingCalled);
+        _subscriptions.Add(subscribe("Runtime.executionContextCreated", OnContextCreated));
+        _subscriptions.Add(subscribe("Runtime.executionContextDestroyed", OnContextDestroyed));
+        _subscriptions.Add(subscribe("Runtime.executionContextsCleared", _ => _contexts.Clear()));
+        _subscriptions.Add(subscribe("Page.frameNavigated", OnFrameNavigated));
+        _subscriptions.Add(subscribe("Runtime.bindingCalled", OnBindingCalled));
     }
 
     public event Action<HtmlBridgeMessage>? Requested;
+
+    /// <summary>Unhooks every event and drops later replies. Call it before the web view closes.</summary>
+    public void Close()
+    {
+        if (_closed) return;
+        _closed = true;
+        foreach (var subscription in _subscriptions) subscription.Dispose();
+        _subscriptions.Clear();
+        _contexts.Clear();
+    }
 
     /// <summary>Installs the adapter and, when given, the helper for every later document.</summary>
     public async Task StartAsync(string adapter, string? helper)
@@ -262,6 +278,7 @@ public sealed class HtmlProtocolBridge
 
     private async Task ReplyAsync(int contextId, int id, string? result, string? error)
     {
+        if (_closed) return;
         var expression = $"globalThis.agtermReply({id}, {result ?? "undefined"}, {JsonSerializer.Serialize(error)})";
         try
         {
