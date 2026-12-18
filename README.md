@@ -11,7 +11,7 @@ This is not a fork. agterm is a native macOS app in Swift; this repository re-im
 You need:
 
 - Windows 11 on x64.
-- The .NET SDK 10.0.400 or later.
+- The .NET SDK 10.0.400 or a later feature band of .NET 10. A .NET 11 SDK alone does not build it.
 - Visual Studio 2022 or later with the "Desktop development with C++" workload. `agtermctl` is built with Native AOT, and AOT needs the C++ tools. Without them the build fails at its last step.
 
 Run from the root of the clone:
@@ -25,13 +25,15 @@ The first command puts the app and `agtermctl.exe` into `artifacts\publish\agter
 
 Nothing needs to be set up in `~\.agterm-win`. The app creates it on first start.
 
+Set up your agents (Claude Code, Codex, Copilot CLI) before the next steps. An installer skips an agent whose configuration folder is not there yet.
+
 Then open the Help button (?) in the title bar and run:
 
-- Install Command Line Tool: adds `agtermctl` to your user PATH. Terminals opened after that see it.
+- Install Command Line Tool: adds `agtermctl` to your user PATH. New panes in agterm-win and shells started from the Start menu see it. A shell started from one that was already open keeps the old PATH.
 - Install Agent Skill: lets Claude Code, Codex and Copilot CLI drive the terminal (see [Agent skill](#agent-skill)).
-- Install Agent Status Hooks: the sidebar shows when an agent is working, waiting or done.
+- Install Agent Status Hooks: the sidebar shows when Claude Code, Copilot CLI or Pi is working, waiting or done.
 
-To get agent sessions back after a restart, open Settings > General and turn on "Restore running commands on restart" and "Resume agent sessions after restart". Agents started after that come back with the same session. [Agent sessions after a restart](#agent-sessions-after-a-restart) has the details for Codex.
+To get agent sessions back after a restart, open Settings > General and turn on "Restore running commands on restart" and "Resume agent sessions after restart". The hint under the second setting shows which agents got the hooks. Agents started after that come back with the same session. For an agent you set up later, turn the setting off and on again, or restart agterm-win. [Agent sessions after a restart](#agent-sessions-after-a-restart) has the details for Codex.
 
 ## Parity policy (strict)
 
