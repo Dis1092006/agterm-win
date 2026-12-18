@@ -35,6 +35,9 @@ public sealed class HtmlOverlayRegistry
     private readonly Func<string, Task<(ImageProbe? Probe, string? Failure)>> _readImage;
     private readonly Func<string, Task<(MarkdownProbe? Probe, string? Failure)>> _readMarkdown;
 
+    /// <summary>The window and the dispatch the pages' requests run through; the owner sets them.</summary>
+    public HtmlBridgeContext Bridge { get; } = new();
+
     /// <summary>The live page for overlay, making its web view and loading it on first use. A page
     /// released before its web view arrives comes back closed.</summary>
     public Task<HtmlOverlayPage> RealizeAsync(HtmlOverlay overlay, Func<Task<IHtmlPageView>> createView,
@@ -54,7 +57,7 @@ public sealed class HtmlOverlayRegistry
         {
             var view = await createView();
             var page = new HtmlOverlayPage(overlay, _pageStore, view, _browser, _theme(backgroundColor), backgroundColor,
-                                           Zoom, _readImage, _readMarkdown);
+                                           Zoom, _readImage, _readMarkdown, Bridge);
             if (!_realizing.TryGetValue(overlay.Id, out var current) || current != done.Task)
             {
                 page.Close();

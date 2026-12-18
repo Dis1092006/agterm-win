@@ -43,6 +43,26 @@ public class SkillTextTests
     }
 
     [Fact]
+    public void Skill_documents_the_page_bridge()
+    {
+        var skill = ReadSkill("SKILL.md");
+        foreach (var text in new[]
+                 {
+                     "`data-agterm`", "`data-agterm-target`", "`data-agterm-args`", "`data-agterm-into", "`agterm.request(cmd, {target, args})`",
+                     "data-agterm=\"session.overlay.submit\"", "type=\"button\"",
+                 })
+            Assert.Contains(text, skill);
+        Assert.DoesNotContain("no bridge to answer", skill.ReplaceLineEndings(" "));
+        var reference = ReadSkill("reference.md");
+        foreach (var text in new[]
+                 {
+                     "`requests from frames are refused`", "`page closed`", "`control is unavailable`",
+                     "`more than one value for NAME`", "`file inputs are not supported: NAME`", "`not a number: NAME`",
+                 })
+            Assert.Contains(text, reference);
+    }
+
+    [Fact]
     public void Skill_names_the_layout_conversion_pair_setting()
     {
         var skill = ReadSkill("SKILL.md");

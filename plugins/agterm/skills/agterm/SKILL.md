@@ -417,13 +417,35 @@ omitted when expanded).
   cookie's own lifetime. `browser clear` empties the store and is refused while such a page is open.
   **To show your own page without agterm's strip**, add `--chromeless` to `--html`, or to a `--url` on
   `127.0.0.1`, `::1` or `localhost` (a dev server on this PC). It takes no `--navigation` or `--browse`.
-  The page has no Close button: Alt+W or `session overlay close` closes it. A `--js` page can also close
+  The page has no Close button: Alt+W, `session overlay close` or a
+  `data-agterm="session.overlay.close"` button of its own closes it. A `--js` page can also close
   itself with `window.close()`.
   **To get an answer back from a page**, open it with `--html FILE --block`: the command waits and prints
   `{"pageID":"…","outcome":"submitted","value":"…"}` with exit 0 once `overlay submit --value TEXT`
   answers it, or `{"pageID":"…","outcome":"dismissed"}` with exit 2 when the page closes unanswered.
-  `overlay result --page ID` reads the outcome later by the `pageID` an open returned. The page has no
-  bridge to answer by itself yet.
+  `overlay result --page ID` reads the outcome later by the `pageID` an open returned. The page answers
+  by itself through a `data-agterm="session.overlay.submit"` control (see the next paragraph).
+  **To let a page drive agterm** (switch sessions, rename, set a status, hand a choice back), tag a button
+  or form on an `--html` page with `data-agterm` and the control command name; it works with the page's
+  JavaScript off. `data-agterm-target` is the target, `data-agterm-args` a JSON object of fixed arguments,
+  a form's named inputs add fields (number inputs send numbers, checkboxes true/false), and
+  `data-agterm-into="#id"` shows the reply's text, the reply as JSON, or the error in that element. A
+  button outside a form needs `type="button"`.
+
+  ```html
+  <button type="button" data-agterm="session.select" data-agterm-target="3F2A">api</button>
+  <form data-agterm="session.rename"><input name="name"><button>Rename</button></form>
+  <button type="button" data-agterm="session.overlay.submit" data-agterm-args='{"value":"main"}'>main</button>
+  <button type="button" data-agterm="session.overlay.close">Done</button>
+  ```
+
+  A session command the page leaves untargeted acts on the page's own session, and a command addressing
+  one window on the page's window; an explicit target or `--window` is used as given. Rows written into
+  the file are a snapshot: for a live list open the page with `--js` and call
+  `agterm.request(cmd, {target, args})`, which returns a promise with the reply, for example rows from
+  `agterm.request('tree')` redrawn on a Refresh button. Escape any outside text you put in such a page (an
+  issue body, a log line): the page can run commands. `--url`, `--image` and `--markdown` pages get none
+  of this, and requests from frames are refused. reference.md has the errors.
 
 - `session hud [open] <message> [--detail T] [--spinner] [--spinner-style S] [--position P] [--background-color #rrggbb] [--text-color #rrggbb] [--size-percent N] [--sticky] [--no-frame] [--hide-after SECONDS] [--pane P] [--pane-id ID]` ·
   `session hud update <message> [--detail T] [--spinner] [--spinner-style S] [--position P] [--text-color #rrggbb] [--size-percent N] [--sticky] [--no-frame] [--hide-after SECONDS] [--pane P] [--pane-id ID]` ·

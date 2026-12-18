@@ -2410,6 +2410,21 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(response.Result!.App!.Version));
     }
 
+    // upstream HtmlOverlayRegistry.dispatch: a page's request runs through what the pipe runs
+    [Fact]
+    public async Task A_page_request_runs_through_the_pipe_dispatch()
+    {
+        using var application = CreateApplication();
+        application.Start();
+
+        var version = await application.DispatchPageRequestAsync(new ControlRequest { Cmd = Command.Version });
+        var seam = await application.DispatchPageRequestAsync(new ControlRequest { Cmd = Command.DebugAppearance });
+
+        Assert.True(version.Ok, version.Error);
+        Assert.False(string.IsNullOrWhiteSpace(version.Result!.App!.Version));
+        Assert.Equal(new ControlResponse { Ok = false, Error = "debug.appearance is a UI-test-only seam" }, seam);
+    }
+
     [Fact]
     public void Version_omits_installed_when_the_executable_on_disk_is_the_running_build()
     {

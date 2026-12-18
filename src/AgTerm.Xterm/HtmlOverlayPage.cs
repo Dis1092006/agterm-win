@@ -40,6 +40,8 @@ public sealed class HtmlOverlayPage
 
     private double _zoom;
 
+    private readonly HtmlBridgeContext _bridge;
+
     private readonly Func<string, Task<(ImageProbe? Probe, string? Failure)>> _readImage;
     private readonly Func<string, Task<(MarkdownProbe? Probe, string? Failure)>> _readMarkdown;
     // a picture or a markdown file is read off the UI thread; a result is applied only while this still
@@ -51,9 +53,11 @@ public sealed class HtmlOverlayPage
     public HtmlOverlayPage(HtmlOverlay overlay, IHtmlPageStore store, IHtmlPageView view, IHtmlBrowser browser,
                            HtmlOverlayTheme theme, string? backgroundColor, double zoom = 1,
                            Func<string, Task<(ImageProbe? Probe, string? Failure)>>? readImage = null,
-                           Func<string, Task<(MarkdownProbe? Probe, string? Failure)>>? readMarkdown = null)
+                           Func<string, Task<(MarkdownProbe? Probe, string? Failure)>>? readMarkdown = null,
+                           HtmlBridgeContext? bridge = null)
     {
         _overlay = overlay;
+        _bridge = bridge ?? new HtmlBridgeContext();
         _store = store;
         _browser = browser;
         _theme = theme;
@@ -127,6 +131,9 @@ public sealed class HtmlOverlayPage
     // a web page is styled against its own look: it gets the theme's variables, never its colors
     private bool Themed => FileSource is not null || _overlay.Source is HtmlSource.Markdown;
 
+    // only a page its author wrote drives the control API; a markdown file comes from untrusted output
+    private bool Bridged => FileSource is not null;
+
     /// <summary>Configures the view and loads the page.</summary>
     public async Task StartAsync()
     {
@@ -134,7 +141,58 @@ public sealed class HtmlOverlayPage
         if (FileSource?.GrantRoot is { } grant) View.MapVirtualHost(VirtualHost(Id), grant);
         await View.SetDocumentScriptAsync(DocumentScript());
         if (IsClosed) return;
+        if (Bridged)
+        {
+            View.BridgeRequested += OnBridgeRequested;
+            await View.StartBridgeAsync(HtmlPageBridgeScripts.Adapter,
+                                        _overlay.Javascript ? HtmlPageBridgeScripts.Helper : null);
+            if (IsClosed) return;
+        }
         LoadOriginal();
+    }
+
+    // upstream handleBridgeRequest: every request is answered once. The page is found where it sits now,
+    // so a request after a move acts from its new place, and a page out of its slot is refused before
+    // anything runs.
+    private async void OnBridgeRequested(HtmlBridgeMessage message)
+    {
+        try
+        {
+            var (result, error) = await AnswerAsync(message);
+            message.Reply(result, error);
+        }
+        catch (Exception e)
+        {
+            message.Reply(null, e.Message);
+        }
+    }
+
+    private async Task<(string? Result, string? Error)> AnswerAsync(HtmlBridgeMessage message)
+    {
+        if (!message.MainFrame) return (null, "requests from frames are refused");
+        var session = IsClosed ? null : await _store.SlotSessionAsync(Id);
+        if (session is null) return (null, "page closed");
+        var body = Encoding.UTF8.GetBytes(message.Body);
+        if (!IsJsonObject(body)) return (null, "invalid request");
+        var built = HtmlBridge.Request(body, new HtmlBridgePage(_bridge.Window, session.Value));
+        if (built.Request is not { } request) return (null, built.Error);
+        if (_bridge.Dispatch is not { } dispatch) return (null, "control is unavailable");
+        var response = await dispatch(request);
+        if (!response.Ok) return (null, response.Error ?? "request failed");
+        return (response.Result is { } value ? ControlJson.Serialize(value) : "{}", null);
+    }
+
+    private static bool IsJsonObject(byte[] json)
+    {
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
     }
 
     // the theme, then the zoom, which at actual size adds nothing
@@ -244,6 +302,7 @@ public sealed class HtmlOverlayPage
         View.ProcessFailed -= OnProcessFailed;
         View.UserInput -= OnUserInput;
         View.CloseRequested -= OnCloseRequested;
+        View.BridgeRequested -= OnBridgeRequested;
         View.Stop();
         View.Close();
     }

@@ -72,6 +72,38 @@ public sealed class WinRtHtmlPageView : IHtmlPageView
     public event Action? ProcessFailed;
     public event Action? UserInput;
     public event Action? CloseRequested;
+    public event Action<HtmlBridgeMessage>? BridgeRequested;
+
+    private HtmlProtocolBridge? _bridge;
+
+    public Task StartBridgeAsync(string adapter, string? helper)
+    {
+        _bridge = new HtmlProtocolBridge(
+            (method, parameters) => _core.CallDevToolsProtocolMethodAsync(method, parameters).AsTask(),
+            (name, handler) => EventSubscription.Hook(_core.GetDevToolsProtocolEventReceiver(name), handler));
+        _bridge.Requested += message => BridgeRequested?.Invoke(message);
+        return _bridge.StartAsync(adapter, helper);
+    }
+
+    // holds the receiver: a collected receiver frees the native one while its event is hooked
+    private sealed class EventSubscription : IDisposable
+    {
+        private readonly CoreWebView2DevToolsProtocolEventReceiver _receiver;
+        private readonly Windows.Foundation.TypedEventHandler<CoreWebView2,
+            CoreWebView2DevToolsProtocolEventReceivedEventArgs> _handler;
+
+        private EventSubscription(CoreWebView2DevToolsProtocolEventReceiver receiver, Action<string> handler)
+        {
+            _receiver = receiver;
+            _handler = (_, e) => handler(e.ParameterObjectAsJson);
+            _receiver.DevToolsProtocolEventReceived += _handler;
+        }
+
+        public static IDisposable Hook(CoreWebView2DevToolsProtocolEventReceiver receiver, Action<string> handler) =>
+            new EventSubscription(receiver, handler);
+
+        public void Dispose() => _receiver.DevToolsProtocolEventReceived -= _handler;
+    }
 
     /// <summary>A key the user typed into the page, seen by the window's keyboard hook.</summary>
     public void NoteKeyInput() => UserInput?.Invoke();
@@ -169,6 +201,7 @@ public sealed class WinRtHtmlPageView : IHtmlPageView
 
     public void Close()
     {
+        _bridge?.Close();
         (_control.Parent as Panel)?.Children.Remove(_control);
         _control.Close();
     }

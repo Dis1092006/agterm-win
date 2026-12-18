@@ -1945,6 +1945,8 @@ public sealed partial class MainWindow : Window
     {
         var registry = new HtmlOverlayRegistry(host.HtmlPages, new AppHtmlBrowser(() => Content?.XamlRoot, _contentDialogs),
             background => HtmlPageTheme.From(_rendererSettings, background));
+        registry.Bridge.Window = _windowId.ToString("D").ToUpperInvariant();
+        registry.Bridge.Dispatch = _applicationHost.DispatchPageRequestAsync;
         _htmlPages = registry;
         TrackDisplayScale(host);
         // a page made before the next settings apply opens at the saved zoom

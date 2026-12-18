@@ -54,6 +54,36 @@ public sealed class Win32HtmlPageView : IHtmlPageView
     public event Action? ProcessFailed;
     public event Action? UserInput;
     public event Action? CloseRequested;
+    public event Action<HtmlBridgeMessage>? BridgeRequested;
+
+    private HtmlProtocolBridge? _bridge;
+
+    public Task StartBridgeAsync(string adapter, string? helper)
+    {
+        _bridge = new HtmlProtocolBridge(
+            (method, parameters) => _core.CallDevToolsProtocolMethodAsync(method, parameters),
+            (name, handler) => EventSubscription.Hook(_core.GetDevToolsProtocolEventReceiver(name), handler));
+        _bridge.Requested += message => BridgeRequested?.Invoke(message);
+        return _bridge.StartAsync(adapter, helper);
+    }
+
+    private sealed class EventSubscription : IDisposable
+    {
+        private readonly CoreWebView2DevToolsProtocolEventReceiver _receiver;
+        private readonly EventHandler<CoreWebView2DevToolsProtocolEventReceivedEventArgs> _handler;
+
+        private EventSubscription(CoreWebView2DevToolsProtocolEventReceiver receiver, Action<string> handler)
+        {
+            _receiver = receiver;
+            _handler = (_, e) => handler(e.ParameterObjectAsJson);
+            _receiver.DevToolsProtocolEventReceived += _handler;
+        }
+
+        public static IDisposable Hook(CoreWebView2DevToolsProtocolEventReceiver receiver, Action<string> handler) =>
+            new EventSubscription(receiver, handler);
+
+        public void Dispose() => _receiver.DevToolsProtocolEventReceived -= _handler;
+    }
 
     public CoreWebView2 Core => _core;
 
@@ -150,7 +180,11 @@ public sealed class Win32HtmlPageView : IHtmlPageView
         if (!_control.IsDisposed) _core.Stop();
     }
 
-    public void Close() => _control.Dispose();
+    public void Close()
+    {
+        if (!_control.IsDisposed) _bridge?.Close();
+        _control.Dispose();
+    }
 
     public void RaiseUserInput() => UserInput?.Invoke();
 
