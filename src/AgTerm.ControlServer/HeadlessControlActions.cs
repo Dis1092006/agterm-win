@@ -1782,8 +1782,21 @@ public sealed partial class HeadlessControlActions : IControlActions
         });
     }
 
-    public ControlResponse PasteSession(string? target, string? window) =>
-        SurfaceBindingAction(target, window, surface => surface.Paste());
+    public ControlResponse PasteSession(string? target, string? window, StatusPane? pane)
+    {
+        if (pane is null or StatusPane.Left)
+            return SurfaceBindingAction(target, window, surface => surface.Paste());
+        return ResolveSession(target, window, (store, id) =>
+        {
+            var session = store.SessionWithId(id);
+            var surface = pane == StatusPane.Right ? session?.SplitSurface : session?.ScratchSurface;
+            if (surface is null)
+                return Err(pane == StatusPane.Right ? "session has no split pane" : "session has no scratch terminal");
+            if (surface is not IHeadlessSurface headless || !headless.Paste())
+                return Err("session not realized");
+            return OkId(id);
+        });
+    }
 
     public ControlResponse SelectAllSession(string? target, string? window) =>
         SurfaceBindingAction(target, window, surface =>

@@ -327,7 +327,8 @@ omitted when expanded).
   active one (see Addressing).
 - `copy` — print the session's selected text (does NOT touch the system clipboard).
 - `paste` — paste the system clipboard into the session (the socket analogue of Ctrl+V / Ctrl+Shift+V;
-  read it back with `session text`).
+  read it back with `session text`). `--pane left|right|scratch` picks the pane, with the usual role and
+  position aliases; omitted is the main pane.
 - `select-all` — select the session's entire terminal buffer (read the
   selection back with `session copy`).
 - `text [--all] [--lines N] [--pane left|right|scratch]` — print the session buffer as plain text. Default

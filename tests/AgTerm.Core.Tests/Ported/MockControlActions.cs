@@ -104,7 +104,7 @@ public sealed class MockControlActions : IControlActions
         public sealed record QuickText(bool All, int? Lines) : Call;
         public sealed record SessionType(string? Target, string? Window, ControlSessionTypeOptions Options) : Call;
         public sealed record SessionCopy(string? Target, string? Window) : Call;
-        public sealed record SessionPaste(string? Target, string? Window) : Call;
+        public sealed record SessionPaste(string? Target, string? Window, StatusPane? Pane) : Call;
         public sealed record SessionSelectAll(string? Target, string? Window) : Call;
         public sealed record SessionSearch(string? Target, string? Window, string? Text, string? To) : Call;
         public sealed record OverlayOpen(string? Target, string? Window, ControlSessionOverlayOpenOptions Options) : Call;
@@ -657,9 +657,9 @@ public sealed class MockControlActions : IControlActions
         return NextSessionCopyResponse;
     }
 
-    public ControlResponse PasteSession(string? target, string? window)
+    public ControlResponse PasteSession(string? target, string? window, StatusPane? pane)
     {
-        Calls.Add(new Call.SessionPaste(target, window));
+        Calls.Add(new Call.SessionPaste(target, window, pane));
         return NextSessionPasteResponse;
     }
 

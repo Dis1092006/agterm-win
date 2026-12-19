@@ -92,7 +92,7 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 - `--pane-id` (the stable `$AGTERM_PANE_ID`) on `session type`, `session text`, `surface cursor`; `surfaces[].paneID` in `tree`; `result.pane` #698. Token `AGT_PANE_ID` #603. Port: done (`eab672be`, `cf31c5d4`, and `surface cursor` with `2279c722`).
 - An overlay on one pane: `--pane left|right` on `session overlay open|close|result`, `paneOverlays` in `tree` #343. Port: not done.
 - A background per pane: `session background ... --pane`, `paneBackgrounds` in `tree` and in the snapshot #647. Port: not done.
-- `session.paste --pane` #529. `surface.cursor` #451 (port: `surface.cursor` done, `2279c722`). `session.overlay.copy`, `session.overlay.text` #437. Port: not done for the rest of this line.
+- `session.paste --pane` #529 (port: done, `3e674c89`). `surface.cursor` #451 (port: `surface.cursor` done, `2279c722`). `session.overlay.copy`, `session.overlay.text` #437. Port: not done for the rest of this line.
 - Dashboard takes `id:left` and `id:right` #334. Port: not done. `dashboard` takes session ids only.
 - A double click on the divider sets the split to 50/50 #357. Port: done (A4b).
 

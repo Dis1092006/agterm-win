@@ -155,7 +155,9 @@ public interface IControlActions : IMessagePaneHost
     Task<ControlResponse> ReadQuickText(bool all, int? lines);
     Task<ControlResponse> TypeSession(string? target, string? window, ControlSessionTypeOptions options);
     ControlResponse CopySessionSelection(string? target, string? window);
-    ControlResponse PasteSession(string? target, string? window);
+    /// <summary>session.paste. A null pane is the main pane through AddressableSurface, which still reaches a
+    /// promoted split survivor; Right and Scratch name those panes directly.</summary>
+    ControlResponse PasteSession(string? target, string? window, StatusPane? pane);
     ControlResponse SelectAllSession(string? target, string? window);
     Task<ControlResponse> SearchSession(string? target, string? window, string? text, string? to);
     ControlResponse OpenSessionOverlay(string? target, string? window, ControlSessionOverlayOpenOptions options);

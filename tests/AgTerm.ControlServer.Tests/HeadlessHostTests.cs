@@ -561,6 +561,77 @@ public sealed class HeadlessHostTests : IDisposable
         Assert.Equal(0, parked.SelectAllCount);
     }
 
+    [Theory]
+    [InlineData(null, "left")]
+    [InlineData("left", "left")]
+    [InlineData("right", "right")]
+    [InlineData("split", "right")]
+    [InlineData("scratch", "scratch")]
+    public void SessionPasteGoesToThePaneItNames(string? pane, string expected)
+    {
+        var id = NewSplitSession(out var left, out var right);
+        var session = _host.Store.SessionWithId(Guid.Parse(id))!;
+        // the scratch is hidden: --pane scratch still reaches it.
+        var scratch = new FakeSurface { PaneToken = "scratch-tok" };
+        session.ScratchSurface = scratch;
+
+        var response = Send(new ControlRequest
+        {
+            Cmd = Command.SessionPaste, Target = id,
+            Args = pane is null ? null : new ControlArgs { Pane = pane },
+        });
+
+        Assert.True(response.Ok, response.Error);
+        Assert.Equal(id, response.Result?.Id);
+        Assert.Null(response.Result?.Pane);
+        var counts = new Dictionary<string, int>
+        {
+            ["left"] = left.PasteCount, ["right"] = right.PasteCount, ["scratch"] = scratch.PasteCount,
+        };
+        Assert.Equal(1, counts[expected]);
+        Assert.Equal(1, counts.Values.Sum());
+    }
+
+    [Fact]
+    public void SessionPasteIntoAPaneThatIsNotThereNamesTheMissingPane()
+    {
+        var id = NewSession();
+        var main = new FakeSurface();
+        _host.Store.SessionWithId(Guid.Parse(id))!.Surface = main;
+
+        var split = Send(new ControlRequest
+        {
+            Cmd = Command.SessionPaste, Target = id, Args = new ControlArgs { Pane = "right" },
+        });
+        var scratch = Send(new ControlRequest
+        {
+            Cmd = Command.SessionPaste, Target = id, Args = new ControlArgs { Pane = "scratch" },
+        });
+
+        Assert.False(split.Ok);
+        Assert.Equal("session has no split pane", split.Error);
+        Assert.False(scratch.Ok);
+        Assert.Equal("session has no scratch terminal", scratch.Error);
+        Assert.Equal(0, main.PasteCount);
+    }
+
+    [Fact]
+    public void SessionPasteIntoAnUnrealizedSplitReportsNotRealized()
+    {
+        var id = NewSplitSession(out var left, out var right);
+        right.Realized = false;
+
+        var response = Send(new ControlRequest
+        {
+            Cmd = Command.SessionPaste, Target = id, Args = new ControlArgs { Pane = "right" },
+        });
+
+        Assert.False(response.Ok);
+        Assert.Equal("session not realized", response.Error);
+        Assert.Equal(0, right.PasteCount);
+        Assert.Equal(0, left.PasteCount);
+    }
+
     [Fact]
     public void WindowZoomReturnsThePinnedHeadlessError()
     {
