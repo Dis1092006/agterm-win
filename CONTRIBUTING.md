@@ -41,7 +41,7 @@ All three must pass with 0 warnings before you send a PR. `Directory.Build.props
 
 The live tests in `tests/AgTerm.Xterm.Tests` start real ConPTY shells and a real WebView2. They run as part of `dotnet test`.
 
-For manual checks, run an isolated instance with its own `AGTERM_STATE_DIR`, so it does not touch your real workspaces. The [Running](README.md#running) section of the README shows how. It also covers publishing and Rider.
+For manual checks, run an isolated instance with its own `AGTERM_STATE_DIR`, so it does not touch your real workspaces. The [Development](README.md#development) section of the README shows how. It also covers publishing and Rider.
 
 ## AI-assisted contributions
 

@@ -4,7 +4,36 @@ An unofficial Windows port of [umputun/agterm](https://github.com/umputun/agterm
 
 This is not a fork. agterm is a native macOS app in Swift; this repository re-implements its design and its wire contract in .NET. It is not maintained by the agterm author: report Windows bugs and requests in [this repository's issues](https://github.com/Dis1092006/agterm-win/issues), not in umputun/agterm. Read [CONTRIBUTING.md](CONTRIBUTING.md) before you send a pull request.
 
-**Status:** used daily by the author. There are no binary releases yet: build it from source (see [Running](#running)).
+**Status:** used daily by the author. There are no binary releases yet: build it from source (see [Quick start](#quick-start)).
+
+## Quick start
+
+You need:
+
+- Windows 11 on x64.
+- The .NET SDK 10.0.400 or a later feature band of .NET 10. A .NET 11 SDK alone does not build it.
+- Visual Studio 2022 or later with the "Desktop development with C++" workload. `agtermctl` is built with Native AOT, and AOT needs the C++ tools. Without them the build fails at its last step.
+
+Run from the root of the clone:
+
+```powershell
+dotnet build "publish.proj"
+& ".\artifacts\publish\agterm-win\release_x64\agterm-win.exe"
+```
+
+The first command puts the app and `agtermctl.exe` into `artifacts\publish\agterm-win\release_x64\`. Keep the files of that folder together. Close the app before you build again: a running app keeps its files locked.
+
+Nothing needs to be set up in `~\.agterm-win`. The app creates it on first start.
+
+Set up your agents (Claude Code, Codex, Copilot CLI) before the next steps. Some installers skip an agent whose configuration folder is not there yet.
+
+Then open the Help button (?) in the title bar and run:
+
+- Install Command Line Tool: adds `agtermctl` to your user PATH. New panes in agterm-win and shells started from the Start menu see it. A shell started from one that was already open keeps the old PATH.
+- Install Agent Skill: lets Claude Code, Codex and Copilot CLI drive the terminal (see [Agent skill](#agent-skill)).
+- Install Agent Status Hooks: the sidebar shows when Claude Code, Copilot CLI or Pi is working, waiting or done.
+
+To get agent sessions back after a restart, open Settings > General and turn on "Restore running commands on restart" and "Resume agent sessions after restart". The hint under the second setting shows which agents got the hooks and which ones will not resume. Agents with the hooks that start after that come back with the same session. For an agent you set up later, turn the setting off and on again, or restart agterm-win. [Agent sessions after a restart](#agent-sessions-after-a-restart) has the details for Codex.
 
 ## Parity policy (strict)
 
@@ -66,7 +95,7 @@ plugins/agterm/            the agent skill, packaged as a plugin
 See the portable spec (`docs/agterm-windows-spec.md`) for the full data model, protocol, and keymap format
 that drive the implementation. The spec is written in Russian; the upstream catalogs in `docs/upstream/` are in English.
 
-## Running
+## Development
 
 `AgTerm.App` is a WinUI 3 app, **unpackaged + self-contained** (`WindowsPackageType=None`,
 `WindowsAppSDKSelfContained=true`): a plain exe, no MSIX and no Windows App SDK runtime install
@@ -165,7 +194,7 @@ Use one of them, not both. With both, the agent loads two copies of the skill.
 
 ## Agent sessions after a restart
 
-Turn on Settings > General > "Restore running commands on restart" and, under it, "Resume agent sessions after restart". A pane that ran Claude Code, Copilot CLI or Codex then comes back with the same agent session after agterm-win restarts. The second setting adds hooks to each agent it finds, and the hint under it shows the result. Codex asks to trust the new hooks the next time it starts. For Codex the setting also turns off its shared background server in `~\.codex\config.toml`, because hooks run there would pin the wrong pane; if one is already running, stop it once with `codex app-server daemon stop`.
+Turn on Settings > General > "Restore running commands on restart" and, under it, "Resume agent sessions after restart". A pane that ran Claude Code, Copilot CLI or Codex then comes back with the same agent session after agterm-win restarts. The second setting adds hooks to each agent it finds, and the hint under it shows the result. Codex asks to trust the new hooks the next time it starts. For Codex the setting also turns off its shared background server in `~\.codex\config.toml`, because hooks run there would pin the wrong pane; if one is already running, stop it once with `codex app-server daemon stop`. A `daemon_auto_start = true` that you set yourself in that file stays as it is, and the hint says Codex sessions are not resumed. Set it to `false`, then stop the running server.
 
 ## Hotkeys on Windows
 
