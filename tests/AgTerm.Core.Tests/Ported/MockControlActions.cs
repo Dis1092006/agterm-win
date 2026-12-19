@@ -112,6 +112,8 @@ public sealed class MockControlActions : IControlActions
         public sealed record OverlayResize(string? Target, string? Window, int? SizePercent) : Call;
         public sealed record OverlayPointResize(string? Target, string? Window, int? SizePercent, OverlayPointSize Points) : Call;
         public sealed record OverlayResult(string? Target, string? Window) : Call;
+        public sealed record OverlayCopy(string? Target, string? Window, OverlayPane? Pane) : Call;
+        public sealed record OverlayText(string? Target, string? Window, ControlSessionOverlayTextOptions Options) : Call;
     public sealed record OverlayVisibility(string? Target, string? Window, OverlayPane? Pane, OverlayVisibilityMode Mode) : Call;
         public sealed record OverlaySubmit(string? Target, string? Window, OverlayPane? Pane, string Value) : Call;
         public sealed record OverlayReload(string? Target, string? Window, OverlayPane? Pane, bool Current) : Call;
@@ -192,6 +194,8 @@ public sealed class MockControlActions : IControlActions
     public ControlResponse NextOverlayCloseResponse = new() { Ok = true };
     public ControlResponse NextOverlayResizeResponse = new() { Ok = true };
     public ControlResponse NextOverlayResultResponse = new() { Ok = true };
+    public ControlResponse NextOverlayCopyResponse = new() { Ok = true };
+    public ControlResponse NextOverlayTextResponse = new() { Ok = true };
     public ControlResponse NextOverlayVisibilityResponse = new() { Ok = true };
     public ControlResponse NextOverlayReloadResponse = new() { Ok = true };
     public ControlResponse NextOverlaySubmitResponse = new() { Ok = true };
@@ -703,6 +707,18 @@ public sealed class MockControlActions : IControlActions
     {
         Calls.Add(new Call.OverlayResult(target, window));
         return NextOverlayResultResponse;
+    }
+
+    public ControlResponse CopySessionOverlaySelection(string? target, string? window, OverlayPane? pane)
+    {
+        Calls.Add(new Call.OverlayCopy(target, window, pane));
+        return NextOverlayCopyResponse;
+    }
+
+    public ControlResponse ReadSessionOverlayText(string? target, string? window, ControlSessionOverlayTextOptions options)
+    {
+        Calls.Add(new Call.OverlayText(target, window, options));
+        return NextOverlayTextResponse;
     }
 
     public ControlResponse SetSessionOverlayVisibility(string? target, string? window, OverlayPane? pane, OverlayVisibilityMode mode)

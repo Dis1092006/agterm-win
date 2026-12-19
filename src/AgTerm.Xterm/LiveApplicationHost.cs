@@ -2133,6 +2133,8 @@ public sealed partial class LiveApplicationHost : IDisposable
         or Command.SessionOverlayResize
         or Command.SessionOverlayResult
         or Command.SessionOverlaySubmit
+        or Command.SessionOverlayCopy
+        or Command.SessionOverlayText
         or Command.SessionOverlayHide
         or Command.SessionOverlayShow
         or Command.SessionOverlayToggle

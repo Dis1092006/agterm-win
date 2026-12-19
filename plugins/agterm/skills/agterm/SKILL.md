@@ -382,7 +382,18 @@ omitted when expanded).
   `overlay resize (--size-percent N [--width PT] [--height PT] | --width PT [--height PT] | --height PT | --full)` ·
   `overlay close` ·
   `overlay hide|show|toggle [--pane left|right]` ·
-  `overlay result` — run a program on top of a session; `--block` waits and exits with its status.
+  `overlay result` ·
+  `overlay copy [--pane left|right]` ·
+  `overlay text [--all] [--lines N] [--pane left|right]` — run a program on top of a session; `--block`
+  waits and exits with its status.
+  `overlay copy` returns the selection made INSIDE the overlay and `overlay text` its terminal buffer:
+  `session copy` and `session text` both address the pane the overlay COVERS, so a selection made in the
+  overlay reads there as `no selection` and `session text --pane right` returns the shell underneath.
+  Reach for them when the read is NOT chord-driven — polling from outside, or reading some time after the
+  fact. A chord already gets the firing surface's selection in `$env:AGT_SELECTION`, the overlay's
+  included, so a custom command should use that rather than a later pipe read.
+  `overlay text` returns a TUI's drawn screen wrapped as rendered — for a program's OUTPUT, still prefer
+  its own output file.
   `overlay hide` hides the overlay without closing it (Ctrl+Shift+J for the user): the program keeps
   running, `--block` keeps waiting, and the slot stays taken, so `overlay open` or `session hud` there
   fails with `overlay hidden` until it is shown or closed. `toggle` answers `hidden` or `shown`.
