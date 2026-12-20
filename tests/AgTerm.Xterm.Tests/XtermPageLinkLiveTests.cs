@@ -161,6 +161,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     [InlineData("`cat inbox\\x.md` extra", @"inbox\x.md")]
     [InlineData("Revert \"Fix src/foo.cs\"", "src/foo.cs")]
     [InlineData("\"docs\\O'Brien notes.md\" extra", @"docs\O'Brien notes.md")]
+    [InlineData("\"docs\\Release notes, draft.md\" extra", @"docs\Release notes, draft.md")]
     [InlineData(@"don't open inbox\x.md, it's old", @"inbox\x.md")]
     public async Task The_matcher_detects_relative_paths(string text, string expected) =>
         Assert.Equal(new[] { expected }, await MatchedTextsAsync(text));
@@ -195,13 +196,16 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     public async Task The_matcher_skips_text_that_is_not_relative(string text) =>
         Assert.Empty(await MatchedTextsAsync(text));
 
-    [Fact]
-    public async Task A_line_of_many_relative_paths_is_matched_in_linear_time()
+    [Theory]
+    [InlineData("")]
+    [InlineData("\"")]
+    public async Task A_line_of_many_relative_paths_is_matched_in_linear_time(string quote)
     {
         var (_, view) = await BootAsync("");
-        var result = await EvalAsync(view, """
+        var result = await EvalAsync(view, $$"""
             (() => {
-              const text = Array.from({ length: 20000 }, (_, i) => "d" + i + "/f.cs").join(" ");
+              const quote = {{JsonSerializer.Serialize(quote)}};
+              const text = Array.from({ length: 20000 }, (_, i) => quote + "d" + i + "/f.cs" + quote).join(" ");
               const started = performance.now();
               const count = terminalLinkMatches(text).length;
               return { count, ms: performance.now() - started };

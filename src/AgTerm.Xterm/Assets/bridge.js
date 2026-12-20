@@ -3120,13 +3120,25 @@ function insideMatch(matches, index) {
   return matches.some(link => index >= link.start && index < link.end);
 }
 
+// A comma or semicolon that a relative path follows separates a list; in "notes, draft.md" it is a name.
+const TERMINAL_RELATIVE_LIST_RE = /[,;]\s+[^\s\\/:"'`<>|?*~(\[][^\s\\/:"'`<>|?*]*[\\/]/u;
+
 // A quoted phrase such as `cat inbox\x.md` or a list such as "src/a.cs, docs/b.cs" is prose, not a
-// path: the paths in it are found on their own.
-function isQuotedRelativePath(matches, start, content) {
+// path: the paths in it are found on their own. nextStart is where the next earlier link starts.
+function isQuotedRelativePath(start, content, nextStart) {
   const separator = content.search(/[\\/]/u);
   return isRelativeSpelling(content) && !/\s/u.test(content.slice(0, separator))
-    && !/[,;]\s/u.test(content)
-    && !matches.some(link => link.start >= start && link.start < start + content.length);
+    && !TERMINAL_RELATIVE_LIST_RE.test(content) && nextStart >= start + content.length;
+}
+
+// Walks links sorted by start for tokens that come in start order: each link is passed once.
+function earlierLinks(matches) {
+  const sorted = matches.slice().sort((a, b) => a.start - b.start);
+  let next = 0;
+  return start => {
+    while (next < sorted.length && sorted[next].end <= start) next++;
+    return sorted[next];
+  };
 }
 
 // prefixLength is the part of the path that is always kept: a drive, or a relative first segment, with
@@ -3207,18 +3219,19 @@ function terminalLinkMatches(text) {
     if (end > start + 2)
       matches.push({ start, end, text: text.slice(start, end), allowPathFallback: !quoted });
   }
+  const beforeQuoted = earlierLinks(matches);
   for (const match of text.matchAll(TERMINAL_QUOTED_RE)) {
     const start = match.index + 1;
-    if (!insideMatch(matches, start) && isQuotedRelativePath(matches, start, match[2]))
+    const following = beforeQuoted(start);
+    if (!(following && following.start <= start)
+        && isQuotedRelativePath(start, match[2], following ? following.start : text.length))
       matches.push({ start, end: start + match[2].length, text: match[2], allowPathFallback: false });
   }
-  const earlier = matches.slice().sort((a, b) => a.start - b.start);
-  let next = 0;
+  const beforeRelative = earlierLinks(matches);
   let lastEnd = 0;
   for (const match of text.matchAll(TERMINAL_RELATIVE_RE)) {
     const start = match.index;
-    while (next < earlier.length && earlier[next].end <= start) next++;
-    const following = earlier[next];
+    const following = beforeRelative(start);
     if (start < lastEnd || (following && following.start <= start)) continue;
     const end = relativePathEnd(text, start, match[0].length, following ? following.start : text.length);
     if (end > start + match[0].length) {

@@ -114,7 +114,7 @@ public class XtermPageLinkTests
         Assert.Contains("page.PaneCwd(paneId)", source, StringComparison.Ordinal);
         Assert.Contains("LinkCwdAsync(paneId, paneCwd)", source, StringComparison.Ordinal);
         var paneSource = File.ReadAllText(Path.Combine(directory.FullName, "src", "AgTerm.Xterm", "TerminalPane.cs"));
-        Assert.Contains("terminal.SetStartDirectory(options.Cwd)", paneSource, StringComparison.Ordinal);
+        Assert.Contains("terminal.SetStartDirectory(options.Cwd ?? Environment.CurrentDirectory)", paneSource, StringComparison.Ordinal);
         Assert.Contains("LinkPolicy.IsRelativeSpelling(target)", source, StringComparison.Ordinal);
         Assert.Contains("host.ShowImageLinkAsync(paneId, path)", source, StringComparison.Ordinal);
         Assert.Contains("host.ShowMarkdownLinkAsync(paneId, path)", source, StringComparison.Ordinal);
