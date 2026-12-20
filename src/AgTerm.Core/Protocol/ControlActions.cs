@@ -167,6 +167,10 @@ public interface IControlActions : IMessagePaneHost
     /// overrides whole, without one only the given axes of a floating overlay change.</summary>
     ControlResponse ResizeSessionOverlay(string? target, string? window, int? sizePercent, OverlayPointSize points);
     ControlResponse SessionOverlayResult(string? target, string? window);
+    /// <summary>session.overlay.copy: the selection inside the overlay, not the pane under it.</summary>
+    ControlResponse CopySessionOverlaySelection(string? target, string? window, OverlayPane? pane);
+    /// <summary>session.overlay.text: the overlay's terminal buffer as plain text.</summary>
+    ControlResponse ReadSessionOverlayText(string? target, string? window, ControlSessionOverlayTextOptions options);
     /// <summary>Answers the page in the overlay slot with value and closes it, as the page would.</summary>
     ControlResponse SubmitSessionOverlay(string? target, string? window, OverlayPane? pane, string value);
     /// <summary>Hides, shows or toggles the session's overlays, or one pane's; a hidden overlay keeps running.</summary>
@@ -237,3 +241,6 @@ public sealed record ControlSessionOverlayOpenOptions(
 public sealed record ControlSessionBackgroundOptions(BackgroundWatermark? Watermark);
 
 public sealed record ControlSessionTextOptions(string? Pane, bool All, int? Lines, string? PaneId = null);
+
+/// <summary>A null Pane is the session-wide overlay.</summary>
+public sealed record ControlSessionOverlayTextOptions(OverlayPane? Pane, bool All, int? Lines);

@@ -468,6 +468,33 @@ agtermctl session type $'./deploy.ps1\n' --pane scratch   # run it in the scratc
 agtermctl session text --pane scratch --all              # read the result back
 ```
 
+## Read what the user highlighted inside an overlay
+
+`session copy` and `session text` address the pane the overlay COVERS, so a selection the user made in
+the overlay reads as `no selection` there and `session text --pane right` returns the shell underneath.
+`session overlay copy`/`text` read the covering surface instead:
+
+```powershell
+agtermctl session overlay copy --target $env:AGTERM_SESSION_ID --json   # result.text = the overlay's selection
+agtermctl session overlay text --target $env:AGTERM_SESSION_ID --lines 40
+```
+
+Both take the overlay family's `--pane left|right` for a pane-scoped overlay; omit it for the
+session-wide one.
+
+A chord bound to a custom command gets this for free — `$env:AGT_SELECTION` already carries the selection
+of the surface the chord fired in, the overlay included, while `$env:AGT_PANE` keeps naming the pane
+underneath so the reply routes back with `session type --pane`:
+
+```powershell
+# keymap.conf: command "note" ctrl+a>n ...
+Set-Content "$env:TEMP\note.txt" $env:AGT_SELECTION
+agtermctl session type "see $env:TEMP\note.txt" --target $env:AGT_SESSION_ID --pane $env:AGT_PANE
+```
+
+Reach for `session overlay copy` when the read is NOT chord-driven — an agent polling from outside, or a
+script that needs the selection some time after the fact.
+
 ## Search the terminal scrollback
 
 `session search` opens a search bar over the focused terminal and highlights matches in the live

@@ -16,7 +16,7 @@ public class CommandTests
     {
         var wires = PortCommands().ToList();
 
-        Assert.Equal(111, wires.Count);
+        Assert.Equal(113, wires.Count);
         foreach (var wire in wires)
         {
             var cmd = JsonSerializer.Deserialize<Command>($"\"{wire}\"", ControlJson.Options);
@@ -46,6 +46,8 @@ public class CommandTests
     [InlineData("events.read", Command.EventsRead)]
     [InlineData("session.selectall", Command.SessionSelectAll)]
     [InlineData("session.overlay.result", Command.SessionOverlayResult)]
+    [InlineData("session.overlay.copy", Command.SessionOverlayCopy)]
+    [InlineData("session.overlay.text", Command.SessionOverlayText)]
     [InlineData("debug.appearance", Command.DebugAppearance)]
     public void KnownWireStringsDecode(string wire, Command expected)
     {

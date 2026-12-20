@@ -2539,6 +2539,93 @@ public class ControlDispatcherTests
         }, actions.Calls);
     }
 
+    // upstream 85a07bbf ControlDispatcherOverlayTests
+    [Fact]
+    public async Task SessionOverlayCopyRoutesTargetWindowAndPaneAndEchoesActionResponse()
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+        actions.NextOverlayCopyResponse = Ok(new ControlResult { Text = "picked" });
+
+        var scoped = await dispatcher.Dispatch(new ControlRequest
+        {
+            Cmd = Command.SessionOverlayCopy, Target = "session", Args = new ControlArgs { Window = "win", Pane = "split" },
+        });
+        var sessionWide = await dispatcher.Dispatch(new ControlRequest { Cmd = Command.SessionOverlayCopy, Target = "session" });
+
+        ExpectResponse(Ok(new ControlResult { Text = "picked" }), scoped);
+        ExpectResponse(Ok(new ControlResult { Text = "picked" }), sessionWide);
+        Assert.Equal(new MockControlActions.Call[]
+        {
+            new MockControlActions.Call.OverlayCopy("session", "win", OverlayPane.Right),
+            new MockControlActions.Call.OverlayCopy("session", null, null),
+        }, actions.Calls);
+    }
+
+    [Fact]
+    public async Task SessionOverlayTextRoutesExtentPaneAndWindow()
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+
+        await dispatcher.Dispatch(new ControlRequest
+        {
+            Cmd = Command.SessionOverlayText, Target = "session",
+            Args = new ControlArgs { Window = "win", Pane = "primary", All = true },
+        });
+        await dispatcher.Dispatch(new ControlRequest
+        {
+            Cmd = Command.SessionOverlayText, Target = "session", Args = new ControlArgs { Lines = 12 },
+        });
+        await dispatcher.Dispatch(new ControlRequest { Cmd = Command.SessionOverlayText, Target = "session" });
+
+        Assert.Equal(new MockControlActions.Call[]
+        {
+            new MockControlActions.Call.OverlayText("session", "win", new ControlSessionOverlayTextOptions(OverlayPane.Left, true, null)),
+            new MockControlActions.Call.OverlayText("session", null, new ControlSessionOverlayTextOptions(null, false, 12)),
+            new MockControlActions.Call.OverlayText("session", null, new ControlSessionOverlayTextOptions(null, false, null)),
+        }, actions.Calls);
+    }
+
+    [Theory]
+    [InlineData(true, 5, null, "use either --all or --lines, not both")]
+    [InlineData(false, 0, null, "--lines must be greater than 0")]
+    [InlineData(false, -3, null, "--lines must be greater than 0")]
+    [InlineData(true, 5, "scratch", "use either --all or --lines, not both")]
+    [InlineData(false, null, "scratch", "session.overlay: --pane must be left or right")]
+    [InlineData(false, null, "middle", "session.overlay: --pane must be left or right")]
+    public async Task SessionOverlayTextRejectsTheExtentBeforeThePane(bool all, int? lines, string? pane, string error)
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+
+        var response = await dispatcher.Dispatch(new ControlRequest
+        {
+            Cmd = Command.SessionOverlayText, Target = "session",
+            Args = new ControlArgs { All = all ? true : null, Lines = lines, Pane = pane },
+        });
+
+        ExpectResponse(Err(error), response);
+        Assert.Empty(actions.Calls);
+    }
+
+    [Theory]
+    [InlineData("scratch")]
+    [InlineData("middle")]
+    public async Task SessionOverlayCopyRejectsAnInvalidPaneBeforeTheHost(string pane)
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+
+        var response = await dispatcher.Dispatch(new ControlRequest
+        {
+            Cmd = Command.SessionOverlayCopy, Target = "session", Args = new ControlArgs { Pane = pane },
+        });
+
+        ExpectResponse(Err(PaneOverlayError.InvalidPane), response);
+        Assert.Empty(actions.Calls);
+    }
+
     [Fact]
     public async Task SessionOverlayResizeRoutesSizePercentAndWindow()
     {

@@ -2124,6 +2124,103 @@ internal static class SessionCommands
                 Args = Client.WithWindow(new ControlArgs { Pane = Pane, To = Step }),
             };
         }
+
+        internal sealed class Copy : IRequestCommand
+        {
+            public string? Pane { get; init; }
+            public required TargetOptions Target { get; init; }
+            public required ClientOptions Client { get; init; }
+            public IConnectionOptions Options => Client;
+
+            public void Validate() => ValidateOverlayPane(Pane);
+
+            public ControlRequest MakeRequest() => new()
+            {
+                Cmd = WireCommand.SessionOverlayCopy,
+                Target = Target.Target,
+                Args = Client.WithWindow(Pane is null ? null : new ControlArgs { Pane = Pane }),
+            };
+        }
+
+        internal sealed class Text : IRequestCommand
+        {
+            public bool All { get; init; }
+            public int? Lines { get; init; }
+            public string? Pane { get; init; }
+            public required TargetOptions Target { get; init; }
+            public required ClientOptions Client { get; init; }
+            public IConnectionOptions Options => Client;
+
+            // same order as the dispatcher, so the CLI and the pipe reject the same call the same way
+            public void Validate()
+            {
+                if (All && Lines is not null)
+                    throw new CliValidationException("use either --all or --lines, not both");
+                if (Lines is { } lines && lines <= 0)
+                    throw new CliValidationException("--lines must be greater than 0");
+                ValidateOverlayPane(Pane);
+            }
+
+            public ControlRequest MakeRequest() => new()
+            {
+                Cmd = WireCommand.SessionOverlayText,
+                Target = Target.Target,
+                Args = Client.WithWindow(new ControlArgs { Pane = Pane, All = All ? true : null, Lines = Lines }),
+            };
+        }
+    }
+
+    private const string OverlayPaneReadHelp =
+        "Read that split pane's overlay (primary/left/top or split/right/bottom); omit for the session-wide overlay.";
+
+    private static System.CommandLine.Command BuildOverlayCopy(CommandBindings bindings)
+    {
+        var cmd = new System.CommandLine.Command("copy",
+            "Print the selection made INSIDE the overlay (session copy reads the pane underneath).");
+        var pane = new Option<string?>("--pane") { Description = OverlayPaneReadHelp };
+        var target = new TargetOptions.Binder();
+        var options = new ClientOptions.Binder();
+        cmd.Options.Add(pane);
+        target.AddTo(cmd);
+        options.AddTo(cmd);
+        bindings.Register(cmd, result => new Overlay.Copy
+        {
+            Pane = result.GetValue(pane),
+            Target = target.Read(result),
+            Client = options.Read(result),
+        });
+        return cmd;
+    }
+
+    private static System.CommandLine.Command BuildOverlayText(CommandBindings bindings)
+    {
+        var cmd = new System.CommandLine.Command("text",
+            "Print the overlay's terminal buffer as plain text (a TUI's drawn screen, wrapped as rendered).");
+        var all = new Option<bool>("--all")
+        {
+            Description = "Read the full screen + scrollback instead of just the visible screen.",
+        };
+        var lines = new Option<int?>("--lines")
+        {
+            Description = "Keep only the last N lines of the full buffer.",
+        };
+        var pane = new Option<string?>("--pane") { Description = OverlayPaneReadHelp };
+        var target = new TargetOptions.Binder();
+        var options = new ClientOptions.Binder();
+        cmd.Options.Add(all);
+        cmd.Options.Add(lines);
+        cmd.Options.Add(pane);
+        target.AddTo(cmd);
+        options.AddTo(cmd);
+        bindings.Register(cmd, result => new Overlay.Text
+        {
+            All = result.GetValue(all),
+            Lines = result.GetValue(lines),
+            Pane = result.GetValue(pane),
+            Target = target.Read(result),
+            Client = options.Read(result),
+        });
+        return cmd;
     }
 
     private const string OverlayVisibilityScope =
@@ -2132,7 +2229,7 @@ internal static class SessionCommands
     private static System.CommandLine.Command BuildOverlay(CommandBindings bindings)
     {
         var overlay = new System.CommandLine.Command("overlay",
-            "Open, resize, or close an ephemeral overlay terminal on a session.");
+            "Open, read, resize, or close an ephemeral overlay terminal on a session.");
         overlay.Subcommands.Add(BuildOverlayOpen(bindings));
         overlay.Subcommands.Add(BuildOverlayClose(bindings));
         overlay.Subcommands.Add(BuildOverlayVisibility(bindings, "hide", WireCommand.SessionOverlayHide,
@@ -2149,6 +2246,8 @@ internal static class SessionCommands
         overlay.Subcommands.Add(BuildOverlayNavigate(bindings));
         overlay.Subcommands.Add(BuildOverlayResult(bindings));
         overlay.Subcommands.Add(BuildOverlaySubmit(bindings));
+        overlay.Subcommands.Add(BuildOverlayCopy(bindings));
+        overlay.Subcommands.Add(BuildOverlayText(bindings));
         return overlay;
     }
 

@@ -2195,6 +2195,52 @@ public sealed partial class HeadlessControlActions : IControlActions
         });
     }
 
+    public ControlResponse CopySessionOverlaySelection(string? target, string? window, OverlayPane? pane) =>
+        ResolveSession(target, window, (store, id) =>
+        {
+            if (store.SessionWithId(id) is not { } session)
+                return Err("no such session");
+            if (OverlayReadSurface(session, pane, out var surface) is { } rejected)
+                return rejected;
+            var text = surface!.SelectedText;
+            if (string.IsNullOrEmpty(text))
+                return Err("no selection");
+            return new ControlResponse { Ok = true, Result = new ControlResult { Text = text } };
+        });
+
+    public ControlResponse ReadSessionOverlayText(string? target, string? window,
+                                                  ControlSessionOverlayTextOptions options) =>
+        ResolveSession(target, window, (store, id) =>
+        {
+            if (store.SessionWithId(id) is not { } session)
+                return Err("no such session");
+            if (OverlayReadSurface(session, options.Pane, out var surface) is { } rejected)
+                return rejected;
+            if (surface!.ReadScreenText(options.All, options.Lines) is not { } text)
+                return Err("failed to read surface buffer");
+            return new ControlResponse { Ok = true, Result = new ControlResult { Text = text } };
+        });
+
+    /// <summary>The surface session.overlay.copy and .text read, or the refusal they return as is. A page
+    /// and a HUD hold the slot but have no terminal to read. The port has no pane overlays yet, so a pane
+    /// is never occupied.</summary>
+    private static ControlResponse? OverlayReadSurface(Session session, OverlayPane? pane, out IHeadlessSurface? surface)
+    {
+        surface = null;
+        if (session.HtmlCovers(pane))
+            return Err(OverlayHtmlError.NoRead);
+        if (pane is not null)
+            return Err("no overlay");
+        if (session.HudActive)
+            return Err(HudErrors.NoRead);
+        if (!session.OverlayActive)
+            return Err("no overlay");
+        if (session.OverlaySurface is not IHeadlessSurface view || !view.IsRealized)
+            return Err("overlay not realized");
+        surface = view;
+        return null;
+    }
+
     public ControlResponse SetSessionOverlayVisibility(string? target, string? window, OverlayPane? pane,
                                                       OverlayVisibilityMode mode) =>
         ResolveSession(target, window, (store, id) =>

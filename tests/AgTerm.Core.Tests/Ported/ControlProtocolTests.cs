@@ -91,6 +91,10 @@ public class ControlProtocolTests
             new ControlRequest { Cmd = Command.SessionOverlayResize, Target = "9f3c", Args = new ControlArgs { SizePercent = 60 } },
             new ControlRequest { Cmd = Command.SessionOverlayResize, Target = "9f3c", Args = new ControlArgs { Full = true } },
             new ControlRequest { Cmd = Command.SessionOverlayResult, Target = "9f3c" },
+            new ControlRequest { Cmd = Command.SessionOverlayCopy, Target = "9f3c" },
+            new ControlRequest { Cmd = Command.SessionOverlayCopy, Target = "9f3c", Args = new ControlArgs { Pane = "right" } },
+            new ControlRequest { Cmd = Command.SessionOverlayText, Target = "9f3c", Args = new ControlArgs { Pane = "left", All = true } },
+            new ControlRequest { Cmd = Command.SessionOverlayText, Target = "9f3c", Args = new ControlArgs { Lines = 20 } },
             new ControlRequest
             {
                 Cmd = Command.SurfaceZoom, Target = "surface:5E5B1C5B-75C5-49E6-8806-2C61D8D6BBA9:right",

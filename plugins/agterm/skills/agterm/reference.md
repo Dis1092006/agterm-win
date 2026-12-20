@@ -394,7 +394,9 @@ All are read-only projections of GUI state.
 - `session copy [--target] [--window W]` — returns `result.text` with the session's current selection.
   Wire: `session.copy`.
   Does NOT touch the system clipboard (pipe the returned text into another `session type`). No/empty
-  selection → `no selection` error. Selection is readable on any realized session regardless of focus.
+  selection → `no selection` error. Selection is readable on any realized session regardless of focus, but
+  always from the main PANE — a selection made in a covering overlay is `session overlay copy`'s, not this
+  command's.
 - `session paste [--pane left|right|scratch] [--target] [--window W]` — paste the Windows clipboard text
   into a pane of the session. Wire: `session.paste`. An empty clipboard pastes nothing. `--pane` also
   accepts the aliases `primary`/`top` for `left` and `split`/`bottom` for `right`. `right` is the split
@@ -420,7 +422,9 @@ All are read-only projections of GUI state.
   session's scratch terminal even while it is hidden (its buffer is kept alive; `session has no scratch
   terminal` when none opened); omit `--pane` for the visible pane (the scratch terminal when it covers the
   session, else the focused pane). NOTE: unlike
-  `session focus`, `--pane` here has NO `other` value — only `left`/`right`/`scratch`. A genuinely BLANK screen is
+  `session focus`, `--pane` here has NO `other` value — only `left`/`right`/`scratch`, and no overlay value:
+  every one of them reads the surface UNDER a covering overlay, whose buffer is `session overlay text`'s.
+  A genuinely BLANK screen is
   NOT an error (returns `ok` with an empty string, unlike `session copy`'s `no selection`), but a failed
   read IS an error (`failed to read surface buffer`). Pipe the text into `grep`/`fzf` to extract URLs,
   paths, etc.
@@ -726,6 +730,22 @@ All are read-only projections of GUI state.
   `session.overlay.submit` with `value`. Errors `no overlay`, `the overlay is not an html page`,
   `session.overlay.submit requires a value`. agterm-win has no pane overlays, so `--pane` always answers
   `no overlay`.
+- `session overlay copy [--pane left|right] [--target] [--window W]` — returns `result.text` with the
+  selection made INSIDE the overlay. Wire: `session.overlay.copy`. `session copy` cannot reach it: that one
+  addresses the pane the overlay covers, so a selection the user made in the overlay reads as
+  `no selection` there. Does NOT touch the system clipboard. Errors `no overlay` with nothing in the slot,
+  `overlay not realized` in the moment after `open` before its terminal is up, `no selection` when nothing
+  is selected, `no overlay to read: the slot holds a hud` for a HUD, whose text is agterm's own, and
+  `no overlay to read: the slot holds an html page` for a page. agterm-win has no pane overlays, so
+  `--pane` always answers `no overlay`.
+- `session overlay text [--all] [--lines N] [--pane left|right] [--target] [--window W]` — returns
+  `result.text` with the overlay's terminal buffer. Wire: `session.overlay.text`. `session text` reads the
+  surface UNDERNEATH — its `--pane right` returns the shell, not the program drawn over it. `--all` and
+  `--lines N` mean what they do on `session text` and are mutually exclusive. What comes back is a TUI's
+  DRAWN screen, wrapped as rendered, not the output the program would have printed — for output, prefer
+  the program's own output file. Errors `no overlay`, `overlay not realized`, and the HUD and html page
+  refusals as `session overlay copy` does, plus `failed to read surface buffer` on a real read failure. It
+  has no `no selection`: a blank realized screen is `ok` with an empty string.
 - `session overlay open --html FILE [--cwd DIR] [--navigation] [--js] [--chromeless] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
   — show a local HTML file in the overlay slot instead of running a program. Wire: `session.overlay.open`
   with `html` (and `navigation`, `javascript`, `chromeless`). The page shows over the session, full or floating, with a
@@ -1590,10 +1610,12 @@ environment form for any of them:
 - `{AGT_SESSION_NAME}` / `$env:AGT_SESSION_NAME` — the session's display name (its custom name, else the
   focused pane's terminal title, settable via OSC, else the folder name of its working directory).
 - `{AGT_SESSION_PWD}` / `$env:AGT_SESSION_PWD` — the focused pane's working directory. The command itself starts in that directory only when it is a directory here, else in the user profile directory, so a deleted directory does not stop it; the variable keeps the reported path either way.
-- `{AGT_SELECTION}` / `$env:AGT_SELECTION` — the current selection.
+- `{AGT_SELECTION}` / `$env:AGT_SELECTION` — the current selection of the surface the chord fired in, an
+  overlay's included.
 - `{AGT_PANE}` / `$env:AGT_PANE` — the pane the command fired from: `left` (main), `right` (split), or
   `scratch` (the session's scratch terminal). Feed it back as `session type --pane $env:AGT_PANE` to type
-  into the very pane the shortcut was pressed in.
+  into the very pane the shortcut was pressed in. A chord fired inside an overlay names the pane UNDER it
+  (the scratch when the scratch is up), so the reply lands where the user returns when the overlay closes.
 - `{AGT_PANE_ID}` / `$env:AGT_PANE_ID` — the stable token of the surface in the pane `AGT_PANE` names
   (empty when that pane has no surface). Feed it back as `session type --pane-id $env:AGT_PANE_ID` or
   `session text --pane-id $env:AGT_PANE_ID`; the token keeps pointing at the same shell after a promote

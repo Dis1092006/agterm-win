@@ -291,6 +291,7 @@ public static class OverlayHtmlError
     public const string NotRealized = "html overlay not realized";
     public const string NoBrowser = "no default web browser to open the page in";
     public const string NoResult = "no overlay result: the slot holds an html page";
+    public const string NoRead = "no overlay to read: the slot holds an html page";
     public const string SubmitValue = "session.overlay.submit requires a value";
     public const string InvalidPageId = "invalid page id";
 

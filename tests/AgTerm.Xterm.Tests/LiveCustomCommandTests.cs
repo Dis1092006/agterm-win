@@ -334,6 +334,41 @@ public sealed class CustomCommandInvocationTests
             new CustomCommandWindowContext(Guid.NewGuid(), "main", "pipe", 1));
     }
 
+    // upstream 85a07bbf CustomCommandRunner.sessionlessPane: a chord fired in an overlay reads the
+    // overlay's selection but names the pane underneath it, the scratch when one is up.
+    [Theory]
+    [InlineData(false, false, "left", "left-pane")]
+    [InlineData(true, false, "right", "right-pane")]
+    [InlineData(true, true, "scratch", "scratch-pane")]
+    public void A_hotkey_fired_in_the_overlay_names_the_pane_underneath(
+        bool splitFocused, bool scratchActive, string pane, string paneId)
+    {
+        var store = TestStores.Scratch();
+        var workspace = store.AddWorkspace("Workspace");
+        var session = store.AddSession(workspace.Id, @"C:\left")!;
+        store.AddSession(workspace.Id, @"C:\other");
+        session.Surface = new FakeSurface("left-pane", "");
+        session.SplitSurface = new FakeSurface("right-pane", "");
+        session.SplitFocused = splitFocused;
+        session.ScratchSurface = new FakeSurface("scratch-pane", "");
+        session.ScratchActive = scratchActive;
+        session.OverlaySurface = new FakeSurface("overlay-pane", "");
+        session.OverlayActive = true;
+        var (command, keymap, window) = SessionRunSetup();
+
+        var invocation = CustomCommandInvocationResolver.Resolve(
+            store,
+            keymap,
+            new(command.Id, CustomCommandSource.Hotkey, PaneId: "overlay-pane", HotkeyGeneration: 1,
+                Selection: "overlay pick"),
+            window)!;
+
+        Assert.Equal(session.Id, invocation.SessionId);
+        Assert.Equal(pane, invocation.Environment["AGT_PANE"]);
+        Assert.Equal(paneId, invocation.Environment["AGT_PANE_ID"]);
+        Assert.Equal("overlay pick", invocation.Environment["AGT_SELECTION"]);
+    }
+
     [Fact]
     public void A_request_for_a_session_runs_against_it_not_the_active_one()
     {

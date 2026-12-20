@@ -140,7 +140,8 @@ public static class WindowPaletteActions
             firedPaneId is not null &&
             (firedPaneId == selection.MainPaneId ||
              firedPaneId == selection.SplitPaneId ||
-             firedPaneId == selection.ScratchPaneId))
+             firedPaneId == selection.ScratchPaneId ||
+             (selection.OverlayVisible && firedPaneId == selection.OverlayPaneId)))
         {
             return firedPaneId;
         }
