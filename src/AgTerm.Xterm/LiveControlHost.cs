@@ -642,19 +642,10 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
         if (string.IsNullOrWhiteSpace(paneId))
             return null;
 
-        string? cwd = null;
-        await StoreCoordinator.MutateAsync(store =>
-        {
-            foreach (var session in store.Workspaces.SelectMany(workspace => workspace.Sessions))
-            {
-                if (session.PaneRole(paneId) is { } role)
-                {
-                    cwd = session.LinkCwd(role, reportedCwd);
-                    return;
-                }
-            }
-        }, cancellationToken).ConfigureAwait(false);
-        return cwd;
+        return await StoreCoordinator.ReadAsync(store => store.Workspaces
+            .SelectMany(workspace => workspace.Sessions)
+            .Select(session => session.PaneRole(paneId) is { } role ? session.LinkCwd(role, reportedCwd) : null)
+            .FirstOrDefault(cwd => cwd is not null), cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<Guid?> LinkOverlaySessionAsync(string paneId, CancellationToken cancellationToken)

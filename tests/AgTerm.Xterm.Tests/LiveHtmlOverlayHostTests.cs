@@ -214,7 +214,8 @@ public sealed class LiveHtmlOverlayHostTests : IDisposable
         Assert.Null(await _host.LinkCwdAsync("unknown", @"C:\reported"));
         Assert.Equal(initial, await _host.LinkCwdAsync("fake", null));
         _host.Host.RunLocked(() => _host.Host.Store.ActiveSession!.CurrentCwd = @"C:\repo");
-        Assert.Equal(@"C:\repo", await _host.LinkCwdAsync("fake", @"C:\reported"));
+        Assert.Equal(@"C:\repo", await _host.LinkCwdAsync("fake", null));
+        Assert.Equal(@"C:\reported", await _host.LinkCwdAsync("fake", @"C:\reported"));
     }
 
     [Fact]

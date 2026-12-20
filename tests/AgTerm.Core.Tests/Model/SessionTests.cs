@@ -331,10 +331,12 @@ public class SessionTests
         Assert.Equal("/repo", s.LinkCwd(StatusPane.Left, null));
         s.CurrentCwd = "/repo/primary";
         s.SplitCwd = "/var/log";
-        Assert.Equal("/repo/primary", s.LinkCwd(StatusPane.Left, "/ignored"));
-        Assert.Equal("/var/log", s.LinkCwd(StatusPane.Right, "/ignored"));
-        Assert.Equal("/tmp/scratch", s.LinkCwd(StatusPane.Scratch, "/tmp/scratch"));
+        Assert.Equal("/repo/primary", s.LinkCwd(StatusPane.Left, null));
+        Assert.Equal("/var/log", s.LinkCwd(StatusPane.Right, null));
         Assert.Equal("/repo/primary", s.LinkCwd(StatusPane.Scratch, null));
+        Assert.Equal("/repo/newer", s.LinkCwd(StatusPane.Left, "/repo/newer"));
+        Assert.Equal("/var/newer", s.LinkCwd(StatusPane.Right, "/var/newer"));
+        Assert.Equal("/tmp/scratch", s.LinkCwd(StatusPane.Scratch, "/tmp/scratch"));
     }
 
     // -- context (upstream SessionTests, session.context) ------------------

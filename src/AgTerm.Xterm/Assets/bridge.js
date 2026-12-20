@@ -3101,12 +3101,14 @@ function activateTerminalLink(paneId, ev, target, allowPathFallback = false) {
 const TERMINAL_URL_RE = /(https?:\/\/|mailto:|ftp:\/\/|file:|ssh:|git:\/\/|ssh:\/\/|tel:|magnet:|ipfs:\/\/|ipns:\/\/|gemini:\/\/|gopher:\/\/|news:)(?:\[[0-9a-fA-F:]+\](?::[0-9]+)?|[\p{L}\p{N}_\-.~:/?#@!$&*+,;=%]+(?:[([][\p{L}\p{N}_]*[)\]])?)+/gu;
 const TERMINAL_DRIVE_RE = /(?<![\p{L}\p{N}_\\/:])[A-Za-z]:[\\/]/gu;
 const TERMINAL_UNQUOTED_PATH_END_RE = / {2,}|["'`<>|?*:\t\r\n]|[.,;!?](?=\s|$)/u;
+// Unlike a drive path, an unquoted relative path ends at any space: `src/a.cs docs/b.cs` is two links.
+const TERMINAL_RELATIVE_PATH_END_RE = /[\s"'`<>|?*:]|[.,;!?](?=\s|$)/u;
 // A relative path as upstream LinkPolicy.isRelativeSpelling (#874) reads one: a first segment before a
 // separator, with no colon and no leading tilde. It starts a word, or follows a quote or an opening bracket.
 const TERMINAL_RELATIVE_RE = /(?<![^\s"'`(\[<])[^\s\\/:"'`<>|?*~(\[][^\s\\/:"'`<>|?*]*[\\/]/gu;
-// A quoted relative path keeps the spaces after its first separator. Its quotes stand apart from words,
-// so the apostrophes of "don't" and "it's" do not pair up.
-const TERMINAL_QUOTED_RE = /(?<![^\s(\[<])(["'`])([^"'`\r\n]+)\1(?=$|[\s.,;:!?)\]>])/gu;
+// A quoted relative path keeps the spaces after its first separator, and the other two quote characters.
+// Its quotes stand apart from words, so the apostrophes of "don't" and "it's" do not pair up.
+const TERMINAL_QUOTED_RE = /(?<![^\s(\[<])(["'`])((?:(?!\1)[^\r\n])+)\1(?=$|[\s.,;:!?)\]>])/gu;
 
 function isRelativeSpelling(text) {
   const separator = text.search(/[\\/]/u);
@@ -3127,9 +3129,9 @@ function isQuotedRelativePath(matches, start, content) {
 
 // prefixLength is the part of the path that is always kept: a drive, or a relative first segment, with
 // its separator.
-function unquotedPathEnd(text, start, prefixLength, matches) {
+function unquotedPathEnd(text, start, prefixLength, matches, endRe = TERMINAL_UNQUOTED_PATH_END_RE) {
   const rest = text.slice(start + prefixLength);
-  const boundary = rest.search(TERMINAL_UNQUOTED_PATH_END_RE);
+  const boundary = rest.search(endRe);
   let end = boundary < 0 ? text.length : start + prefixLength + boundary;
   for (const link of matches) {
     if (link.start >= start + prefixLength && link.start < end) end = link.start;
@@ -3199,10 +3201,11 @@ function terminalLinkMatches(text) {
     if (!insideMatch(matches, start) && isQuotedRelativePath(matches, start, match[2]))
       matches.push({ start, end: start + match[2].length, text: match[2], allowPathFallback: false });
   }
+  const quotedStarts = new Set(matches.filter(link => link.allowPathFallback === false).map(link => link.start));
   for (const match of text.matchAll(TERMINAL_RELATIVE_RE)) {
     const start = match.index;
-    if (insideMatch(matches, start) || (start > 0 && "\"'`".includes(text[start - 1]))) continue;
-    const end = unquotedPathEnd(text, start, match[0].length, matches);
+    if (insideMatch(matches, start) || quotedStarts.has(start)) continue;
+    const end = unquotedPathEnd(text, start, match[0].length, matches, TERMINAL_RELATIVE_PATH_END_RE);
     if (end > start + match[0].length)
       matches.push({ start, end, text: text.slice(start, end), allowPathFallback: true });
   }
