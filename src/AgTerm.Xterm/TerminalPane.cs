@@ -132,6 +132,8 @@ public sealed class TerminalPane : IDisposable
         {
             terminal = await page.OpenTerminalAsync(paneId, theme: options.Theme,
                 readlineMarker: ShellIntegration.ReportsReadline(options.Argv));
+            // CreateProcessW starts a child without a directory in the app's own
+            terminal.SetStartDirectory(options.Cwd ?? Environment.CurrentDirectory);
 
             cancellationToken.ThrowIfCancellationRequested();
 

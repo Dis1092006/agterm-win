@@ -26,6 +26,28 @@ public static class LinkPolicy
     public static bool IsMarkdownPath(string path) =>
         MarkdownExtensions.Contains(Path.GetExtension(path).TrimStart('.').ToLowerInvariant());
 
+    /// <summary>Whether a link has the shape <see cref="RelativePath"/> joins, judged on the text alone: a
+    /// first segment before a separator, with no colon, since that is a scheme, a drive or a host and port,
+    /// and not starting with a tilde (upstream LinkPolicy.isRelativeSpelling, #874).</summary>
+    public static bool IsRelativeSpelling(string raw)
+    {
+        var separator = raw.IndexOfAny(['\\', '/']);
+        if (separator <= 0)
+            return false;
+        var first = raw.AsSpan(0, separator);
+        return !first.Contains(':') && first[0] != '~';
+    }
+
+    /// <summary>Joins a relative link to the directory of the pane it was clicked in; null unless the link has
+    /// a relative spelling and the directory is a drive path with no control characters (upstream
+    /// LinkPolicy.relativePath, #874). The result is not normalized: <see cref="ActionFor"/> folds it.</summary>
+    public static string? RelativePath(string raw, string? cwd)
+    {
+        if (cwd is null || !IsDrivePath(cwd) || cwd.Any(char.IsControl) || !IsRelativeSpelling(raw))
+            return null;
+        return cwd.TrimEnd('\\', '/') + "\\" + raw;
+    }
+
     public static HudLinkAction? ActionFor(string? target, IEnumerable<string>? localHosts = null)
     {
         if (string.IsNullOrEmpty(target))

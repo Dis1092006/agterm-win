@@ -258,6 +258,11 @@ public sealed class XtermPage
     /// fallback flag, and whether Ctrl+Shift asked for the browser. The host must classify the target.</summary>
     public event Action<string, string, bool, bool>? TerminalLinkRequested;
 
+    /// <summary>A pane's directory, see <see cref="XtermTerminal.Cwd"/>; null for an unknown pane. A
+    /// relative terminal link is joined to it.</summary>
+    public string? PaneCwd(string paneId) =>
+        _terminals.TryGetValue(paneId, out var terminal) ? terminal.Cwd : null;
+
     /// <summary>A clipboard copy asked for from a pane: the pane id and the text to write. The
     /// page cannot write the clipboard itself - the browser API refuses without a user gesture -
     /// so the host does it.</summary>

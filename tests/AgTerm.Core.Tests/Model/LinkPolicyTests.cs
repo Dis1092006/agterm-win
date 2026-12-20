@@ -103,4 +103,44 @@ public class LinkPolicyTests
     [InlineData(@"C:\notes\md", false)]
     public void Markdown_paths_are_told_by_their_extension(string path, bool expected) =>
         Assert.Equal(expected, LinkPolicy.IsMarkdownPath(path));
+
+    [Theory]
+    [InlineData(@"inbox\x.md", true)]
+    [InlineData("src/foo.cs", true)]
+    [InlineData(@".\x.md", true)]
+    [InlineData(@"..\x.md", true)]
+    [InlineData("README.md", false)]
+    [InlineData(@"\x.md", false)]
+    [InlineData("/x.md", false)]
+    [InlineData(@"C:\x.md", false)]
+    [InlineData("http://localhost:3000/x", false)]
+    [InlineData("localhost:3000/x", false)]
+    [InlineData("~/x.md", false)]
+    [InlineData(@"~\x.md", false)]
+    [InlineData("", false)]
+    public void Relative_spelling_follows_upstream(string raw, bool expected) =>
+        Assert.Equal(expected, LinkPolicy.IsRelativeSpelling(raw));
+
+    [Theory]
+    [InlineData(@"inbox\x.md", @"C:\repo", @"C:\repo\inbox\x.md")]
+    [InlineData("src/foo.cs", @"C:\repo\", @"C:\repo\src/foo.cs")]
+    [InlineData(@"..\x.md", @"C:\", @"C:\..\x.md")]
+    public void Relative_paths_join_a_drive_cwd(string raw, string cwd, string expected) =>
+        Assert.Equal(expected, LinkPolicy.RelativePath(raw, cwd));
+
+    [Theory]
+    [InlineData(@"inbox\x.md", null)]
+    [InlineData(@"inbox\x.md", "")]
+    [InlineData(@"inbox\x.md", "/home/u")]
+    [InlineData(@"inbox\x.md", @"\\server\share")]
+    [InlineData(@"inbox\x.md", "C:relative")]
+    [InlineData(@"inbox\x.md", "C:\\repo\u0007")]
+    [InlineData("README.md", @"C:\repo")]
+    public void Relative_paths_need_a_relative_spelling_and_a_drive_cwd(string raw, string? cwd) =>
+        Assert.Null(LinkPolicy.RelativePath(raw, cwd));
+
+    [Fact]
+    public void A_joined_parent_segment_is_folded_by_ActionFor() =>
+        Assert.Equal(new HudLinkAction.Reveal(@"C:\repo\x.md"),
+            LinkPolicy.ActionFor(LinkPolicy.RelativePath(@"..\x.md", @"C:\repo\sub")));
 }

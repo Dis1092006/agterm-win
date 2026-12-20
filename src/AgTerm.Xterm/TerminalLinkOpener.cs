@@ -5,6 +5,8 @@ namespace AgTerm.Xterm;
 
 public sealed class TerminalLinkOpener
 {
+    private const int DrivePrefixLength = 3;
+
     private readonly Action<ProcessStartInfo> _start;
     private readonly Func<string, bool> _exists;
 
@@ -14,17 +16,26 @@ public sealed class TerminalLinkOpener
         _exists = exists ?? (path => File.Exists(path) || Directory.Exists(path));
     }
 
-    public LiveFailureNotice? Open(string target, bool allowPathFallback = false) =>
-        OpenAsync(target, allowPathFallback).GetAwaiter().GetResult();
+    public LiveFailureNotice? Open(string target, bool allowPathFallback = false, string? cwd = null) =>
+        OpenAsync(target, allowPathFallback, cwd: cwd).GetAwaiter().GetResult();
 
     /// <summary>Opens a terminal link. A picture path that exists goes to showImage first, and a markdown
     /// path to showMarkdown; either is revealed only when it says false (upstream LinkOpener.image, #844,
     /// and LinkOpener.markdown, #866). An http or https link goes to showUrl first, and opens in the browser
-    /// only when it says false (upstream LinkOpener.overlay, #708).</summary>
+    /// only when it says false (upstream LinkOpener.overlay, #708). A relative path is joined to cwd, the
+    /// clicked pane's directory, and opens nothing when no file is there (upstream LinkOpener.follow, #874).</summary>
     public async Task<LiveFailureNotice?> OpenAsync(
         string target, bool allowPathFallback = false, Func<string, Task<bool>>? showImage = null,
-        Func<string, Task<bool>>? showMarkdown = null, Func<string, Task<bool>>? showUrl = null)
+        Func<string, Task<bool>>? showMarkdown = null, Func<string, Task<bool>>? showUrl = null, string? cwd = null)
     {
+        if (LinkPolicy.IsRelativeSpelling(target))
+        {
+            var shortest = target.IndexOfAny(['\\', '/']) + 2;
+            await OpenLocalAsync(target, allowPathFallback, shortest,
+                prefix => LinkPolicy.RelativePath(prefix, cwd), showImage, showMarkdown).ConfigureAwait(false);
+            return null;
+        }
+
         if (LinkPolicy.ActionFor(target) is HudLinkAction.Open open)
         {
             if (showUrl is not null && HtmlSource.WebUrl(open.Url) is not null
@@ -34,40 +45,57 @@ public sealed class TerminalLinkOpener
             return null;
         }
 
-        var tryPrefixes = allowPathFallback && target.Length >= 3
+        var tryPrefixes = allowPathFallback && target.Length >= DrivePrefixLength
             && char.IsAsciiLetter(target[0]) && target[1] == ':' && target[2] is '/' or '\\';
-        var validated = false;
-        var end = tryPrefixes ? TrimFallbackEnd(target, target.Length) : target.Length;
-        while (end >= 3)
+        var outcome = await OpenLocalAsync(target, tryPrefixes, DrivePrefixLength, prefix => prefix,
+            showImage, showMarkdown).ConfigureAwait(false);
+        return outcome == LocalOutcome.Missing ? new LiveFailureNotice("Path not found", $"Path not found: {target}") : null;
+    }
+
+    private enum LocalOutcome { Opened, Missing, Rejected }
+
+    /// <summary>Tries text, then with tryPrefixes each shorter prefix that ends before a space, never
+    /// shorter than shortest; pathFor maps a prefix to the path to validate, or null.</summary>
+    private async Task<LocalOutcome> OpenLocalAsync(
+        string text, bool tryPrefixes, int shortest, Func<string, string?> pathFor,
+        Func<string, Task<bool>>? showImage, Func<string, Task<bool>>? showMarkdown)
+    {
+        var outcome = LocalOutcome.Rejected;
+        var end = tryPrefixes ? TrimFallbackEnd(text, text.Length, shortest) : text.Length;
+        while (end >= shortest)
         {
-            if (LinkPolicy.ActionFor(target[..end]) is HudLinkAction.Reveal reveal)
+            if (pathFor(text[..end]) is { } candidate && LinkPolicy.ActionFor(candidate) is HudLinkAction.Reveal reveal)
             {
-                validated = true;
+                outcome = LocalOutcome.Missing;
                 if (_exists(reveal.Path))
                 {
-                    if (showImage is not null && LinkPolicy.IsImagePath(reveal.Path)
-                        && await showImage(reveal.Path).ConfigureAwait(false))
-                        return null;
-                    if (showMarkdown is not null && LinkPolicy.IsMarkdownPath(reveal.Path)
-                        && await showMarkdown(reveal.Path).ConfigureAwait(false))
-                        return null;
-                    _start(WindowsExplorer.StartInfo(HudLinkPolicy.ExplorerSelectArguments(reveal.Path)));
-                    return null;
+                    await ShowOrRevealAsync(reveal.Path, showImage, showMarkdown).ConfigureAwait(false);
+                    return LocalOutcome.Opened;
                 }
             }
             if (!tryPrefixes)
                 break;
             end--;
-            while (end >= 3 && !char.IsWhiteSpace(target[end]))
+            while (end >= shortest && !char.IsWhiteSpace(text[end]))
                 end--;
-            while (end >= 3 && char.IsWhiteSpace(target[end - 1]))
+            while (end >= shortest && char.IsWhiteSpace(text[end - 1]))
                 end--;
-            end = TrimFallbackEnd(target, end);
+            end = TrimFallbackEnd(text, end, shortest);
         }
-        return validated ? new LiveFailureNotice("Path not found", $"Path not found: {target}") : null;
+        return outcome;
     }
 
-    private static int TrimFallbackEnd(string target, int end)
+    private async Task ShowOrRevealAsync(
+        string path, Func<string, Task<bool>>? showImage, Func<string, Task<bool>>? showMarkdown)
+    {
+        if (showImage is not null && LinkPolicy.IsImagePath(path) && await showImage(path).ConfigureAwait(false))
+            return;
+        if (showMarkdown is not null && LinkPolicy.IsMarkdownPath(path) && await showMarkdown(path).ConfigureAwait(false))
+            return;
+        _start(WindowsExplorer.StartInfo(HudLinkPolicy.ExplorerSelectArguments(path)));
+    }
+
+    private static int TrimFallbackEnd(string target, int end, int shortest)
     {
         int openParens = 0, closeParens = 0, openBrackets = 0, closeBrackets = 0;
         for (var i = 0; i < end; i++)
@@ -80,7 +108,7 @@ public sealed class TerminalLinkOpener
                 case ']': closeBrackets++; break;
             }
         }
-        while (end > 3)
+        while (end > shortest)
         {
             var last = target[end - 1];
             if (char.IsWhiteSpace(last) || last is ',' or '.' or ';' or '!' or '?')
