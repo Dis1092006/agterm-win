@@ -3104,8 +3104,8 @@ const TERMINAL_UNQUOTED_PATH_END_RE = / {2,}|["'`<>|?*:\t\r\n]|[.,;!?](?=\s|$)/u
 // A relative path as upstream LinkPolicy.isRelativeSpelling (#874) reads one: a first segment before a
 // separator, with no colon and no leading tilde. It starts a word, or follows a quote or an opening bracket.
 const TERMINAL_RELATIVE_RE = /(?<![^\s"'`(\[<])[^\s\\/:"'`<>|?*~(\[][^\s\\/:"'`<>|?*]*[\\/]/gu;
-// A quoted relative path keeps its spaces. Its quotes stand apart from words, so the apostrophes of
-// "don't" and "it's" do not pair up.
+// A quoted relative path keeps the spaces after its first separator. Its quotes stand apart from words,
+// so the apostrophes of "don't" and "it's" do not pair up.
 const TERMINAL_QUOTED_RE = /(?<![^\s(\[<])(["'`])([^"'`\r\n]+)\1(?=$|[\s.,;:!?)\]>])/gu;
 
 function isRelativeSpelling(text) {
@@ -3116,6 +3116,13 @@ function isRelativeSpelling(text) {
 
 function insideMatch(matches, index) {
   return matches.some(link => index >= link.start && index < link.end);
+}
+
+// A quoted phrase such as `cat inbox\x.md` is prose, not a path: the paths in it are found on their own.
+function isQuotedRelativePath(matches, start, content) {
+  const separator = content.search(/[\\/]/u);
+  return isRelativeSpelling(content) && !/\s/u.test(content.slice(0, separator))
+    && !matches.some(link => link.start >= start && link.start < start + content.length);
 }
 
 // prefixLength is the part of the path that is always kept: a drive, or a relative first segment, with
@@ -3189,7 +3196,7 @@ function terminalLinkMatches(text) {
   }
   for (const match of text.matchAll(TERMINAL_QUOTED_RE)) {
     const start = match.index + 1;
-    if (!insideMatch(matches, start) && isRelativeSpelling(match[2]))
+    if (!insideMatch(matches, start) && isQuotedRelativePath(matches, start, match[2]))
       matches.push({ start, end: start + match[2].length, text: match[2], allowPathFallback: false });
   }
   for (const match of text.matchAll(TERMINAL_RELATIVE_RE)) {

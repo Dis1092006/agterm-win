@@ -802,10 +802,11 @@ public sealed partial class MainWindow : Window
     }
 
     private async Task OpenTerminalLinkAsync(
-        string paneId, string target, bool allowPathFallback, bool browser, string? cwd)
+        string paneId, string target, bool allowPathFallback, bool browser, string? reportedCwd)
     {
         try
         {
+            var cwd = _host is { } linkHost ? await linkHost.LinkCwdAsync(paneId, reportedCwd) : null;
             // a picture or markdown path shows over the clicked pane's session; a refused one is revealed.
             // A web link shows there too in an overlay link mode, unless Ctrl+Shift asked for the browser
             var notice = await Task.Run(() => new TerminalLinkOpener().OpenAsync(target, allowPathFallback,

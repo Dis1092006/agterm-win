@@ -110,6 +110,7 @@ public class XtermPageLinkTests
         Assert.Contains("page.TerminalLinkRequested +=", source, StringComparison.Ordinal);
         Assert.Contains("new TerminalLinkOpener().OpenAsync(target, allowPathFallback,", source, StringComparison.Ordinal);
         Assert.Contains("page.ReportedCwd(paneId)", source, StringComparison.Ordinal);
+        Assert.Contains("LinkCwdAsync(paneId, reportedCwd)", source, StringComparison.Ordinal);
         Assert.Contains("host.ShowImageLinkAsync(paneId, path)", source, StringComparison.Ordinal);
         Assert.Contains("host.ShowMarkdownLinkAsync(paneId, path)", source, StringComparison.Ordinal);
         Assert.Contains("host.ShowWebLinkAsync(paneId, url)", source, StringComparison.Ordinal);

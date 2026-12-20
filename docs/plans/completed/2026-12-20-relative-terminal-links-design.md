@@ -21,7 +21,7 @@ Upstream does this since #874 (`9b8926a5`, v0.41.0): `LinkPolicy.locations` join
 ## Constraints
 
 - Upstream's rule for a relative spelling (`isRelativeSpelling`): the text has a separator, the first segment is not empty, has no `:`, and does not start with `~`. On Windows the separator is `\` or `/`. So `inbox\x.md`, `.\x.md`, `..\x.md` and `src/foo.cs` are relative; `C:\x`, `http://localhost:3000`, `~/x` and `\x` are not.
-- The directory is the pane's last directory reported by the shell (OSC 7 or OSC 9;9, `TerminalPane.CwdChanged`), read at click time. A pane that has reported none resolves no relative link, as upstream with a nil `cwd`. After a `cd`, an older line resolves against the new directory; upstream does the same.
+- The directory is the one upstream `linkClickCwd` takes, read at click time: the main pane's `CurrentCwd ?? InitialCwd`, the split pane's `CwdFor(Right)`, and for the scratch its own last OSC 7 or OSC 9;9 report, else the session's directory. A pane no session owns, an overlay or the quick terminal, resolves no relative link, as upstream with a nil `cwd`. So a session started with `--command`, whose program reports no directory, still resolves against its start directory. After a `cd`, an older line resolves against the new directory; upstream does the same.
 - A joined path passes the same `LinkPolicy` validation as an absolute path before any existence check: no UNC, device, stream or reserved names.
 - A relative link with no candidate on disk does nothing and shows no notice, as upstream, where the link then keeps its route as typed and a relative spelling has none. Text such as `and/or` is detected as a link, so a notice there would be noise.
 
@@ -33,13 +33,12 @@ Upstream does this since #874 (`9b8926a5`, v0.41.0): `LinkPolicy.locations` join
 
 ## Design
 
-- `bridge.js`: `terminalLinkMatches` also finds relative tokens. A token starts at the start of the line, after whitespace, or after a quote or an opening bracket, and must match the relative rule above. It ends by the same rules as an unquoted drive path, including the leaf-space cut and the trailing-punctuation trim; a quoted token ends at its closing quote. A token that overlaps a URL or a drive path is skipped. A relative directory segment with spaces links only from its last word unless quoted; the drive-path fallback does not apply.
+- `bridge.js`: `terminalLinkMatches` also finds relative tokens. A token starts at the start of the line, after whitespace, or after a quote or an opening bracket, and must match the relative rule above. It ends by the same rules as an unquoted drive path, including the leaf-space cut and the trailing-punctuation trim; a quoted token ends at its closing quote. A token that overlaps a URL or a drive path is skipped. A quoted text is one link only when its first segment has no space and no other link starts inside it, so `` `cat inbox\x.md` `` links `inbox\x.md`; its quotes must stand apart from words, so the apostrophes in `don't` and `it's` do not pair up. A first directory segment with spaces links only from its last word, quoted or not.
 - `TerminalLinkOpener.OpenAsync` takes the pane's directory. A target with the relative spelling is joined to it, and the joined path goes through the existing reveal, image and markdown route with the trailing-punctuation fallback. Not found, or no directory: no notice.
-- `MainWindow.OpenTerminalLinkAsync` passes the clicked pane's last reported directory.
+- `MainWindow.OpenTerminalLinkAsync` asks `LiveControlHost.LinkCwdAsync` for the directory: the session that owns the pane gives it through `Session.LinkCwd`, and `XtermPage.ReportedCwd` supplies the scratch pane's own report.
 - `docs/PLATFORM-NOTES.md`: the terminal link section stops saying relative paths do nothing, and "Upstream behavior adopted beyond the pin" records the relative link part of `9b8926a5`.
 - Version bump in `Directory.Build.props`. The skill is not touched: no wire command, flag or variable changes.
 
 ## Left to the builder
 
-- Where the pane's last directory is kept for the click handler (`TerminalPane`, or the session's `CurrentCwd` / `SplitCwd`).
 - The exact regex for the relative token start.

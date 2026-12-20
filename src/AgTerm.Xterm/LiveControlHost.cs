@@ -634,6 +634,29 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
         return shown;
     }
 
+    /// <summary>The directory a relative link clicked in pane is joined to: its session's directory for
+    /// that pane, see <see cref="Session.LinkCwd"/>; null for a pane no session owns, as an overlay or the
+    /// quick terminal (upstream linkClickCwd, #874). reportedCwd is the pane's own last report.</summary>
+    public async Task<string?> LinkCwdAsync(string paneId, string? reportedCwd, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(paneId))
+            return null;
+
+        string? cwd = null;
+        await StoreCoordinator.MutateAsync(store =>
+        {
+            foreach (var session in store.Workspaces.SelectMany(workspace => workspace.Sessions))
+            {
+                if (session.PaneRole(paneId) is { } role)
+                {
+                    cwd = session.LinkCwd(role, reportedCwd);
+                    return;
+                }
+            }
+        }, cancellationToken).ConfigureAwait(false);
+        return cwd;
+    }
+
     private async Task<Guid?> LinkOverlaySessionAsync(string paneId, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(paneId))

@@ -324,6 +324,19 @@ public class SessionTests
         Assert.Equal("/repo/primary", s.CwdFor(CommandContext.Pane.Right));
     }
 
+    [Fact]
+    public void LinkCwdFollowsTheClickedPane()
+    {
+        var s = NewSession("/repo");
+        Assert.Equal("/repo", s.LinkCwd(StatusPane.Left, null));
+        s.CurrentCwd = "/repo/primary";
+        s.SplitCwd = "/var/log";
+        Assert.Equal("/repo/primary", s.LinkCwd(StatusPane.Left, "/ignored"));
+        Assert.Equal("/var/log", s.LinkCwd(StatusPane.Right, "/ignored"));
+        Assert.Equal("/tmp/scratch", s.LinkCwd(StatusPane.Scratch, "/tmp/scratch"));
+        Assert.Equal("/repo/primary", s.LinkCwd(StatusPane.Scratch, null));
+    }
+
     // -- context (upstream SessionTests, session.context) ------------------
 
     [Fact]

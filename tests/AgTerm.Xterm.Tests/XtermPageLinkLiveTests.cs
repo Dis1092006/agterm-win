@@ -157,7 +157,9 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     [InlineData("see src/foo.cs:42:10 here", "src/foo.cs")]
     [InlineData(@"(.\x.md)", @".\x.md")]
     [InlineData(@"[..\x.md]: done", @"..\x.md")]
-    [InlineData("\"my notes\\x.md\" extra", @"my notes\x.md")]
+    [InlineData("\"inbox\\my notes.md\" extra", @"inbox\my notes.md")]
+    [InlineData("`cat inbox\\x.md` extra", @"inbox\x.md")]
+    [InlineData("Revert \"Fix src/foo.cs\"", "src/foo.cs")]
     [InlineData(@"inbox\my notes\x.md  title", @"inbox\my notes\x.md")]
     [InlineData(@"don't open inbox\x.md, it's old", @"inbox\x.md")]
     public async Task The_matcher_detects_relative_paths(string text, string expected) =>
@@ -169,6 +171,12 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     [InlineData("file:///C:/a/b")]
     public async Task Urls_and_drive_paths_are_not_matched_twice(string text) =>
         Assert.Equal(new[] { text }, await MatchedTextsAsync(text));
+
+    [Theory]
+    [InlineData("\"see docs/a at https://example.com/x\"", "docs/a", "https://example.com/x")]
+    [InlineData(@"'copy src/a to C:\b\c'", "src/a", @"C:\b\c")]
+    public async Task A_quoted_phrase_keeps_the_links_inside_it(string text, string first, string second) =>
+        Assert.Equal(new[] { first, second }, await MatchedTextsAsync(text));
 
     [Theory]
     [InlineData("README.md")]
