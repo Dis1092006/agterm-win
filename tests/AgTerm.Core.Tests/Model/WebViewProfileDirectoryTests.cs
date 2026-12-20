@@ -54,4 +54,23 @@ public class WebViewProfileDirectoryTests
             Environment.SetEnvironmentVariable("AGTERM_STATE_DIR", previous);
         }
     }
+
+    [Fact]
+    public void ARelativeStateDirectoryResolvesAgainstTheWorkingDirectory()
+    {
+        // WebView2 resolves a relative user data folder against the exe; the settings file resolves
+        // the same state dir against the working directory, so the profile has to as well.
+        var previous = Environment.GetEnvironmentVariable("AGTERM_STATE_DIR");
+        Environment.SetEnvironmentVariable("AGTERM_STATE_DIR", "agterm-wv2-relative-state");
+        try
+        {
+            Assert.Equal(
+                Path.Combine(Path.GetFullPath("agterm-wv2-relative-state"), "webview2"),
+                WebViewProfile.Directory());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AGTERM_STATE_DIR", previous);
+        }
+    }
 }
