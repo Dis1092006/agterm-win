@@ -793,14 +793,16 @@ public sealed partial class MainWindow : Window
         page.AskDraftReceived += OnPageAskDraftReceived;
         page.HudLinkRequested += OnPageHudLinkRequested;
         page.TerminalLinkRequested += (paneId, target, allowPathFallback, browser) => ObserveTaskFault(
-            OpenTerminalLinkAsync(paneId, target, allowPathFallback, browser), "Open terminal link failed");
+            OpenTerminalLinkAsync(paneId, target, allowPathFallback, browser, page.ReportedCwd(paneId)),
+            "Open terminal link failed");
         page.HudMetricsReceived += OnPageHudMetricsReceived;
         ApplyComposition(_rendererSettings);
         await page.ApplyRendererSettingsAsync(_rendererSettings);
         return page;
     }
 
-    private async Task OpenTerminalLinkAsync(string paneId, string target, bool allowPathFallback, bool browser)
+    private async Task OpenTerminalLinkAsync(
+        string paneId, string target, bool allowPathFallback, bool browser, string? cwd)
     {
         try
         {
@@ -809,7 +811,8 @@ public sealed partial class MainWindow : Window
             var notice = await Task.Run(() => new TerminalLinkOpener().OpenAsync(target, allowPathFallback,
                 path => _host is { } host ? host.ShowImageLinkAsync(paneId, path) : Task.FromResult(false),
                 path => _host is { } host ? host.ShowMarkdownLinkAsync(paneId, path) : Task.FromResult(false),
-                browser ? null : (string url) => _host is { } host ? host.ShowWebLinkAsync(paneId, url) : Task.FromResult(false)));
+                browser ? null : (string url) => _host is { } host ? host.ShowWebLinkAsync(paneId, url) : Task.FromResult(false),
+                cwd));
             if (notice is not null)
                 QueueFailureNotice(notice);
         }

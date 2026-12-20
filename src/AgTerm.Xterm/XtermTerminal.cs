@@ -79,6 +79,9 @@ public sealed class XtermTerminal
     /// <summary>OSC 7 / OSC 9;9 cwd report, already parsed to a local path.</summary>
     public event Action<string>? CwdChanged;
 
+    /// <summary>The path of the last cwd report; null until the shell sends one.</summary>
+    public string? ReportedCwd { get; private set; }
+
     public event Action<TerminalOscReport>? TerminalNotificationReceived;
 
     public event Action? TerminalFocused;
@@ -188,7 +191,11 @@ public sealed class XtermTerminal
                 TitleChanged?.Invoke(msg.Title);
                 break;
             case "cwd" when msg.Uri is not null:
-                if (CwdReport.Parse(msg.Uri) is { } path) CwdChanged?.Invoke(path);
+                if (CwdReport.Parse(msg.Uri) is { } path)
+                {
+                    ReportedCwd = path;
+                    CwdChanged?.Invoke(path);
+                }
                 break;
             case "terminalNotification" when msg is { Identifier: { } identifier, Data: { } data, Focused: { } focused }:
                 TerminalNotificationReceived?.Invoke(new(identifier, data, focused, msg.Oversized == true));

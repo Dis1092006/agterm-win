@@ -82,6 +82,25 @@ public class XtermPageLinkTests
     }
 
     [Fact]
+    public async Task The_page_reports_a_pane_cwd_from_its_last_cwd_message()
+    {
+        var host = new FakeScriptHost();
+        var page = new XtermPage(host);
+        var ready = page.InitializeAsync();
+        host.RaiseMessage("""{"type":"ready"}""");
+        await ready;
+        await page.OpenTerminalAsync("known");
+        Assert.Null(page.ReportedCwd("known"));
+
+        host.RaiseMessage("""{"type":"cwd","paneId":"known","uri":"file:///C:/repo"}""");
+        Assert.Equal(@"C:\repo", page.ReportedCwd("known"));
+        host.RaiseMessage("""{"type":"cwd","paneId":"known","uri":"\"C:\\other\""}""");
+        Assert.Equal(@"C:\other", page.ReportedCwd("known"));
+        Assert.Null(page.ReportedCwd("unknown"));
+        await page.ClosePaneAsync("known");
+    }
+
+    [Fact]
     public void The_app_wires_terminal_links_through_the_checked_launcher_and_failure_notice()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -90,6 +109,7 @@ public class XtermPageLinkTests
         var source = File.ReadAllText(Path.Combine(directory!.FullName, "src", "AgTerm.App", "MainWindow.xaml.cs"));
         Assert.Contains("page.TerminalLinkRequested +=", source, StringComparison.Ordinal);
         Assert.Contains("new TerminalLinkOpener().OpenAsync(target, allowPathFallback,", source, StringComparison.Ordinal);
+        Assert.Contains("page.ReportedCwd(paneId)", source, StringComparison.Ordinal);
         Assert.Contains("host.ShowImageLinkAsync(paneId, path)", source, StringComparison.Ordinal);
         Assert.Contains("host.ShowMarkdownLinkAsync(paneId, path)", source, StringComparison.Ordinal);
         Assert.Contains("host.ShowWebLinkAsync(paneId, url)", source, StringComparison.Ordinal);
