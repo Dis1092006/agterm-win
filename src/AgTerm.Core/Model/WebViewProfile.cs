@@ -13,7 +13,7 @@ public static class WebViewProfile
 {
     /// <summary>The profile directory under the app's state dir (%AGTERM_STATE_DIR% or
     /// ~\.agterm-win), beside workspaces.json and the windows\ directory.</summary>
-    public static string Directory() => DirectoryIn(PersistenceStore.RealUserDirectory);
+    public static string Directory() => DirectoryIn(PersistenceStore.DefaultDirectory);
 
     /// <summary>The profile directory under a named state dir. Taking the state dir as a parameter
     /// keeps the %AGTERM_STATE_DIR% override working: two instances pointed at different state dirs
