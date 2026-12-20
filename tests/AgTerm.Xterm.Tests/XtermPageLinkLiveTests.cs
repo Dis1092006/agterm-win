@@ -125,6 +125,8 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     [InlineData("`C:\\Program Files\\x status`", false)]
     [InlineData("file:///C:/Program%20Files/x", false)]
     [InlineData("\x1b]8;;C:\\Program Files\\x status\x1b\\C:\\Program Files\\x status\x1b]8;;\x1b\\", false)]
+    [InlineData(@"inbox\x status", true)]
+    [InlineData("\"inbox\\x status\"", false)]
     public async Task Only_detected_unquoted_paths_request_prefix_fallback(string text, bool expectedFallback)
     {
         var (page, view) = await BootAsync(text);
@@ -147,6 +149,41 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
         while (seen.IsEmpty && DateTime.UtcNow < deadline)
             await Task.Delay(20);
         Assert.Equal(expectedFallback, Assert.Single(seen));
+    }
+
+    [Theory]
+    [InlineData(@"inbox\ga4-site-search-off-and-debugview.md", @"inbox\ga4-site-search-off-and-debugview.md")]
+    [InlineData(@"Готово: inbox\x.md. Дальше", @"inbox\x.md")]
+    [InlineData("see src/foo.cs:42:10 here", "src/foo.cs")]
+    [InlineData(@"(.\x.md)", @".\x.md")]
+    [InlineData(@"[..\x.md]: done", @"..\x.md")]
+    [InlineData("\"my notes\\x.md\" extra", @"my notes\x.md")]
+    [InlineData(@"inbox\my notes\x.md  title", @"inbox\my notes\x.md")]
+    [InlineData(@"don't open inbox\x.md, it's old", @"inbox\x.md")]
+    public async Task The_matcher_detects_relative_paths(string text, string expected) =>
+        Assert.Equal(new[] { expected }, await MatchedTextsAsync(text));
+
+    [Theory]
+    [InlineData("https://example.com/a/b")]
+    [InlineData(@"C:\a\b.md")]
+    [InlineData("file:///C:/a/b")]
+    public async Task Urls_and_drive_paths_are_not_matched_twice(string text) =>
+        Assert.Equal(new[] { text }, await MatchedTextsAsync(text));
+
+    [Theory]
+    [InlineData("README.md")]
+    [InlineData(@"~\x.md")]
+    [InlineData("~/x.md")]
+    [InlineData(@"\\server\share\x.md")]
+    [InlineData("localhost:3000/x")]
+    public async Task The_matcher_skips_text_that_is_not_relative(string text) =>
+        Assert.Empty(await MatchedTextsAsync(text));
+
+    private async Task<string[]> MatchedTextsAsync(string text)
+    {
+        var (_, view) = await BootAsync("");
+        var result = await EvalAsync(view, $"terminalLinkMatches({JsonSerializer.Serialize(text)}).map(link => link.text)");
+        return JsonSerializer.Deserialize<string[]>(result)!;
     }
 
     [Theory]
