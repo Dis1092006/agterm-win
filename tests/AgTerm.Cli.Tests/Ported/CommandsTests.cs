@@ -2055,6 +2055,50 @@ public class CommandsTests
             ValidationMessage("dashboard", "--mru", "--close"));
     }
 
+    // upstream c63c4bf0 (#334): pane refs ride the wire verbatim; the dispatcher owns the grammar.
+    [Fact]
+    public void DashboardForwardsPaneRefsVerbatim()
+    {
+        CanonicalJson.AssertEqual(
+            new ControlRequest
+            {
+                Cmd = WireCommand.Dashboard,
+                Args = new ControlArgs { Targets = new[] { "s1:left", "s2:right", "s3" } },
+            },
+            Request("dashboard", "s1:left", "s2:right", "s3"));
+    }
+
+    [Fact]
+    public void DashboardForwardsAPaneRefOnActive()
+    {
+        CanonicalJson.AssertEqual(
+            new ControlRequest
+            {
+                Cmd = WireCommand.Dashboard,
+                Args = new ControlArgs { Targets = new[] { "active:right" } },
+            },
+            Request("dashboard", "active:right"));
+    }
+
+    [Fact]
+    public void DashboardDoesNotValidatePaneGrammarLocally()
+    {
+        CanonicalJson.AssertEqual(
+            new ControlRequest
+            {
+                Cmd = WireCommand.Dashboard,
+                Args = new ControlArgs { Targets = new[] { "s1:nope" } },
+            },
+            Request("dashboard", "s1:nope"));
+    }
+
+    [Fact]
+    public void DashboardRejectsMruWithPaneRefs()
+    {
+        Assert.Equal("--mru cannot be combined with session ids",
+            ValidationMessage("dashboard", "s1:left", "--mru"));
+    }
+
     [Fact]
     public void DashboardRejectsNegativeFontSize()
     {

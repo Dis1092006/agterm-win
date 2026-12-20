@@ -169,6 +169,29 @@ public sealed class HeadlessDashboard
         return true;
     }
 
+    /// <summary>closePrimaryPane moved the split survivor into the primary slot, so a Split cell for
+    /// that session now points at nothing: rewrite it to Primary, or drop it when Primary is already a
+    /// member. Only the pane-exit path can call this; reconcile cannot tell a closed split from a
+    /// promoted one. Like reconcile, a change drops the tiles' chord sizes.</summary>
+    public bool PromoteSplitMember(Guid session)
+    {
+        var promoted = new DashboardMember(session, TerminalZoomSurface.Split);
+        var destination = new DashboardMember(session, TerminalZoomSurface.Primary);
+        var members = Members.ToList();
+        var index = members.IndexOf(promoted);
+        if (index < 0)
+            return false;
+        if (members.Contains(destination))
+            members.RemoveAt(index);
+        else
+            members[index] = destination;
+        Members = members;
+        _cellFontSizes.Clear();
+        if (Highlighted == promoted)
+            Highlighted = destination;
+        return true;
+    }
+
     public bool Reconcile(IReadOnlySet<DashboardMember> existing)
     {
         var survivors = Members.Where(existing.Contains).ToArray();
@@ -1516,33 +1539,44 @@ public sealed partial class HeadlessControlActions : IControlActions
                 return Ok();
             }
             if (Pick.PendingModalError is { } pickError) return Err(pickError);
-            var sessionIds = new List<Guid>();
+            var resolvedTargets = new List<ResolvedDashboardTarget>();
             var unresolved = new List<string>();
             if (mru)
             {
-                sessionIds = store.RecentSessions(DashboardMaxCells);
-                if (sessionIds.Count == 0)
+                var recent = store.RecentSessions(DashboardMaxCells);
+                if (recent.Count == 0)
                     return Err("no recent sessions");
+                resolvedTargets = recent.Select(id => new ResolvedDashboardTarget(id, null)).ToList();
             }
             else
             {
                 var candidates = AllSessionIds(store);
-                var seen = new HashSet<Guid>();
                 foreach (var target in targets)
                 {
-                    var resolution = ControlResolve.Resolve(target, candidates, store.SelectedSessionId);
-                    if (resolution.Kind != TargetResolution.Outcome.Resolved
-                        || store.SessionWithId(resolution.Id) is null)
+                    if (DashboardTarget.Parse(target) is not { } parsed)
                     {
                         unresolved.Add(target);
                         continue;
                     }
-                    if (seen.Add(resolution.Id)) sessionIds.Add(resolution.Id);
+                    var resolution = ControlResolve.Resolve(parsed.Head, candidates, store.SelectedSessionId);
+                    if (resolution.Kind != TargetResolution.Outcome.Resolved
+                        || store.SessionWithId(resolution.Id) is not { } session
+                        // a :right ref to a session with no split is a miss, not a malformed command.
+                        || (parsed.Pane == TerminalZoomSurface.Split && !session.HasSplit))
+                    {
+                        unresolved.Add(target);
+                        continue;
+                    }
+                    resolvedTargets.Add(new ResolvedDashboardTarget(resolution.Id, parsed.Pane));
                 }
-                if (sessionIds.Count == 0)
-                    return Err("no dashboard sessions resolved");
             }
-            var (members, droppedPanes) = store.DashboardMembers(sessionIds, DashboardMaxCells);
+            // DashboardMembers dedups by session and pane, so a bare id next to a pane ref cannot
+            // host one surface twice.
+            var (members, droppedPanes) = store.DashboardMembers(resolvedTargets, DashboardMaxCells);
+            // guard the expansion: a :right ref to an unsplit session resolves but expands to
+            // nothing, and opening empty would clear the zoom and close a live dashboard.
+            if (members.Count == 0)
+                return Err("no dashboard sessions resolved");
             // zoom and dashboard are mutually exclusive: drop any active zoom on open.
             ClearZoom();
             Dashboard.Open(members, fontMode);

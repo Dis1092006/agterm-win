@@ -1416,6 +1416,10 @@ public sealed partial class ControlDispatcher
         }
         if (targets.Length == 0)
             return Err("dashboard requires at least one session id");
+        // Malformed pane grammar fails the whole request; a well-formed ref that misses is a soft
+        // unresolved note host-side.
+        if (targets.FirstOrDefault(t => DashboardTarget.Parse(t) is null) is { } invalid)
+            return Err($"dashboard: invalid session id '{invalid}' — use <id>, <id>:left, or <id>:right");
         return _actions.SetDashboard(targets, args?.Window, close: false, fontMode, mru: false);
     }
 

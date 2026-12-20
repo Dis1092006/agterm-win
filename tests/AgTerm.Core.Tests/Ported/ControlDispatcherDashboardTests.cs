@@ -69,4 +69,77 @@ public class ControlDispatcherDashboardTests
         ExpectResponse(Err("dashboard --close takes no ids, --mru, or font options"), withClose);
         Assert.Empty(actions.Calls);
     }
+
+    // Pane refs (upstream c63c4bf0, #334; alias list from eb29d556).
+
+    [Fact]
+    public async Task PaneRefsPassThroughVerbatim()
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+        var targets = new[] { "a:left", "b:right", "c", "active:left" };
+
+        var response = await dispatcher.Dispatch(new ControlRequest
+        {
+            Cmd = Command.Dashboard, Args = new ControlArgs { Targets = targets },
+        });
+
+        ExpectResponse(Ok(), response);
+        Assert.Equal(new MockControlActions.Call[]
+        {
+            new MockControlActions.Call.Dashboard(targets, null, Close: false,
+                new DashboardFontMode.Untouched(), Mru: false),
+        }, actions.Calls);
+    }
+
+    [Theory]
+    [InlineData("a:lft")]
+    [InlineData("a:scratch")]
+    [InlineData("a:overlay")]
+    [InlineData("a:")]
+    [InlineData(":left")]
+    [InlineData("surface:9F3CAAAA-0000-0000-0000-000000000001:left")]
+    public async Task MalformedPaneRefIsRejected(string target)
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+
+        var response = await dispatcher.Dispatch(new ControlRequest
+        {
+            Cmd = Command.Dashboard, Args = new ControlArgs { Targets = new[] { target } },
+        });
+
+        ExpectResponse(Err($"dashboard: invalid session id '{target}' — use <id>, <id>:left, or <id>:right"), response);
+        Assert.Empty(actions.Calls);
+    }
+
+    [Fact]
+    public async Task OneMalformedRefRejectsTheWholeRequest()
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+
+        var response = await dispatcher.Dispatch(new ControlRequest
+        {
+            Cmd = Command.Dashboard, Args = new ControlArgs { Targets = new[] { "a:left", "b:nope" } },
+        });
+
+        Assert.False(response!.Ok);
+        Assert.Empty(actions.Calls);
+    }
+
+    [Fact]
+    public async Task CloseStillIgnoresTargetGrammar()
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+
+        var response = await dispatcher.Dispatch(new ControlRequest
+        {
+            Cmd = Command.Dashboard, Args = new ControlArgs { Targets = new[] { "a:nope" }, Close = true },
+        });
+
+        ExpectResponse(Err("dashboard --close takes no ids, --mru, or font options"), response);
+        Assert.Empty(actions.Calls);
+    }
 }
