@@ -1333,7 +1333,7 @@ public sealed class WindowPaletteActionsTests
     }
 
     [Fact]
-    public void Custom_command_context_uses_exact_terminal_panes_and_falls_back_from_quick_or_overlay()
+    public void Custom_command_context_uses_exact_terminal_panes_and_falls_back_from_quick_or_hidden_overlay()
     {
         var selection = new LiveSelectionSnapshot(
             Guid.NewGuid(),
@@ -1361,8 +1361,11 @@ public sealed class WindowPaletteActionsTests
             selection, CustomCommandSource.Hotkey, "scratch"));
         Assert.Equal("split", WindowPaletteActions.CustomCommandPaneId(
             selection, CustomCommandSource.Hotkey, "quick"));
-        Assert.Equal("split", WindowPaletteActions.CustomCommandPaneId(
+        // upstream 85a07bbf: a chord in the overlay reads the overlay's own selection
+        Assert.Equal("overlay", WindowPaletteActions.CustomCommandPaneId(
             selection, CustomCommandSource.Hotkey, "overlay"));
+        Assert.Equal("split", WindowPaletteActions.CustomCommandPaneId(
+            selection with { OverlayVisible = false }, CustomCommandSource.Hotkey, "overlay"));
     }
 
     // upstream CustomCommandRunner.runNoSurface at 7df70fe (256-266): a chord on the dashboard has no

@@ -40,7 +40,8 @@ public sealed partial class ControlDispatcher
                 or Command.SessionResize or Command.SurfaceZoom or Command.SurfaceCursor or Command.SessionType
                 or Command.SessionCopy or Command.SessionPaste or Command.SessionSelectAll
                 or Command.SessionSearch or Command.SessionOverlayOpen or Command.SessionOverlayClose
-                or Command.SessionOverlayResize or Command.SessionOverlayResult or Command.SessionOverlaySubmit
+                or Command.SessionOverlayResize or Command.SessionOverlayResult or Command.SessionOverlayCopy
+                or Command.SessionOverlayText or Command.SessionOverlaySubmit
                 or Command.SessionOverlayHide or Command.SessionOverlayShow or Command.SessionOverlayToggle
                 or Command.SessionOverlayReload or Command.SessionOverlayNavigate
                 or Command.SessionBackground or Command.SessionText:
@@ -1067,6 +1068,15 @@ public sealed partial class ControlDispatcher
             case Command.SessionOverlayResult:
                 if (request.Args?.Page is { } pageId) return HtmlPageOutcomes.Shared.Response(pageId);
                 return _actions.SessionOverlayResult(request.Target, request.Args?.Window);
+            case Command.SessionOverlayCopy:
+            {
+                OverlayPane? pane = null;
+                if (request.Args?.Pane is { } rawPane && (pane = OverlayPanes.FromControlName(rawPane)) is null)
+                    return Err(PaneOverlayError.InvalidPane);
+                return _actions.CopySessionOverlaySelection(request.Target, request.Args?.Window, pane);
+            }
+            case Command.SessionOverlayText:
+                return DispatchSessionOverlayText(request);
             case Command.SessionOverlaySubmit:
             {
                 if (request.Args?.Value is not { } value) return Err(OverlayHtmlError.SubmitValue);
@@ -1280,16 +1290,34 @@ public sealed partial class ControlDispatcher
 
     private ControlResponse DispatchSessionText(ControlRequest request)
     {
-        var all = request.Args?.All ?? false;
-        var lines = request.Args?.Lines;
-        if (all && lines is not null)
-            return Err("use either --all or --lines, not both");
-        if (lines is <= 0)
-            return Err("--lines must be greater than 0");
+        if (BufferExtentRejection(request) is { } badExtent)
+            return badExtent;
         if (SurfacePaneRejection(request.Args?.Pane) is { } badPane)
             return badPane;
         return _actions.ReadSessionText(request.Target, request.Args?.Window,
-            new ControlSessionTextOptions(CanonicalSurfacePane(request.Args?.Pane), all, lines, request.Args?.PaneId));
+            new ControlSessionTextOptions(CanonicalSurfacePane(request.Args?.Pane), request.Args?.All ?? false,
+                request.Args?.Lines, request.Args?.PaneId));
+    }
+
+    private ControlResponse DispatchSessionOverlayText(ControlRequest request)
+    {
+        if (BufferExtentRejection(request) is { } badExtent)
+            return badExtent;
+        OverlayPane? pane = null;
+        if (request.Args?.Pane is { } rawPane && (pane = OverlayPanes.FromControlName(rawPane)) is null)
+            return Err(PaneOverlayError.InvalidPane);
+        return _actions.ReadSessionOverlayText(request.Target, request.Args?.Window,
+            new ControlSessionOverlayTextOptions(pane, request.Args?.All ?? false, request.Args?.Lines));
+    }
+
+    /// <summary>The --all/--lines checks shared by session.text and session.overlay.text.</summary>
+    private static ControlResponse? BufferExtentRejection(ControlRequest request)
+    {
+        if ((request.Args?.All ?? false) && request.Args?.Lines is not null)
+            return Err("use either --all or --lines, not both");
+        if (request.Args?.Lines is <= 0)
+            return Err("--lines must be greater than 0");
+        return null;
     }
 
     private async Task<ControlResponse> DispatchWindowCommand(ControlRequest request)

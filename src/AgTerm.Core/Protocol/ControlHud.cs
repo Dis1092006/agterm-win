@@ -70,6 +70,7 @@ public static class HudErrors
     public const string NoHud = "no hud";
     public const string FullResize = "a hud is always floating: pass --size-percent, not --full";
     public const string NoOverlayResult = "no overlay result: the slot holds a hud";
+    public const string NoRead = "no overlay to read: the slot holds a hud";
     public const string InvalidPane = "hud pane must be left or right";
     public const string TextControlCharacters = "hud text must not contain control characters";
 }

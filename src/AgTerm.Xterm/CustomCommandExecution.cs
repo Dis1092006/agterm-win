@@ -133,6 +133,13 @@ public static class CustomCommandInvocationResolver
                     return (session, CommandContext.Pane.Right);
                 if (session.ScratchSurface?.PaneToken == paneId)
                     return (session, CommandContext.Pane.Scratch);
+                // upstream 85a07bbf: the overlay names the pane underneath it
+                if (session.OverlaySurface?.PaneToken == paneId)
+                {
+                    return (session, session.ScratchActive && session.ScratchSurface is not null
+                        ? CommandContext.Pane.Scratch
+                        : FocusedPrimaryOrSplit(session));
+                }
             }
         }
 

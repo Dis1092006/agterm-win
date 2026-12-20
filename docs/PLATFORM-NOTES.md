@@ -1015,6 +1015,11 @@ New commands and fields taken from upstream `ed831ab` (v0.36.0) beyond the pin `
   - Upstream allows plain `http://` only where App Transport Security does. WebView2 has no such rule, so every http link opens in the overlay.
   - The command sets the mode in the active window, and the app saves it to `settings.json`; the other windows take it from the settings reload. Upstream has one setting for the whole app.
   - The Settings row sits after the Windows-only rows "Copy on select" and "Layout conversion pair". Upstream puts it right after "Right-click paste". The tree always has `linkOpenMode`, `browser` included, as upstream.
+- Overlay reads: `session overlay copy` and `session overlay text`, the commands `session.overlay.copy` and `session.overlay.text`, and a chord fired inside an overlay (upstream `85a07bbf`, #437). The commands are in `parity/adopted.json`. The error strings are upstream's; `session.overlay.text` checks `--all` and `--lines` with the same words as `session.text`, before the pane.
+  - Upstream reads a pane overlay with `--pane`. agterm-win has no pane overlays, so `--pane` always answers `no overlay`, as the other overlay commands do.
+  - Upstream refuses both commands on a remote session's overlay. The port has no remote sessions, so that check is not there.
+  - Over an HTML page both commands answer `no overlay to read: the slot holds an html page`, ahead of the HUD check, as upstream does since `11fe64eb` (#659).
+  - A chord fired inside the overlay reads `AGT_SELECTION` from the overlay. `AGT_PANE` and `AGT_PANE_ID` name the pane under it: the scratch when the scratch is up, else the focused pane, as upstream.
 
 ## Windows-only extensions
 
