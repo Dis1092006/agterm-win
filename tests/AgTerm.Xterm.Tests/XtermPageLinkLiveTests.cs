@@ -163,6 +163,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     [InlineData("\"docs\\O'Brien notes.md\" extra", @"docs\O'Brien notes.md")]
     [InlineData("\"docs\\Release notes, draft.md\" extra", @"docs\Release notes, draft.md")]
     [InlineData("\"docs\\, draft\\notes.md\" extra", @"docs\, draft\notes.md")]
+    [InlineData("\"docs\\Release notes, draft\\\" extra", @"docs\Release notes, draft\")]
     [InlineData(@"don't open inbox\x.md, it's old", @"inbox\x.md")]
     public async Task The_matcher_detects_relative_paths(string text, string expected) =>
         Assert.Equal(new[] { expected }, await MatchedTextsAsync(text));
@@ -194,6 +195,8 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     [InlineData("~/x.md")]
     [InlineData(@"\\server\share\x.md")]
     [InlineData("localhost:3000/x")]
+    [InlineData("packages(v2)/readme.md")]
+    [InlineData("call(f(x)/2)")]
     public async Task The_matcher_skips_text_that_is_not_relative(string text) =>
         Assert.Empty(await MatchedTextsAsync(text));
 

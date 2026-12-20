@@ -3104,9 +3104,10 @@ const TERMINAL_UNQUOTED_PATH_END_RE = / {2,}|["'`<>|?*:\t\r\n]|[.,;!?](?=\s|$)/u
 // Unlike a drive path, an unquoted relative path ends at any space: `src/a.cs docs/b.cs` is two links.
 const TERMINAL_RELATIVE_PATH_END_RE = /[\s"'`<>|?*:]|[.,;!?](?=\s|$)/gu;
 // A relative path as upstream LinkPolicy.isRelativeSpelling (#874) reads one: a first segment before a
-// separator, with no colon and no leading tilde. It starts a word, or follows a quote or an opening bracket.
-// The first segment holds no opening bracket either, so a line of `f(f(f(` is not rescanned from each one.
-const TERMINAL_RELATIVE_RE = /(?<![^\s"'`(\[<])[^\s\\/:"'`<>|?*~(\[][^\s\\/:"'`<>|?*(\[]*[\\/]/gu;
+// separator, with no colon and no leading tilde. It starts a word, or follows a quote or an opening bracket
+// that itself starts a word, so `packages(v2)/readme.md` does not link `v2)/readme.md`. The first segment
+// holds no opening bracket either, so a line of `f(f(f(` is not rescanned from each one.
+const TERMINAL_RELATIVE_RE = /(?<![^\s"'`(\[<])(?<![^\s"'`<][(\[])[^\s\\/:"'`<>|?*~(\[][^\s\\/:"'`<>|?*(\[]*[\\/]/gu;
 // A quoted relative path keeps the spaces after its first separator, and the other two quote characters.
 // Its quotes stand apart from words, so the apostrophes of "don't" and "it's" do not pair up.
 const TERMINAL_QUOTED_RE = /(?<![^\s(\[<])(["'`])((?:(?!\1)[^\r\n])+)\1(?=$|[\s.,;:!?)\]>])/gu;
@@ -3121,9 +3122,9 @@ function insideMatch(matches, index) {
   return matches.some(link => index >= link.start && index < link.end);
 }
 
-// A comma or semicolon between a file name and a relative path separates a list; in "notes, draft.md"
-// or "docs\, draft\notes.md" it is part of a name.
-const TERMINAL_RELATIVE_LIST_RE = /[^\s\\/][,;]\s+[^\s\\/:"'`<>|?*~(\[][^\s\\/:"'`<>|?*(\[]*[\\/]/u;
+// A comma or semicolon between a file name and a relative path with its own name separates a list; in
+// "notes, draft.md", "docs\, draft\notes.md" or "notes, draft\" it is part of a name.
+const TERMINAL_RELATIVE_LIST_RE = /[^\s\\/][,;]\s+[^\s\\/:"'`<>|?*~(\[][^\s\\/:"'`<>|?*(\[]*[\\/][^\s\\/,;"'`]/u;
 
 // A quoted phrase such as `cat inbox\x.md` or a list such as "src/a.cs, docs/b.cs" is prose, not a
 // path: the paths in it are found on their own. nextStart is where the next earlier link starts.
