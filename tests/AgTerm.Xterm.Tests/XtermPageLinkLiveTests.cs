@@ -162,6 +162,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     [InlineData("Revert \"Fix src/foo.cs\"", "src/foo.cs")]
     [InlineData("\"docs\\O'Brien notes.md\" extra", @"docs\O'Brien notes.md")]
     [InlineData("\"docs\\Release notes, draft.md\" extra", @"docs\Release notes, draft.md")]
+    [InlineData("\"docs\\, draft\\notes.md\" extra", @"docs\, draft\notes.md")]
     [InlineData(@"don't open inbox\x.md, it's old", @"inbox\x.md")]
     public async Task The_matcher_detects_relative_paths(string text, string expected) =>
         Assert.Equal(new[] { expected }, await MatchedTextsAsync(text));
@@ -213,6 +214,23 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
             """);
         using var json = JsonDocument.Parse(result);
         Assert.Equal(20000, json.RootElement.GetProperty("count").GetInt32());
+        Assert.InRange(json.RootElement.GetProperty("ms").GetDouble(), 0, 300);
+    }
+
+    [Fact]
+    public async Task A_long_line_of_nested_calls_without_a_path_is_scanned_in_linear_time()
+    {
+        var (_, view) = await BootAsync("");
+        var result = await EvalAsync(view, """
+            (() => {
+              const text = "f(".repeat(50000);
+              const started = performance.now();
+              const count = terminalLinkMatches(text).length;
+              return { count, ms: performance.now() - started };
+            })()
+            """);
+        using var json = JsonDocument.Parse(result);
+        Assert.Equal(0, json.RootElement.GetProperty("count").GetInt32());
         Assert.InRange(json.RootElement.GetProperty("ms").GetDouble(), 0, 300);
     }
 
