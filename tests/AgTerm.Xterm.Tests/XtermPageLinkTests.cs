@@ -82,21 +82,23 @@ public class XtermPageLinkTests
     }
 
     [Fact]
-    public async Task The_page_reports_a_pane_cwd_from_its_last_cwd_message()
+    public async Task The_page_reports_a_pane_cwd_from_its_start_directory_then_its_last_cwd_message()
     {
         var host = new FakeScriptHost();
         var page = new XtermPage(host);
         var ready = page.InitializeAsync();
         host.RaiseMessage("""{"type":"ready"}""");
         await ready;
-        await page.OpenTerminalAsync("known");
-        Assert.Null(page.ReportedCwd("known"));
+        var terminal = await page.OpenTerminalAsync("known");
+        Assert.Null(page.PaneCwd("known"));
+        terminal.SetStartDirectory(@"C:\start");
+        Assert.Equal(@"C:\start", page.PaneCwd("known"));
 
         host.RaiseMessage("""{"type":"cwd","paneId":"known","uri":"file:///C:/repo"}""");
-        Assert.Equal(@"C:\repo", page.ReportedCwd("known"));
+        Assert.Equal(@"C:\repo", page.PaneCwd("known"));
         host.RaiseMessage("""{"type":"cwd","paneId":"known","uri":"\"C:\\other\""}""");
-        Assert.Equal(@"C:\other", page.ReportedCwd("known"));
-        Assert.Null(page.ReportedCwd("unknown"));
+        Assert.Equal(@"C:\other", page.PaneCwd("known"));
+        Assert.Null(page.PaneCwd("unknown"));
         await page.ClosePaneAsync("known");
     }
 
@@ -109,8 +111,10 @@ public class XtermPageLinkTests
         var source = File.ReadAllText(Path.Combine(directory!.FullName, "src", "AgTerm.App", "MainWindow.xaml.cs"));
         Assert.Contains("page.TerminalLinkRequested +=", source, StringComparison.Ordinal);
         Assert.Contains("new TerminalLinkOpener().OpenAsync(target, allowPathFallback,", source, StringComparison.Ordinal);
-        Assert.Contains("page.ReportedCwd(paneId)", source, StringComparison.Ordinal);
-        Assert.Contains("LinkCwdAsync(paneId, reportedCwd)", source, StringComparison.Ordinal);
+        Assert.Contains("page.PaneCwd(paneId)", source, StringComparison.Ordinal);
+        Assert.Contains("LinkCwdAsync(paneId, paneCwd)", source, StringComparison.Ordinal);
+        var paneSource = File.ReadAllText(Path.Combine(directory.FullName, "src", "AgTerm.Xterm", "TerminalPane.cs"));
+        Assert.Contains("terminal.SetStartDirectory(options.Cwd)", paneSource, StringComparison.Ordinal);
         Assert.Contains("LinkPolicy.IsRelativeSpelling(target)", source, StringComparison.Ordinal);
         Assert.Contains("host.ShowImageLinkAsync(paneId, path)", source, StringComparison.Ordinal);
         Assert.Contains("host.ShowMarkdownLinkAsync(paneId, path)", source, StringComparison.Ordinal);

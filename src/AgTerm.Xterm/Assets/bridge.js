@@ -3102,7 +3102,7 @@ const TERMINAL_URL_RE = /(https?:\/\/|mailto:|ftp:\/\/|file:|ssh:|git:\/\/|ssh:\
 const TERMINAL_DRIVE_RE = /(?<![\p{L}\p{N}_\\/:])[A-Za-z]:[\\/]/gu;
 const TERMINAL_UNQUOTED_PATH_END_RE = / {2,}|["'`<>|?*:\t\r\n]|[.,;!?](?=\s|$)/u;
 // Unlike a drive path, an unquoted relative path ends at any space: `src/a.cs docs/b.cs` is two links.
-const TERMINAL_RELATIVE_PATH_END_RE = /[\s"'`<>|?*:]|[.,;!?](?=\s|$)/u;
+const TERMINAL_RELATIVE_PATH_END_RE = /[\s"'`<>|?*:]|[.,;!?](?=\s|$)/gu;
 // A relative path as upstream LinkPolicy.isRelativeSpelling (#874) reads one: a first segment before a
 // separator, with no colon and no leading tilde. It starts a word, or follows a quote or an opening bracket.
 const TERMINAL_RELATIVE_RE = /(?<![^\s"'`(\[<])[^\s\\/:"'`<>|?*~(\[][^\s\\/:"'`<>|?*]*[\\/]/gu;
@@ -3120,18 +3120,20 @@ function insideMatch(matches, index) {
   return matches.some(link => index >= link.start && index < link.end);
 }
 
-// A quoted phrase such as `cat inbox\x.md` is prose, not a path: the paths in it are found on their own.
+// A quoted phrase such as `cat inbox\x.md` or a list such as "src/a.cs, docs/b.cs" is prose, not a
+// path: the paths in it are found on their own.
 function isQuotedRelativePath(matches, start, content) {
   const separator = content.search(/[\\/]/u);
   return isRelativeSpelling(content) && !/\s/u.test(content.slice(0, separator))
+    && !/[,;]\s/u.test(content)
     && !matches.some(link => link.start >= start && link.start < start + content.length);
 }
 
 // prefixLength is the part of the path that is always kept: a drive, or a relative first segment, with
 // its separator.
-function unquotedPathEnd(text, start, prefixLength, matches, endRe = TERMINAL_UNQUOTED_PATH_END_RE) {
+function unquotedPathEnd(text, start, prefixLength, matches) {
   const rest = text.slice(start + prefixLength);
-  const boundary = rest.search(endRe);
+  const boundary = rest.search(TERMINAL_UNQUOTED_PATH_END_RE);
   let end = boundary < 0 ? text.length : start + prefixLength + boundary;
   for (const link of matches) {
     if (link.start >= start + prefixLength && link.start < end) end = link.start;
@@ -3142,6 +3144,15 @@ function unquotedPathEnd(text, start, prefixLength, matches, endRe = TERMINAL_UN
   );
   const leafSpace = text.slice(lastSep + 1, end).search(/\s/u);
   if (leafSpace >= 0) end = lastSep + 1 + leafSpace;
+  return trimUnquotedPathEnd(text, start, end, prefixLength);
+}
+
+// limit is where the next link of an earlier pass starts. The end is searched from the token on, so a
+// line of thousands of paths costs time in its length, not in its length times the number of paths.
+function relativePathEnd(text, start, prefixLength, limit) {
+  TERMINAL_RELATIVE_PATH_END_RE.lastIndex = start + prefixLength;
+  const boundary = TERMINAL_RELATIVE_PATH_END_RE.exec(text);
+  const end = Math.min(boundary ? boundary.index : text.length, limit);
   return trimUnquotedPathEnd(text, start, end, prefixLength);
 }
 
@@ -3201,13 +3212,19 @@ function terminalLinkMatches(text) {
     if (!insideMatch(matches, start) && isQuotedRelativePath(matches, start, match[2]))
       matches.push({ start, end: start + match[2].length, text: match[2], allowPathFallback: false });
   }
-  const quotedStarts = new Set(matches.filter(link => link.allowPathFallback === false).map(link => link.start));
+  const earlier = matches.slice().sort((a, b) => a.start - b.start);
+  let next = 0;
+  let lastEnd = 0;
   for (const match of text.matchAll(TERMINAL_RELATIVE_RE)) {
     const start = match.index;
-    if (insideMatch(matches, start) || quotedStarts.has(start)) continue;
-    const end = unquotedPathEnd(text, start, match[0].length, matches, TERMINAL_RELATIVE_PATH_END_RE);
-    if (end > start + match[0].length)
+    while (next < earlier.length && earlier[next].end <= start) next++;
+    const following = earlier[next];
+    if (start < lastEnd || (following && following.start <= start)) continue;
+    const end = relativePathEnd(text, start, match[0].length, following ? following.start : text.length);
+    if (end > start + match[0].length) {
       matches.push({ start, end, text: text.slice(start, end), allowPathFallback: true });
+      lastEnd = end;
+    }
   }
   return matches.sort((a, b) => a.start - b.start);
 }

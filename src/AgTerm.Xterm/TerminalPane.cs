@@ -132,6 +132,7 @@ public sealed class TerminalPane : IDisposable
         {
             terminal = await page.OpenTerminalAsync(paneId, theme: options.Theme,
                 readlineMarker: ShellIntegration.ReportsReadline(options.Argv));
+            terminal.SetStartDirectory(options.Cwd);
 
             cancellationToken.ThrowIfCancellationRequested();
 

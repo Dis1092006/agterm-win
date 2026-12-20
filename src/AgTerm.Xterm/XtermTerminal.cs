@@ -79,8 +79,12 @@ public sealed class XtermTerminal
     /// <summary>OSC 7 / OSC 9;9 cwd report, already parsed to a local path.</summary>
     public event Action<string>? CwdChanged;
 
-    /// <summary>The path of the last cwd report; null until the shell sends one.</summary>
-    public string? ReportedCwd { get; private set; }
+    /// <summary>The pane's directory: the last cwd report, else the directory it started in.</summary>
+    public string? Cwd { get; private set; }
+
+    /// <summary>Records the directory the pane's program starts in, which stands until the shell reports one
+    /// (upstream seeds scratchCwd the same way, 82910bb8, #981).</summary>
+    public void SetStartDirectory(string? directory) => Cwd ??= directory;
 
     public event Action<TerminalOscReport>? TerminalNotificationReceived;
 
@@ -193,7 +197,7 @@ public sealed class XtermTerminal
             case "cwd" when msg.Uri is not null:
                 if (CwdReport.Parse(msg.Uri) is { } path)
                 {
-                    ReportedCwd = path;
+                    Cwd = path;
                     CwdChanged?.Invoke(path);
                 }
                 break;

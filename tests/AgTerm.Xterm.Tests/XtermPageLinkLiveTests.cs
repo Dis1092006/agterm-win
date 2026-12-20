@@ -176,6 +176,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     [InlineData("\"see docs/a at https://example.com/x\"", "docs/a", "https://example.com/x")]
     [InlineData(@"'copy src/a to C:\b\c'", "src/a", @"C:\b\c")]
     [InlineData("\"src/a.cs then https://example.com/x\"", "src/a.cs", "https://example.com/x")]
+    [InlineData("\"src/a.cs, docs/b.cs\"", "src/a.cs", "docs/b.cs")]
     public async Task A_quoted_phrase_keeps_the_links_inside_it(string text, string first, string second) =>
         Assert.Equal(new[] { first, second }, await MatchedTextsAsync(text));
 
@@ -193,6 +194,23 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     [InlineData("localhost:3000/x")]
     public async Task The_matcher_skips_text_that_is_not_relative(string text) =>
         Assert.Empty(await MatchedTextsAsync(text));
+
+    [Fact]
+    public async Task A_line_of_many_relative_paths_is_matched_in_linear_time()
+    {
+        var (_, view) = await BootAsync("");
+        var result = await EvalAsync(view, """
+            (() => {
+              const text = Array.from({ length: 20000 }, (_, i) => "d" + i + "/f.cs").join(" ");
+              const started = performance.now();
+              const count = terminalLinkMatches(text).length;
+              return { count, ms: performance.now() - started };
+            })()
+            """);
+        using var json = JsonDocument.Parse(result);
+        Assert.Equal(20000, json.RootElement.GetProperty("count").GetInt32());
+        Assert.InRange(json.RootElement.GetProperty("ms").GetDouble(), 0, 300);
+    }
 
     private async Task<string[]> MatchedTextsAsync(string text)
     {

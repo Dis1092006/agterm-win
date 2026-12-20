@@ -793,7 +793,7 @@ public sealed partial class MainWindow : Window
         page.AskDraftReceived += OnPageAskDraftReceived;
         page.HudLinkRequested += OnPageHudLinkRequested;
         page.TerminalLinkRequested += (paneId, target, allowPathFallback, browser) => ObserveTaskFault(
-            OpenTerminalLinkAsync(paneId, target, allowPathFallback, browser, page.ReportedCwd(paneId)),
+            OpenTerminalLinkAsync(paneId, target, allowPathFallback, browser, page.PaneCwd(paneId)),
             "Open terminal link failed");
         page.HudMetricsReceived += OnPageHudMetricsReceived;
         ApplyComposition(_rendererSettings);
@@ -802,12 +802,12 @@ public sealed partial class MainWindow : Window
     }
 
     private async Task OpenTerminalLinkAsync(
-        string paneId, string target, bool allowPathFallback, bool browser, string? reportedCwd)
+        string paneId, string target, bool allowPathFallback, bool browser, string? paneCwd)
     {
         try
         {
             var cwd = _host is { } linkHost && LinkPolicy.IsRelativeSpelling(target)
-                ? await linkHost.LinkCwdAsync(paneId, reportedCwd)
+                ? await linkHost.LinkCwdAsync(paneId, paneCwd)
                 : null;
             // a picture or markdown path shows over the clicked pane's session; a refused one is revealed.
             // A web link shows there too in an overlay link mode, unless Ctrl+Shift asked for the browser
