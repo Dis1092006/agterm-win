@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src data: https://agterm-background.example"
     />
     <title>agterm terminal</title>
     <link rel="stylesheet" href="vendor/xterm.css" />
@@ -93,6 +93,13 @@
         min-width: 0;
         min-height: 0;
         overflow: hidden;
+      }
+      /* the session background: first in the pane, so the terminal draws over it */
+      .pane-watermark,
+      .pane-watermark-image {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
       }
       .split-divider {
         width: 4px;

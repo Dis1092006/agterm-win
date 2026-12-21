@@ -655,6 +655,16 @@ As upstream at `7df70fe`, the main pane saves its font size in `session.fontSize
 - Upstream saves the size from every `CELL_SIZE` report (`GhosttyCallbacks.swift:50-55`, `GhosttySurfaceView.swift:484-498`). ghostty sends one when a pane is created (`Surface.zig:696`) and on every config reload (`Surface.zig:1715-1780`), so upstream has the base size in `session.fontSize` as soon as a main pane exists. The port saves only after a font chord or a `font` command. Until then `fontSize` is absent from the saved session, and the pane opens at the base font size.
 - ghostty keeps a chord size across a config reload (`font_size_adjusted`, `Surface.zig:83`, `:1767`). So in upstream a zoomed pane stays zoomed after `config.reload`, although `reloadConfigClearingSessionZoom` (`SettingsModel.swift:555-566`) clears the saved sizes first, and the next `CELL_SIZE` report saves the kept size again. The port returns every pane to the base size and clears the saved sizes, as upstream's comments and the agent skill describe.
 
+## Session background
+
+As upstream at `7df70fe`, the window draws the `session background` spec behind the session's main, split and scratch panes. Overlay, HUD and quick panes do not draw it. A color fills the pane at the window's background opacity. An image or text draws on the theme background at full opacity, at the spec's opacity, fit, position and repeat. The differences:
+
+- Upstream rasterizes text with Core Text. The port draws it on a canvas in the page: bold `system-ui` at 256 px, with a margin of 0.3 of the font size, in the spec's color, else the theme's foreground. The size of the letters on screen can differ a little.
+- Upstream reads the image into the renderer. WebView2 takes at most 2 MB of script, so the page loads the image from `https://agterm-background.example/<token>/<name>`, which the port answers through `WebResourceRequested`. The host answers only for the images the window gave the page, so no other file on disk is reachable through it. A folder mapping is not used, because WebView2 does not serve a folder mapped after the page loaded. The token changes with the file's write time, so a replaced file loads again when the spec is set again.
+- The page's content security policy allows images only from `data:` and that host.
+- An image the port cannot serve (the file is gone, or not `.png`, `.jpg` or `.jpeg`) draws nothing, as in upstream.
+- Upstream lets a program's OSC 11 background color win over a session color. The port's panes do not take OSC 11, so the session color always shows.
+
 ## Upstream behavior adopted beyond the pin
 
 The pin stays `7df70fe`. The entries below name upstream behavior adopted beyond the pin. Most follow upstream `ed831ab` (v0.36.0); later additions name their own commit. `docs/upstream/delta-ed831ab-to-v0.40.0.md` lists the upstream changes after `ed831ab`.

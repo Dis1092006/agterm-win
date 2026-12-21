@@ -22,6 +22,34 @@ public sealed class WinRtScriptHost : AgTerm.Xterm.IWebViewScriptHost
         _core.SetVirtualHostNameToFolderMapping(
             hostName, folderPath, CoreWebView2HostResourceAccessKind.Allow);
 
+    public void ServeFiles(string hostName, Func<string, AgTerm.Xterm.ServedFile?> resolve)
+    {
+        _core.AddWebResourceRequestedFilter($"https://{hostName}/*", CoreWebView2WebResourceContext.All);
+        _core.WebResourceRequested += (_, e) =>
+        {
+            if (!e.Request.Uri.StartsWith($"https://{hostName}/", StringComparison.OrdinalIgnoreCase))
+                return;
+            e.Response = ServedResponse(resolve(e.Request.Uri));
+        };
+    }
+
+    private CoreWebView2WebResourceResponse ServedResponse(AgTerm.Xterm.ServedFile? file)
+    {
+        try
+        {
+            if (file is not null)
+            {
+                var stream = new MemoryStream(File.ReadAllBytes(file.Path)).AsRandomAccessStream();
+                return _core.Environment.CreateWebResourceResponse(
+                    stream, 200, "OK", $"Content-Type: {file.ContentType}");
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+
+        return _core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "");
+    }
+
     public void Navigate(string url) => _core.Navigate(url);
 
     public async Task<string> ExecuteScriptAsync(string script) =>

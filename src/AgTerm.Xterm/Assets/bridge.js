@@ -34,6 +34,9 @@
 //     agterm.applyRendererSettings(settings), agterm.getRendererSettings(paneId),
 //     agterm.applyPaneThemes({paneId: theme|null}): a pane's own colors (a workspace theme); null
 //       returns the pane to the page settings, and panes not named keep their assignment.
+//     agterm.applyPaneBackgrounds({paneId: {kind:'color'|'image'|'text', color, image, text, opacity,
+//       size, position, repeat}|null}): the session background drawn under a pane; null removes it,
+//       and panes not named keep theirs.
 //     agterm.setTerminalBackground(color|null): the page, split gap and empty layout background
 //       (the selected session's workspace theme); null returns to the page settings' background.
 //     agterm.getRendererCapabilities(paneId).
@@ -1654,9 +1657,15 @@ function colorsForPane(paneId) {
 }
 
 function applyRendererSettingsToPane(pane, settings, fontSizeOverride) {
-  const opts = buildTerminalOptions(paneSettings(pane, settings), fontSizeOverride);
+  const effective = paneSettings(pane, settings);
+  const opts = buildTerminalOptions(effective, fontSizeOverride);
   if (pane.overlayBackgroundColor !== null)
     opts.theme.background = pane.overlayBackgroundColor;
+  else if (pane.watermark)
+    opts.theme.background = transparentOf(
+      pane.watermark.kind === "color" ? pane.watermark.color : effective.backgroundColor,
+    );
+  renderPaneWatermark(pane, effective);
   // xterm fills only whole rows; the strip below the last row must not show the pane under the layer
   if (pane.el.classList.contains("overlay-layer-pane"))
     pane.el.style.background = opts.theme.background;
@@ -1706,6 +1715,131 @@ function applyPaneThemes(assignments) {
     applied++;
   }
   if (hudState) renderHud();
+  return applied;
+}
+
+// The color with alpha 0: the terminal shows the background layer through, and xterm still has
+// the rgb for inverse text, which it draws on the opaque form of the theme background
+function transparentOf(color) {
+  const rgb = parseHexRgb(color);
+  return rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0)` : "rgba(0, 0, 0, 0)";
+}
+
+function normalizePaneWatermark(mark) {
+  if (!mark || typeof mark !== "object") return null;
+  const kind = mark.kind;
+  if (kind === "color") return parseHexRgb(mark.color) ? { kind, color: mark.color } : null;
+  if (kind !== "image" && kind !== "text") return null;
+  if (kind === "image" && (typeof mark.image !== "string" || mark.image.length === 0)) return null;
+  if (kind === "text" && (typeof mark.text !== "string" || mark.text.length === 0)) return null;
+  const opacity = Number.isFinite(mark.opacity) ? Math.min(1, Math.max(0, mark.opacity)) : 1;
+  return {
+    kind,
+    color: typeof mark.color === "string" ? mark.color : null,
+    image: kind === "image" ? mark.image : null,
+    text: kind === "text" ? mark.text : null,
+    opacity,
+    size: typeof mark.size === "string" ? mark.size : "contain",
+    position: typeof mark.position === "string" ? mark.position : "center center",
+    repeat: mark.repeat === "repeat" ? "repeat" : "no-repeat",
+  };
+}
+
+const WATERMARK_FONT_SIZE = 256;
+// the largest canvas side and area the page draws text into
+const WATERMARK_MAX_SIDE = 32767;
+const WATERMARK_MAX_PIXELS = 64 * 1024 * 1024;
+const watermarkTextImages = new Map();
+
+// The text as a png, the way upstream draws it: bold system font at 256 points, with a margin of
+// 0.3 of the font size around it, on a transparent background
+function watermarkTextImage(text, color) {
+  const key = `${color}\u0000${text}`;
+  const cached = watermarkTextImages.get(key);
+  if (cached) return cached;
+  const font = `bold ${WATERMARK_FONT_SIZE}px system-ui, sans-serif`;
+  const canvas = document.createElement("canvas");
+  let context = canvas.getContext("2d");
+  context.font = font;
+  const metrics = context.measureText(text);
+  const ascent = metrics.fontBoundingBoxAscent || WATERMARK_FONT_SIZE * 0.8;
+  const descent = metrics.fontBoundingBoxDescent || WATERMARK_FONT_SIZE * 0.2;
+  const padding = WATERMARK_FONT_SIZE * 0.3;
+  const width = Math.ceil(metrics.width + padding * 2);
+  const height = Math.ceil(ascent + descent + padding * 2);
+  const scale = Math.min(
+    1,
+    WATERMARK_MAX_SIDE / width,
+    WATERMARK_MAX_SIDE / height,
+    Math.sqrt(WATERMARK_MAX_PIXELS / (width * height)),
+  );
+  canvas.width = Math.max(1, Math.floor(width * scale));
+  canvas.height = Math.max(1, Math.floor(height * scale));
+  // a resized canvas forgets its state
+  context = canvas.getContext("2d");
+  context.scale(scale, scale);
+  context.font = font;
+  context.fillStyle = color;
+  context.textBaseline = "alphabetic";
+  context.fillText(text, padding, padding + ascent);
+  const url = canvas.toDataURL("image/png");
+  if (watermarkTextImages.size >= 16)
+    watermarkTextImages.delete(watermarkTextImages.keys().next().value);
+  watermarkTextImages.set(key, url);
+  return url;
+}
+
+// The layer under the terminal: it fills the whole pane, the strip below the last row too. A
+// color follows the window opacity; an image or text sits on the opaque theme background, as
+// upstream draws them. An overlay's own background color wins over it.
+function renderPaneWatermark(pane, settings) {
+  const mark = pane.watermark;
+  if (!mark) {
+    if (pane.watermarkEl) pane.watermarkEl.remove();
+    pane.watermarkEl = null;
+    return;
+  }
+  let layer = pane.watermarkEl;
+  if (!layer) {
+    layer = document.createElement("div");
+    layer.className = "pane-watermark";
+    pane.el.prepend(layer);
+    pane.watermarkEl = layer;
+  }
+  layer.style.display = pane.overlayBackgroundColor !== null ? "none" : "";
+  if (mark.kind === "color") {
+    layer.style.backgroundColor = effectiveThemeBackground(mark.color, settings.backgroundOpacity);
+    layer.replaceChildren();
+    return;
+  }
+  layer.style.backgroundColor = settings.backgroundColor;
+  let image = layer.firstElementChild;
+  if (!image) {
+    image = document.createElement("div");
+    image.className = "pane-watermark-image";
+    layer.appendChild(image);
+  }
+  const url =
+    mark.kind === "text"
+      ? watermarkTextImage(mark.text, mark.color ?? settings.foregroundColor ?? "#ffffff")
+      : mark.image;
+  image.style.backgroundImage = `url(${JSON.stringify(url)})`;
+  image.style.backgroundSize = mark.size;
+  image.style.backgroundPosition = mark.position;
+  image.style.backgroundRepeat = mark.repeat;
+  image.style.opacity = String(mark.opacity);
+}
+
+function applyPaneBackgrounds(backgrounds) {
+  if (!backgrounds || typeof backgrounds !== "object") return 0;
+  let applied = 0;
+  for (const [paneId, mark] of Object.entries(backgrounds)) {
+    const pane = panes.get(paneId);
+    if (!pane) continue;
+    pane.watermark = normalizePaneWatermark(mark);
+    applyRendererSettingsToPane(pane, rendererSettings, paneFontSize(paneId, pane));
+    applied++;
+  }
   return applied;
 }
 
@@ -3405,6 +3539,9 @@ function openPane(paneId, opts) {
     sessionFontSize: term.options.fontSize,
     overlayBackgroundColor: null,
     themeOverride,
+    // the session background (agterm.applyPaneBackgrounds) and the layer that draws it
+    watermark: null,
+    watermarkEl: null,
     lastSearch: { index: -1, count: 0 },
     appliedSearch: { needle: "", selected: null },
     el,
@@ -4086,6 +4223,7 @@ window.agterm = {
   getSearchState,
   applyRendererSettings,
   applyPaneThemes,
+  applyPaneBackgrounds,
   setTerminalBackground,
   getRendererSettings,
   getRendererCapabilities,

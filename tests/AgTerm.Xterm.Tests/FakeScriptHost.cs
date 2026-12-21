@@ -22,6 +22,10 @@ internal sealed class FakeScriptHost : IWebViewScriptHost
     public void MapVirtualHostToFolder(string hostName, string folderPath) =>
         Mapped.Add((hostName, folderPath));
 
+    public readonly Dictionary<string, Func<string, ServedFile?>> Served = new();
+
+    public void ServeFiles(string hostName, Func<string, ServedFile?> resolve) => Served[hostName] = resolve;
+
     public void Navigate(string url) => Navigated.Add(url);
 
     public Task<string> ExecuteScriptAsync(string script)

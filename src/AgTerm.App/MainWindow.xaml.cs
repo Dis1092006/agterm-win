@@ -148,6 +148,7 @@ public sealed partial class MainWindow : Window
     // the workspace the icon palette is open for; null while it is closed
     private Guid? _workspaceIconTarget;
     private readonly PaneThemeAssigner _paneThemes;
+    private readonly PaneBackgroundAssigner _paneBackgrounds = new();
     // the selected workspace's theme background; null while the global theme's background applies
     private string? _terminalBackground;
 
@@ -876,6 +877,7 @@ public sealed partial class MainWindow : Window
             var host = await _hostReady.Task;
             _surfaces.Clear();
             _paneThemes.Update(PaneThemeTable.Empty, true);
+            _paneBackgrounds.Reset();
             PresentPaneThemes(_selection);
             await host.ReloadSurfacesAsync(_bootstrapCancellation.Token);
             if (_settingsSubscription is null)
@@ -1047,6 +1049,7 @@ public sealed partial class MainWindow : Window
                 host.Host.Actions.Quick.Surface?.PaneToken,
                 host.Host.Actions.Quick.Visible,
                 PaneThemes: PaneThemeAssignment.For(store),
+                PaneBackgrounds: PaneBackgroundAssignment.For(store),
                 SplitAxis: selectedSession?.SplitAxis,
                 OverlayWidth: selectedSession?.OverlayPoints.Width,
                 OverlayHeight: selectedSession?.OverlayPoints.Height);
@@ -3164,7 +3167,10 @@ public sealed partial class MainWindow : Window
 
                 done.TrySetResult(surface);
                 if (surface.PaneToken is { Length: > 0 } openedToken)
+                {
                     SendPaneThemeChanges(_paneThemes.Opened(openedToken, request.Options.ThemeName));
+                    SendPaneBackgrounds(_paneBackgrounds.Opened(openedToken));
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -3253,6 +3259,7 @@ public sealed partial class MainWindow : Window
             {
                 _surfaces.Remove(paneToken);
                 _paneThemes.Closed(paneToken);
+                _paneBackgrounds.Closed(paneToken);
             }
         });
     }
@@ -4391,6 +4398,7 @@ public sealed partial class MainWindow : Window
         SendPaneThemeChanges(_paneThemes.Update(
             selection.PaneThemes ?? PaneThemeTable.Empty,
             PaneThemeAssigner.UsesGlobalBackground(selection)));
+        SendPaneBackgrounds(_paneBackgrounds.Update(selection.PaneBackgrounds ?? PaneBackgroundTable.Empty));
         if (_openPaletteMode == WindowPaletteMode.WorkspaceTheme &&
             _workspaceThemeTarget is { } workspaceId &&
             !_paneThemes.HasWorkspace(workspaceId))
@@ -4407,6 +4415,19 @@ public sealed partial class MainWindow : Window
                 _paletteTransitions.RunAsync(() => CloseWorkspaceIconPaletteAsync(iconWorkspaceId)),
                 "Workspace icon palette close failed");
         }
+    }
+
+    private void SendPaneBackgrounds(IReadOnlyDictionary<string, BackgroundWatermark?> changes)
+    {
+        if (changes.Count == 0)
+            return;
+        ObserveTaskFault(SendPaneBackgroundsAsync(changes), "Pane background apply failed");
+    }
+
+    private async Task SendPaneBackgroundsAsync(IReadOnlyDictionary<string, BackgroundWatermark?> changes)
+    {
+        var page = await _pageTask;
+        await page.ApplyPaneBackgroundsAsync(changes);
     }
 
     private void SendPaneThemeChanges(PaneThemeChanges changes)

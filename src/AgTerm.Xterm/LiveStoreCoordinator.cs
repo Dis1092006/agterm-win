@@ -39,7 +39,8 @@ public sealed record LiveSelectionSnapshot(
     bool OverlayActive = false,
     int? OverlayWidth = null,
     int? OverlayHeight = null,
-    HtmlOverlay? HtmlOverlay = null)
+    HtmlOverlay? HtmlOverlay = null,
+    PaneBackgroundTable? PaneBackgrounds = null)
 {
     public TerminalLayout ToTerminalLayout(long generation)
     {
@@ -405,7 +406,8 @@ public sealed class LiveStoreCoordinator : ILiveStoreCoordinator
                 DashboardHighlighted: dashboardHighlighted,
                 DashboardFontSize: dashboardFontSize,
                 PaneThemes: PaneThemeAssignment.For(_host.Store),
-                QuickHoldsKey: _host.Actions.Quick.HoldsKey);
+                QuickHoldsKey: _host.Actions.Quick.HoldsKey,
+                PaneBackgrounds: PaneBackgroundAssignment.For(_host.Store));
         }
 
         var selectedSession = _host.Store.SessionWithId(id);
@@ -449,7 +451,8 @@ public sealed class LiveStoreCoordinator : ILiveStoreCoordinator
             OverlayWidth: selectedSession?.OverlayPoints.Width,
             OverlayHeight: selectedSession?.OverlayPoints.Height,
             // a copy: the store changes its own page off the UI thread
-            HtmlOverlay: selectedSession?.HtmlOverlayActive == true ? selectedSession.HtmlOverlay!.Copy() : null);
+            HtmlOverlay: selectedSession?.HtmlOverlayActive == true ? selectedSession.HtmlOverlay!.Copy() : null,
+            PaneBackgrounds: PaneBackgroundAssignment.For(_host.Store));
     }
 
     private bool QuickTerminalShown() =>

@@ -666,8 +666,8 @@ All are read-only projections of GUI state.
   Takes no opacity. Errors on a malformed color
   (must be a `#rrggbb` hex value).
 - `session background clear [--target] [--window W]` — remove the session's background.
-  Per session; persisted, so it survives a relaunch. agterm-win validates, stores and reports the
-  background, but the window does not draw it: the panes keep the theme background. Read the current
+  Per session; persisted, so it survives a relaunch. The window draws the background behind the
+  session's main, split and scratch panes; overlay and HUD panes keep their own. Read the current
   background back from a session's `background` field in `tree --json` (a `{kind, colorHex, …}` object,
   omitted when none).
 - `session overlay open <command> [--cwd DIR] [--wait] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`

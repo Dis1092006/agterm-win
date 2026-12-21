@@ -11,6 +11,11 @@ public interface IWebViewScriptHost
     /// <summary>Serve a local folder as https://hostName/ (SetVirtualHostNameToFolderMapping).</summary>
     void MapVirtualHostToFolder(string hostName, string folderPath);
 
+    /// <summary>Answers requests to https://hostName/ (WebResourceRequested): resolve takes the
+    /// request's URL and returns the file to send, or null for a 404. Works after navigation,
+    /// unlike a folder mapping, which applies only from the next one.</summary>
+    void ServeFiles(string hostName, Func<string, ServedFile?> resolve);
+
     void Navigate(string url);
 
     /// <summary>Evaluate script in the page; the result arrives JSON-encoded (ExecuteScriptAsync).</summary>
@@ -22,3 +27,6 @@ public interface IWebViewScriptHost
     /// <summary>WebMessageReceived with the message as JSON (the page's postMessage side).</summary>
     event Action<string>? JsonMessageReceived;
 }
+
+/// <summary>A local file IWebViewScriptHost.ServeFiles sends, with its content type.</summary>
+public sealed record ServedFile(string Path, string ContentType);

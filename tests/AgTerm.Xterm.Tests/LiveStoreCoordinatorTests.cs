@@ -476,6 +476,28 @@ public sealed class LiveStoreCoordinatorTests : IDisposable
     }
 
     [Fact]
+    public async Task Setting_a_session_background_republishes_the_selection_snapshot_with_it()
+    {
+        using var coordinator = BuildCoordinator();
+        var published = new TaskCompletionSource<LiveSelectionSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        coordinator.SelectionSnapshotChanged += snapshot =>
+        {
+            if (snapshot.PaneBackgrounds?.Panes.Count > 0) published.TrySetResult(snapshot);
+        };
+        var spec = new BackgroundWatermark { Kind = WatermarkKind.Color, ColorHex = "#330000" };
+
+        _host.RunLocked(() =>
+        {
+            var session = _host.Store.SessionWithId(_host.Store.SelectedSessionId!.Value)!;
+            session.Surface = new FakeSurface { PaneToken = "main" };
+            _host.Store.SetBackgroundWatermark(spec, session.Id);
+        });
+
+        var snapshot = await published.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(spec, snapshot.PaneBackgrounds!.Panes["main"]);
+    }
+
+    [Fact]
     public void Snapshots_with_equal_pane_theme_tables_are_equal()
     {
         var workspace = Guid.NewGuid();
