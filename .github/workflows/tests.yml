@@ -27,6 +27,15 @@ jobs:
         with:
           global-json-file: global.json
 
+      # against the tip of the base branch, not the merge base: two open PRs that raise the version to
+      # the same number cannot both pass
+      - name: Check the version bump
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: |
+          git fetch --no-tags --depth=1 origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
+          ./tools/check-version-bump.ps1 -Base "origin/${{ github.base_ref }}"
+
       # AgTerm.Xterm.Tests hosts a real WebView2. The runner image ships the Edge browser, which
       # does not guarantee the WebView2 Runtime.
       - name: Ensure WebView2 Runtime
