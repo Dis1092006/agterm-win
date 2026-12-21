@@ -823,16 +823,18 @@ public sealed class LiveWindowRegistryTests : IDisposable
             },
         });
         Assert.True(events.Ok, events.Error);
+        // Each window coalesces on its own real timer, so the two windows can report in either order.
         Assert.Equal(
             new[]
             {
                 firstId.ToString("D").ToUpperInvariant(),
                 secondId.ToString("D").ToUpperInvariant(),
-            },
+            }.Order(),
             events.Result!.Events!.Items
                 .Where(item => item.Kind == ControlEventKind.TreeChanged)
                 .Select(item => item.Window)
-                .Distinct());
+                .Distinct()
+                .Order());
     }
 
     [Fact]
