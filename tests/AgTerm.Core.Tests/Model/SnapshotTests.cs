@@ -26,6 +26,7 @@ public class SnapshotTests
         InitialCommand = "ssh host", CommandWait = true,
         SplitInitialCommand = "top", SplitCommandWait = true,
         BackgroundWatermark = new BackgroundWatermark { Kind = WatermarkKind.Text, Text = "wip" },
+        PaneBackgrounds = new PaneBackgrounds { Left = new BackgroundWatermark { Kind = WatermarkKind.Text, Text = "DRIVER" } },
         RestoreCommand = "make watch", SplitRestoreCommand = "", LastSelectedAt = 1_700_000_000.5,
     };
 

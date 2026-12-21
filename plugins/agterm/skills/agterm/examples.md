@@ -271,7 +271,9 @@ agtermctl session overlay result --json   # errors `overlay still running` until
 
 `session background` sets a backdrop on the session: an image or rasterized-text watermark, or a
 solid terminal background color. The window draws it behind the session's main, split and scratch panes.
-The spec is per session, survives a relaunch, and reads back on `tree` as the session node's `background`.
+The spec is per session, or per pane with `--pane`. The session default and the left/right pane labels survive
+a relaunch; a scratch label ends with its scratch terminal. The default reads back on `tree` as the session
+node's `background`, the pane labels as `paneBackgrounds`.
 
 ```bash
 # rasterized text watermark on this session, faint
@@ -286,6 +288,11 @@ agtermctl session background color '#3a0d0d' --target "$AGTERM_SESSION_ID"
 # read it back, then remove it
 agtermctl tree --json | jq --arg s "$AGTERM_SESSION_ID" '.result.tree.workspaces[].sessions[] | select(.id == $s) | .background'
 agtermctl session background clear --target "$AGTERM_SESSION_ID"
+
+# label each agent of a two-agent split; a pane override wins over the session default
+agtermctl session background text "DRIVER" --opacity 0.12 --pane left --target "$AGTERM_SESSION_ID"
+agtermctl session background text "PEER" --opacity 0.12 --pane right --target "$AGTERM_SESSION_ID"
+agtermctl session background clear --pane right --target "$AGTERM_SESSION_ID"   # back to the default
 ```
 
 `--opacity` is 0.0–1.0; `--fit` is `contain` (default) / `cover` / `stretch` / `none`; `--position` is

@@ -182,7 +182,10 @@ reads a pane's foreground process, so the running app always omits both),
 command string = the shell line that runs on the next launch; reported from persisted state, so a read
 after the override already fired still reports what is pinned), `background` (the
 background spec set via `session background` — a `{kind, text?, imagePath?, colorHex?, opacity?, fit?,
-position?, repeats?}` object; `kind` is `image`/`text`/`color` — omitted when none is set), `unseen`
+position?, repeats?}` object; `kind` is `image`/`text`/`color` — omitted when none is set),
+`paneBackgrounds` (the per-pane overrides set via `session background --pane`, a `{left?, right?,
+scratch?}` object of the same specs; an absent pane inherits `background`; never the effective value;
+omitted when no pane has one), `unseen`
 (the unseen-notification badge count — raised by `notify`, cleared by `session seen`, session selection, or window activation when that session's main or split pane has accepted focus — omitted
 when zero), `fontSize`/`splitFontSize`/`scratchFontSize` (the LIVE font size in points of each pane —
 the read side of `font --pane`; each omitted when that pane isn't realized. `fontSize` tracks the
@@ -670,6 +673,13 @@ All are read-only projections of GUI state.
   session's main, split and scratch panes; overlay and HUD panes keep their own. Read the current
   background back from a session's `background` field in `tree --json` (a `{kind, colorHex, …}` object,
   omitted when none).
+- All four take `--pane left|right|scratch` (aliases `primary`/`top`, `split`/`bottom`): set or clear that
+  pane's own override instead of the persisted session default. A pane without one inherits the default;
+  `clear --pane` returns it to inheriting; set/clear without `--pane` never touch overrides. The override
+  follows its terminal (`session swap`, a closed left pane promoting the right); left/right persist, a
+  scratch override ends with that scratch terminal. Errors `session has no split pane` / `session has no
+  scratch terminal` when the pane does not exist, and `--pane must be left, right, or scratch` on a bad
+  name. Read the default from `background` and pane overrides from `paneBackgrounds` in `tree --json`.
 - `session overlay open <command> [--cwd DIR] [--wait] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
   — run `command` in an ephemeral terminal on top of the session; it closes when the command exits.
   Wire: `session.overlay.open`.

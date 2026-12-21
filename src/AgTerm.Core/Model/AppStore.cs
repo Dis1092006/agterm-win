@@ -391,6 +391,7 @@ public sealed partial class AppStore
                     InfoMarkdown = session.Info?.Markdown,
                     InfoHideAfter = session.Info?.HideAfter,
                     Background = session.BackgroundWatermark,
+                    PaneBackgrounds = session.PaneBackgrounds.IsEmpty ? null : session.PaneBackgrounds,
                     Unseen = session.UnseenCount > 0 ? session.UnseenCount : null,
                     FontSize = fontSize?.Invoke(session),
                     SplitFontSize = splitFontSize?.Invoke(session),
@@ -1138,15 +1139,24 @@ public sealed partial class AppStore
         SetFlag(mode.DesiredValue(AllSessionsFlagged(workspaceId)), workspace.Sessions.Select(s => s.Id).ToList());
     }
 
-    /// <summary>Sets (or clears) a session's background watermark and persists it. Clean no-op (no
-    /// write) for an unknown id or when the spec is unchanged, so a repeated session.background set
-    /// is idempotent. Returns whether the spec actually CHANGED, so the host can gate the
-    /// per-surface config apply on a real change.</summary>
-    public bool SetBackgroundWatermark(BackgroundWatermark? watermark, Guid forSession)
+    /// <summary>Sets (or clears) a session's background watermark and persists it. With a pane it sets
+    /// or clears only that pane's override; without one only the session default, never an override.
+    /// Clean no-op (no write) for an unknown id or when the spec is unchanged, so a repeated
+    /// session.background set is idempotent. Returns whether the spec actually CHANGED, so the host
+    /// can gate the per-surface config apply on a real change.</summary>
+    public bool SetBackgroundWatermark(BackgroundWatermark? watermark, Guid forSession, StatusPane? pane = null)
     {
-        if (SessionWithId(forSession) is not { } session || session.BackgroundWatermark == watermark)
+        if (SessionWithId(forSession) is not { } session)
             return false;
-        var previous = session.BackgroundWatermark;
+        var previous = pane is { } p ? session.PaneBackgrounds[p] : session.BackgroundWatermark;
+        if (previous == watermark)
+            return false;
+        if (pane is { } target)
+        {
+            session.PaneBackgrounds = session.PaneBackgrounds.With(target, watermark);
+            Save();
+            return true;
+        }
         session.BackgroundWatermark = watermark;
         // a .text watermark owns a rendered <id>.png; switching to anything that isn't .text leaves
         // it id-keyed but unreferenced, so drop it here.
@@ -1437,6 +1447,11 @@ public sealed partial class AppStore
         session.SplitRestoreCommand = session.IsSplit ? snapshot.SplitRestoreCommand : null;
         session.SplitInitialCommand = session.IsSplit ? snapshot.SplitInitialCommand : null;
         session.SplitCommandWait = session.IsSplit && (snapshot.SplitCommandWait ?? false);
+        session.PaneBackgrounds = new PaneBackgrounds
+        {
+            Left = snapshot.PaneBackgrounds?.Left,
+            Right = session.HasSplit ? snapshot.PaneBackgrounds?.Right : null,
+        };
         if (launchRestore)
         {
             session.PendingRestoreCommand = snapshot.RestoreCommand;

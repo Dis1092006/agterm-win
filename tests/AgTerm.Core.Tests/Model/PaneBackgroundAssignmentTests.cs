@@ -28,6 +28,40 @@ public class PaneBackgroundAssignmentTests
     }
 
     [Fact]
+    public void A_pane_override_wins_over_the_session_background_for_its_pane_only()
+    {
+        var workspace = _store.AddWorkspace("w");
+        var session = _store.AddSession(workspace.Id, "C:\\")!;
+        session.Surface = new SpySurface("main");
+        session.SplitSurface = new SpySurface("split");
+        session.ScratchSurface = new SpySurface("scratch");
+        _store.SetBackgroundWatermark(Red, session.Id);
+        var peer = new BackgroundWatermark { Kind = WatermarkKind.Text, Text = "PEER" };
+        var note = new BackgroundWatermark { Kind = WatermarkKind.Text, Text = "NOTE" };
+        session.PaneBackgrounds = new PaneBackgrounds { Right = peer, Scratch = note };
+
+        var table = PaneBackgroundAssignment.For(_store);
+
+        Assert.Equal(
+            new Dictionary<string, BackgroundWatermark> { ["main"] = Red, ["split"] = peer, ["scratch"] = note },
+            table.Panes);
+    }
+
+    [Fact]
+    public void A_pane_override_shows_without_a_session_background()
+    {
+        var workspace = _store.AddWorkspace("w");
+        var session = _store.AddSession(workspace.Id, "C:\\")!;
+        session.Surface = new SpySurface("main");
+        session.SplitSurface = new SpySurface("split");
+        session.PaneBackgrounds = new PaneBackgrounds { Left = Red };
+
+        Assert.Equal(
+            new Dictionary<string, BackgroundWatermark> { ["main"] = Red },
+            PaneBackgroundAssignment.For(_store).Panes);
+    }
+
+    [Fact]
     public void A_session_without_a_background_lists_no_panes()
     {
         var workspace = _store.AddWorkspace("w");

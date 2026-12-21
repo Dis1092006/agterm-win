@@ -238,7 +238,8 @@ public sealed record ControlSessionOverlayOpenOptions(
     HtmlSource? Page = null, bool Navigation = false, bool Javascript = false, bool Browse = false,
     bool Persistent = false, bool Chromeless = false);
 
-public sealed record ControlSessionBackgroundOptions(BackgroundWatermark? Watermark);
+/// <summary>A null pane sets the session default; a pane sets only that pane's override.</summary>
+public sealed record ControlSessionBackgroundOptions(BackgroundWatermark? Watermark, StatusPane? Pane = null);
 
 public sealed record ControlSessionTextOptions(string? Pane, bool All, int? Lines, string? PaneId = null);
 

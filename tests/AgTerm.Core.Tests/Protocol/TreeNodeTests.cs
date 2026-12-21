@@ -26,6 +26,7 @@ public class TreeNodeTests
                 LastSelectedAt = 1_700_000_100.5, Tint = "red", TintOn = ["name"],
                 Info = "3 agents", InfoMarkdown = false, InfoHideAfter = 30,
                 Background = new BackgroundWatermark { Kind = WatermarkKind.Text, Text = "wip" },
+                PaneBackgrounds = new PaneBackgrounds { Right = new BackgroundWatermark { Kind = WatermarkKind.Text, Text = "PEER" } },
         Unseen = 2, FontSize = 13, SplitFontSize = 14, ScratchFontSize = 15,
         Surfaces = new[] { new ControlSurfaceNode { Id = "surface:x:left", Kind = "left", Active = true, Visible = true } },
         Realized = true,

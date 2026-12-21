@@ -399,6 +399,46 @@ public sealed class HeadlessHostTests : IDisposable
         Assert.Equal("file.txt", lastLine.Result?.Text);
     }
 
+    [Fact]
+    public void ABackgroundPaneOverrideNeedsThatPaneToExist()
+    {
+        var id = NewSession();
+        var session = _host.Store.SessionWithId(Guid.Parse(id))!;
+        ControlResponse Set(string pane) => Send(new ControlRequest
+        {
+            Cmd = Command.SessionBackground, Target = id,
+            Args = new ControlArgs { Mode = "text", Text = "PEER", Pane = pane },
+        });
+
+        Assert.Equal("session has no split pane", Set("right").Error);
+        Assert.Equal("session has no scratch terminal", Set("scratch").Error);
+        Assert.True(session.PaneBackgrounds.IsEmpty);
+        Assert.True(Set("left").Ok);
+        Assert.Equal("PEER", session.PaneBackgrounds.Left?.Text);
+        Assert.Null(session.BackgroundWatermark);
+    }
+
+    [Fact]
+    public void ABackgroundPaneClearReturnsThePaneToTheDefaultAndKeepsTheDefault()
+    {
+        var id = NewSplitSession(out _, out _);
+        var session = _host.Store.SessionWithId(Guid.Parse(id))!;
+        session.ScratchSurface = new FakeSurface { PaneToken = "scratch-tok" };
+        ControlResponse Background(ControlArgs args) =>
+            Send(new ControlRequest { Cmd = Command.SessionBackground, Target = id, Args = args });
+
+        Assert.True(Background(new ControlArgs { Mode = "color", Color = "#201414" }).Ok);
+        Assert.True(Background(new ControlArgs { Mode = "text", Text = "PEER", Pane = "split" }).Ok);
+        Assert.True(Background(new ControlArgs { Mode = "text", Text = "NOTE", Pane = "scratch" }).Ok);
+        Assert.Equal("PEER", session.PaneBackgrounds.Right?.Text);
+        Assert.Equal("NOTE", session.PaneBackgrounds.Scratch?.Text);
+
+        Assert.True(Background(new ControlArgs { Mode = "clear", Pane = "right" }).Ok);
+
+        Assert.Null(session.PaneBackgrounds.Right);
+        Assert.Equal("#201414", session.BackgroundWatermark?.ColorHex);
+    }
+
     private string NewSplitSession(out FakeSurface left, out FakeSurface right)
     {
         var id = NewSession();

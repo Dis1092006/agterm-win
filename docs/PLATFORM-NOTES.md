@@ -665,6 +665,12 @@ As upstream at `7df70fe`, the window draws the `session background` spec behind 
 - An image the port cannot serve (the file is gone, or not `.png`, `.jpg` or `.jpeg`) draws nothing, as in upstream.
 - Upstream lets a program's OSC 11 background color win over a session color. The port's panes do not take OSC 11, so the session color always shows.
 
+Per-pane overrides follow upstream `72c1efdf` (#647). `session background ... --pane left|right|scratch` sets one pane's override, and `clear --pane` returns the pane to the session default. The tree and the snapshot carry them as `paneBackgrounds`. The override moves with its terminal on swap and when the right pane is promoted. Left and right persist; a scratch override ends with the scratch terminal. The differences:
+
+- Upstream writes the rasterized text of each pane to its own PNG file. The port draws text in the page, so it has no per-pane files to name or remove.
+- Upstream mutes an inactive split pane and the backdrop of a floating overlay with a wash in the pane's own color. The port draws no such wash, so a pane override has no wash to color.
+- Upstream re-applies a default change only to the panes that inherit it, to keep a program's OSC 11 color. The port's panes do not take OSC 11, and the window draws every pane from its effective spec each time.
+
 ## Upstream behavior adopted beyond the pin
 
 The pin stays `7df70fe`. The entries below name upstream behavior adopted beyond the pin. Most follow upstream `ed831ab` (v0.36.0); later additions name their own commit. `docs/upstream/delta-ed831ab-to-v0.40.0.md` lists the upstream changes after `ed831ab`.

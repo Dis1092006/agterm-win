@@ -19,6 +19,7 @@ namespace AgTerm.Core.Protocol;
 [JsonSerializable(typeof(RecentClosedState))]
 [JsonSerializable(typeof(AgTerm.Core.Keymap.CustomCommandUsage))]
 [JsonSerializable(typeof(BackgroundWatermark))]
+[JsonSerializable(typeof(PaneBackgrounds))]
 [JsonSerializable(typeof(SidebarTint))]
 [JsonSerializable(typeof(AgentStatus))]
 [JsonSerializable(typeof(ControlHtmlPageOutcome))]

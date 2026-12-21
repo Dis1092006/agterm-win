@@ -188,6 +188,10 @@ public sealed record ControlSessionNode
     [JsonPropertyName("background")]
     public BackgroundWatermark? Background { get; init; }
 
+    /// <summary>The per-pane background overrides (never the effective value); null when no pane has one.</summary>
+    [JsonPropertyName("paneBackgrounds")]
+    public PaneBackgrounds? PaneBackgrounds { get; init; }
+
     /// <summary>Unseen-notification badge count; null when zero. Ephemeral.</summary>
     [JsonPropertyName("unseen")]
     public int? Unseen { get; init; }
