@@ -25,6 +25,7 @@ You need:
 
 - Windows 10 version 2004 or later, or Windows 11, with the WebView2 Runtime. Windows 11 ships it.
 - The .NET SDK 10.0.400 or a later .NET 10 feature band. `global.json` pins `10.0.400` with `rollForward: latestFeature`.
+- PowerShell 7 (`pwsh`) and Git on `PATH`. The terminal, live and CLI tests start them.
 - Visual Studio 2022 or later with the Desktop development with C++ workload, only to publish with Native AOT through `publish.proj`. Ordinary builds and tests do not need it.
 
 Build and test from the repository root:
@@ -55,7 +56,7 @@ This project is written with AI tools too. The expectations below apply to every
   - **TDD, strictly.** Write the failing test first, watch it fail, then write the smallest code that passes it. No production code without a failing test. `CLAUDE.md` names the `superpowers:test-driven-development` skill for this. The `superpowers:*` skills are optional agent tooling, not a requirement.
   - **Tests.** The suites use xUnit, one test project per source project. Add coverage to the suite that already owns the behavior. Tests ported from upstream's Swift suites live in `Ported` folders.
   - **Wire format.** JSON must match the output of Swift `Codable`: camelCase property names exactly as in the Swift structs, and an absent optional is left out of the output, never written as `null`. Wire error strings are part of the contract. Copy them verbatim from `docs/agterm-windows-spec.md` or the upstream Swift source.
-  - **Versions.** Every PR raises `<Version>` in `Directory.Build.props` by hand, whatever it changes. A change to the agent skill also raises the plugin `version` in `plugins/agterm/.claude-plugin/plugin.json`, `plugins/agterm/.codex-plugin/plugin.json` and the plugin entry of `.claude-plugin/marketplace.json`. The three must stay equal. The plugin version is separate from the app version.
+  - **Versions.** Every PR raises `<Version>` in `Directory.Build.props` by hand, whatever it changes. A change to the agent skill also raises the plugin `version` in `plugins/agterm/.claude-plugin/plugin.json`, `plugins/agterm/.codex-plugin/plugin.json` and the plugin entry of `.claude-plugin/marketplace.json`. The three must stay equal. The plugin version is separate from the app version. CI compares both with the current tip of main (`tools/check-version-bump.ps1`), so a PR whose number main has already taken fails until it is raised again.
   - **Documentation.** A change to a wire command, a CLI flag, an `AGTERM_*` variable or the keymap updates the bundled agent skill under `plugins/agterm/skills/agterm/` in the same PR. `tests/AgTerm.Cli.Tests/SkillTextTests.cs` checks that the skill reference names every wire command and that the plugin manifests carry one version. Plans and design specs go into `docs/plans/`, and the PR that finishes a plan moves it to `docs/plans/completed/`.
 - Code has to be readable by a person who maintains it a year from now.
 - Commit messages and PR descriptions should say something specific. Generic AI output is not enough.

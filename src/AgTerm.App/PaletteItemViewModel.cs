@@ -85,7 +85,7 @@ public sealed class PaletteItemViewModel : INotifyPropertyChanged
 
     public StatusShape? StatusShape => _hasIndicator ? StatusGlyphPresentation.Shape(_indicator, _settings) : null;
 
-    public string GlyphData => StatusGlyphPresentation.Data(StatusShape ?? Core.Model.StatusShape.Circle);
+    public string GlyphData => PathMarkup.OrEmpty(StatusGlyphPresentation.Data(StatusShape ?? Core.Model.StatusShape.Circle));
 
     public bool HasStatusGlyph => Status is not null and not AgentStatus.Idle;
 
@@ -116,17 +116,12 @@ public sealed class PaletteItemViewModel : INotifyPropertyChanged
 
     public double MarkStrokeThickness => SidebarWorkspaceIcon.GridStrokeThickness(Mark == PaletteMark.Focus && _markOn);
 
-    // x:Bind parses this string into the Path's Geometry even while the mark is collapsed, and a null
-    // there fails XAML with E_INVALIDARG when the rows are torn down, which ends the process (a pick
-    // cancelled by agtermctl did it)
-    private const string NoMarkData = "M0,0";
-
-    public string MarkData => Mark switch
+    public string MarkData => PathMarkup.OrEmpty(Mark switch
     {
         PaletteMark.Flag => FlagData,
         PaletteMark.Focus => GridData,
-        _ => NoMarkData,
-    };
+        _ => null,
+    });
 
     public string? MarkValue => Mark switch
     {

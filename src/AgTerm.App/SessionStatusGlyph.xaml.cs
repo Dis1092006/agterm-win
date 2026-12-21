@@ -1,3 +1,4 @@
+using AgTerm.Xterm;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -24,7 +25,7 @@ public sealed partial class SessionStatusGlyph : UserControl
 
     public string ShapeData
     {
-        get => (string)GetValue(ShapeDataProperty);
+        get => PathMarkup.OrEmpty((string?)GetValue(ShapeDataProperty));
         set => SetValue(ShapeDataProperty, value);
     }
 
