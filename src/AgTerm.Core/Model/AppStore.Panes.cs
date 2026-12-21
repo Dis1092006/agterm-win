@@ -5,6 +5,9 @@ namespace AgTerm.Core.Model;
 /// <summary>Why a swap did not happen. Each case is one wire refusal of session.swap.</summary>
 public enum SwapRefusal { NoSession, NoSplit, SlotNotRealized, RoleNotMutable }
 
+/// <summary>Why OpenPaneOverlay refused, so the control arm maps each case to its own error.</summary>
+public enum PaneOverlayOpenFailure { UnknownSession, AlreadyOpen, PaneNotVisible }
+
 // Split, overlay, and scratch panes (port of AppStore+Panes.swift)
 
 public sealed partial class AppStore
@@ -179,6 +182,8 @@ public sealed partial class AppStore
         session.SplitInitialCommand = null;
         session.SplitCommandWait = false;
         session.PaneBackgrounds = session.PaneBackgrounds with { Right = null };
+        if (session.PaneOverlay(OverlayPane.Right) is not null) ScheduleTreeChanged();
+        session.TeardownPaneOverlay(OverlayPane.Right);
         session.SplitRatio = null; // tearing down the split clears its geometry too, so a fresh split opens even
         // a search bar pinned to the torn-down split surface would otherwise stay stuck, so reset
         // search on the surviving session.
@@ -217,6 +222,10 @@ public sealed partial class AppStore
         if (session.AskPaneIdentity == session.PaneIdentity) CancelPendingAsk(session);
         if (session.HudPaneIdentity == session.PaneIdentity) CloseHudOf(session);
         session.PromoteSplitPaneIdentity();
+        // the survivor's pane overlay keeps covering the same shell; the exited pane's goes with it
+        if (session.HoldsPaneOverlay) ScheduleTreeChanged();
+        session.TeardownPaneOverlay(OverlayPane.Left);
+        session.PromotePaneOverlay();
         var wasShown = session.IsSplit;
         session.IsSplit = false;
         session.HasSplit = false;
@@ -339,6 +348,8 @@ public sealed partial class AppStore
             Left = session.PaneBackgrounds.Right,
             Right = session.PaneBackgrounds.Left,
         };
+        session.SwapPaneOverlays();
+        if (session.HoldsPaneOverlay) ScheduleTreeChanged();
 
         // an idle indicator names no pane; a pane tag follows its terminal; a scratch tag stays
         var indicator = session.AgentIndicator;
@@ -440,6 +451,7 @@ public sealed partial class AppStore
         }
         session.OverlayActive = false;
         session.OverlayHidden = false;
+        session.ForgetSessionCoverHolds();
         session.OverlaySurface?.Teardown();
         session.OverlaySurface = null;
         ReleaseHtmlOverlayOf(session);
@@ -449,6 +461,55 @@ public sealed partial class AppStore
         session.OverlaySizePercent = null;
         session.OverlayPoints = default;
         session.OverlayBackgroundColor = null;
+        NotifySidebar();
+        ScheduleTreeChanged();
+        return true;
+    }
+
+    /// <summary>Opens an overlay over one pane only; the sibling pane stays live. Like OpenOverlay
+    /// except that it always covers the whole pane, and cwd, wait and backgroundColor are per pane.
+    /// The surface is created lazily by the host. Returns null on success, else the reason. Never
+    /// persisted (upstream openPaneOverlay).</summary>
+    public PaneOverlayOpenFailure? OpenPaneOverlay(Guid sessionId, OverlayPane pane, string command,
+                                                   string? cwd = null, bool wait = false,
+                                                   string? backgroundColor = null)
+    {
+        if (SessionWithId(sessionId) is not { } session) return PaneOverlayOpenFailure.UnknownSession;
+        if (session.PaneOverlay(pane) is not null) return PaneOverlayOpenFailure.AlreadyOpen;
+        // a pane that is not laid out never gets a size, so its surface would never be created
+        if (!session.RendersPane(pane)) return PaneOverlayOpenFailure.PaneNotVisible;
+        session.SetPaneOverlayExitCode(null, pane);
+        session.SetPaneOverlay(new PaneOverlay(command)
+        {
+            Cwd = cwd,
+            BackgroundColor = backgroundColor,
+            Wait = wait,
+            HoldsSessionCover = session.CoverOverlayActive,
+        }, pane);
+        NotifySidebar();
+        ScheduleTreeChanged();
+        return null;
+    }
+
+    /// <summary>Records a pane overlay program's exit status for session.overlay.result --pane.
+    /// No-op for an unknown session.</summary>
+    public void RecordPaneOverlayExit(Guid sessionId, OverlayPane pane, int code) =>
+        SessionWithId(sessionId)?.SetPaneOverlayExitCode(code, pane);
+
+    /// <summary>Closes a pane overlay: clears the slot and tears down its surface. The exit code
+    /// survives until the next open on that pane. No-op (false) with no overlay on that pane.</summary>
+    public bool ClosePaneOverlay(Guid sessionId, OverlayPane pane)
+    {
+        if (SessionWithId(sessionId) is not { } session || session.PaneOverlay(pane) is null) return false;
+        var surface = session.PaneOverlaySurface(pane);
+        if (session.PaneOverlayExitCode(pane) is null &&
+            surface is ICompletedExitCodeSurface { CompletedExitCode: { } exitCode })
+        {
+            session.SetPaneOverlayExitCode(exitCode, pane);
+        }
+        session.SetPaneOverlay(null, pane);
+        surface?.Teardown();
+        session.SetPaneOverlaySurface(null, pane);
         NotifySidebar();
         ScheduleTreeChanged();
         return true;

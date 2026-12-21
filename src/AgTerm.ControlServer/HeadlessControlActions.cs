@@ -2043,8 +2043,12 @@ public sealed partial class HeadlessControlActions : IControlActions
         return ResolveSession(target, window, (store, id) =>
         {
             // a hidden overlay still holds the slot; name it so the caller knows to show or close it
-            if (store.SessionWithId(id) is { OverlayHidden: true })
+            if (store.SessionWithId(id) is { } hidden && hidden.OverlayHiddenOf(options.Pane))
                 return Err(OverlayVisibilityError.Hidden);
+            if (options.Pane is not null && options.Page is not null)
+                return Err(PaneOverlayError.PageUnsupported);
+            if (options.Pane is not null && PaneOverlaysUndrawable)
+                return Err(PaneOverlayError.Undrawable);
             // the control path is synchronous: a file on slow storage stalls the gate while it is read
             if (options.Page is HtmlSource.Image image)
                 return ImageProbe.Load(image.Path, out var failure) is { } probe
@@ -2059,6 +2063,18 @@ public sealed partial class HeadlessControlActions : IControlActions
                 return Err("session.overlay.open: " + storeFailure);
             if (options.Page is { } source)
                 return OpenHtmlPage(store, id, source, options);
+            if (options.Pane is { } pane)
+            {
+                switch (store.OpenPaneOverlay(id, pane, options.Command, options.Cwd, options.Wait,
+                            options.BackgroundColor))
+                {
+                    case PaneOverlayOpenFailure.UnknownSession: return Err($"no such session: {target ?? "active"}");
+                    case PaneOverlayOpenFailure.AlreadyOpen: return Err(PaneOverlayError.AlreadyOpen);
+                    case PaneOverlayOpenFailure.PaneNotVisible: return Err(PaneOverlayError.PaneNotVisible);
+                }
+                if (options.Follow) store.SelectSession(id);
+                return OkId(id);
+            }
             if (!store.OpenOverlay(id, options.Command, options.Cwd, options.Wait,
                     options.SizePercent, options.BackgroundColor, options.Points))
                 return Err("overlay already open");
@@ -2170,10 +2186,13 @@ public sealed partial class HeadlessControlActions : IControlActions
             return navigator(store.SessionWithId(id)!.HtmlOverlay!.Id, navigation) is { } error ? Err(error) : OkId(id);
         });
 
-    public ControlResponse CloseSessionOverlay(string? target, string? window)
+    public ControlResponse CloseSessionOverlay(string? target, string? window, OverlayPane? pane)
     {
         return ResolveSession(target, window, (store, id) =>
         {
+            // a pane close takes down only that pane's overlay, never a HUD
+            if (pane is { } scoped)
+                return store.ClosePaneOverlay(id, scoped) ? OkId(id) : Err("no overlay");
             // the courtesy path for the whole slot, so it takes a HUD down too
             if (store.CloseHud(id) || store.CloseOverlay(id))
                 return OkId(id);
@@ -2206,15 +2225,26 @@ public sealed partial class HeadlessControlActions : IControlActions
                 : OkId(id));
     }
 
-    public ControlResponse SessionOverlayResult(string? target, string? window)
+    public ControlResponse SessionOverlayResult(string? target, string? window, OverlayPane? pane)
     {
         return ResolveSession(target, window, (store, id) =>
         {
             if (store.SessionWithId(id) is not { } session)
                 return Err("no such session");
             // a page reports no status, and reading it would wait forever
-            if (session.HtmlCovers(null))
+            if (session.HtmlCovers(pane))
                 return Err(OverlayHtmlError.NoResult);
+            if (pane is { } scoped)
+            {
+                if (session.PaneOverlay(scoped) is not null)
+                    return Err(OverlayResultError.StillRunning);
+                if (session.PaneOverlayExitCode(scoped) is not { } paneCode)
+                    return Err(OverlayResultError.NoResult);
+                return new ControlResponse
+                {
+                    Ok = true, Result = new ControlResult { Id = Uuid(id), ExitCode = paneCode },
+                };
+            }
             if (session.OverlayActive)
                 return Err(OverlayResultError.StillRunning);
             // the slot holds a message, not a program that could report a status
@@ -2256,20 +2286,20 @@ public sealed partial class HeadlessControlActions : IControlActions
         });
 
     /// <summary>The surface session.overlay.copy and .text read, or the refusal they return as is. A page
-    /// and a HUD hold the slot but have no terminal to read. The port has no pane overlays yet, so a pane
-    /// is never occupied.</summary>
+    /// and a HUD hold the slot but have no terminal to read. A pane reads its own overlay; the HUD
+    /// check applies to the session slot only.</summary>
     private static ControlResponse? OverlayReadSurface(Session session, OverlayPane? pane, out IHeadlessSurface? surface)
     {
         surface = null;
         if (session.HtmlCovers(pane))
             return Err(OverlayHtmlError.NoRead);
-        if (pane is not null)
-            return Err("no overlay");
-        if (session.HudActive)
+        if (pane is null && session.HudActive)
             return Err(HudErrors.NoRead);
-        if (!session.OverlayActive)
+        var occupied = pane is { } scoped ? session.PaneOverlay(scoped) is not null : session.OverlayActive;
+        if (!occupied)
             return Err("no overlay");
-        if (session.OverlaySurface is not IHeadlessSurface view || !view.IsRealized)
+        var candidate = pane is { } p ? session.PaneOverlaySurface(p) : session.OverlaySurface;
+        if (candidate is not IHeadlessSurface view || !view.IsRealized)
             return Err("overlay not realized");
         surface = view;
         return null;
@@ -2528,6 +2558,10 @@ public sealed partial class HeadlessControlActions : IControlActions
     /// none, which answers that persistent storage is not available. The live host shares one store
     /// across every window's actions.</summary>
     public PersistentBrowserStore? PersistentBrowser { get; set; }
+
+    /// <summary>Port only, for now: true on a host that cannot create pane overlay surfaces, which
+    /// refuses session.overlay.open --pane instead of taking a slot whose program never starts.</summary>
+    public bool PaneOverlaysUndrawable { get; set; }
 
     public ControlResponse ReloadGhosttyConfig() =>
         new() { Ok = true, Result = new ControlResult { Count = _configReload() } };

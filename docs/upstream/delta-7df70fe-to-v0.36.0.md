@@ -90,7 +90,7 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 - `session.split.close`: close the whole split pane #421. `hasSplit` in `tree` tells a hidden split from a missing one. Port: done (`79852e71`, `a5856949`).
 - `session.swap`: swap the terminals of the two panes; the axis and the ratio stay #513. Port: done (`db62080d`).
 - `--pane-id` (the stable `$AGTERM_PANE_ID`) on `session type`, `session text`, `surface cursor`; `surfaces[].paneID` in `tree`; `result.pane` #698. Token `AGT_PANE_ID` #603. Port: done (`eab672be`, `cf31c5d4`, and `surface cursor` with `2279c722`).
-- An overlay on one pane: `--pane left|right` on `session overlay open|close|result`, `paneOverlays` in `tree` #343. Port: not done.
+- An overlay on one pane: `--pane left|right` on `session overlay open|close|result`, `paneOverlays` in `tree` #343. Port: partly done: the model, the wire, the CLI and the headless host. The app refuses `open --pane` until it draws pane overlays, and a pane takes no page yet.
 - A background per pane: `session background ... --pane`, `paneBackgrounds` in `tree` and in the snapshot #647. Port: done; see PLATFORM-NOTES "Session background".
 - `session.paste --pane` #529 (port: done, `3e674c89`). `surface.cursor` #451 (port: `surface.cursor` done, `2279c722`). `session.overlay.copy`, `session.overlay.text` #437 (port: done, `85a07bbf`).
 - Dashboard takes `id:left` and `id:right` #334. Port: done (upstream `c63c4bf0`, with the `DashboardTarget` aliases of `eb29d556`).

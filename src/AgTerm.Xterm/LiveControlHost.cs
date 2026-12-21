@@ -265,6 +265,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
         Host.Actions.StatusReset = _notificationSettings.EffectiveStatusReset;
         Host.Actions.HtmlOverlayNavigator = NavigateHtmlOverlay;
         Host.Actions.CloseGraceUndoEnabled = _notificationSettings.CloseGraceUndoEnabled ?? true;
+        Host.Actions.PaneOverlaysUndrawable = true;
         _storeCoordinator = new LiveStoreCoordinator(Host, options.IsUiThread, ReconcileSurfacesLocked);
         HtmlPages = new LiveHtmlPageStore(_storeCoordinator, options.Log);
         _coordinator = new LiveSurfaceCoordinator(

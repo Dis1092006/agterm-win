@@ -1,7 +1,7 @@
 namespace AgTerm.Core.Model;
 
-/// <summary>The pane a pane-scoped ask covers. Two cases rather than StatusPane, so a scratch
-/// anchor cannot be represented (upstream OverlayPane).</summary>
+/// <summary>The pane a pane-scoped overlay or ask covers. Two cases rather than StatusPane, so a
+/// scratch anchor cannot be represented (upstream OverlayPane).</summary>
 public enum OverlayPane
 {
     Left,

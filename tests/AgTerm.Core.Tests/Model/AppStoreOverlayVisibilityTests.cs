@@ -3,8 +3,8 @@ using AgTerm.Core.Protocol;
 
 namespace AgTerm.Core.Tests.Model;
 
-// Hiding an overlay without closing it (upstream 7f450d17, #790). The port has only the
-// session-wide program slot: no pane overlays and no pages.
+// Hiding an overlay without closing it (upstream 7f450d17, #790). Pane overlays (#343) are
+// covered in Ported/AppStorePaneOverlayVisibilityTests.
 public class AppStoreOverlayVisibilityTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("agterm-overlay-visibility-").FullName;
@@ -114,7 +114,7 @@ public class AppStoreOverlayVisibilityTests : IDisposable
     [Theory]
     [InlineData(OverlayPane.Left)]
     [InlineData(OverlayPane.Right)]
-    public void APaneScopeHoldsNothingBecauseThePortHasNoPaneOverlays(OverlayPane pane)
+    public void APaneScopeWithoutAPaneOverlayHoldsNothing(OverlayPane pane)
     {
         OpenOverlay();
 

@@ -356,6 +356,9 @@ public sealed partial class AppStore
                     OverlaySizePercent = session.OverlayActive ? session.OverlaySizePercent : null,
             OverlayWidth = session.OverlayContentSize?.Width,
             OverlayHeight = session.OverlayContentSize?.Height,
+                    PaneOverlays = session.OpenPaneOverlays is { Count: > 0 } paneOverlays
+                        ? [.. paneOverlays.Select(OverlayPanes.Wire)]
+                        : null,
                     HtmlOverlays = HtmlOverlayNodes(session, htmlZoom),
                     HiddenOverlays = session.HiddenOverlayNames is { Count: > 0 } hidden ? [.. hidden] : null,
                     Hud = HudNode(session),
@@ -684,6 +687,7 @@ public sealed partial class AppStore
         removed.Surface?.Teardown();
         removed.SplitSurface?.Teardown();
         removed.OverlaySurface?.Teardown();
+        removed.TeardownPaneOverlays();
         ReleaseHtmlOverlayOf(removed);
         removed.ScratchSurface?.Teardown();
         WatermarkStorage.RemoveRenderedText(sessionId, _stateDirectory); // drop any rendered .text PNG; the session is gone
@@ -736,6 +740,7 @@ public sealed partial class AppStore
             session.Surface?.Teardown();
             session.SplitSurface?.Teardown();
             session.OverlaySurface?.Teardown();
+            session.TeardownPaneOverlays();
             ReleaseHtmlOverlayOf(session);
             session.ScratchSurface?.Teardown();
             WatermarkStorage.RemoveRenderedText(session.Id, _stateDirectory); // drop any rendered .text PNG; the session is gone

@@ -680,7 +680,7 @@ All are read-only projections of GUI state.
   scratch override ends with that scratch terminal. Errors `session has no split pane` / `session has no
   scratch terminal` when the pane does not exist, and `--pane must be left, right, or scratch` on a bad
   name. Read the default from `background` and pane overrides from `paneBackgrounds` in `tree --json`.
-- `session overlay open <command> [--cwd DIR] [--wait] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--target] [--window W]`
+- `session overlay open <command> [--cwd DIR] [--wait] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
   — run `command` in an ephemeral terminal on top of the session; it closes when the command exits.
   Wire: `session.overlay.open`.
   `command` runs through `%COMSPEC% /c` (cmd.exe), so cmd operators (`&&`, `|`, `>`) DO work here. For
@@ -700,6 +700,10 @@ All are read-only projections of GUI state.
   own output file, not the control channel. Returns the overlay's session id. `--target` defaults to
   `active`, so an automated caller should pass `--target "$AGTERM_SESSION_ID"` — otherwise a (usually
   blocking, full-pane) overlay lands on whatever session is currently active, not the calling one.
+  `--pane left|right` scopes the overlay to ONE split pane and leaves the sibling pane live. agterm-win
+  does not draw pane overlays yet, so the app refuses it with
+  `session.overlay.open: --pane is not supported by agterm-win yet`. A pane overlay is always full-pane:
+  `--pane` with `--size-percent` or `--width`/`--height` is a usage error.
 - `session overlay resize (--size-percent N [--width PT] [--height PT] | --width PT [--height PT] | --height PT | --full) [--target] [--window W]`
   — resize an ALREADY-OPEN overlay in place. Wire: `session.overlay.resize`. `--size-percent N` (1–100)
   makes it a floating framed panel and `--full` switches it back to the full-pane overlay that hides the
@@ -713,11 +717,13 @@ All are read-only projections of GUI state.
   apply`). A point is a CSS pixel of the terminal page. Read back `overlayWidth`/`overlayHeight`.
   The overlay program keeps running across the
   resize — it is a layout re-flow, never a re-spawn. Errors `no overlay` when none is open. Returns the
-  session id. Other errors: `session.overlay: --width/--height must be positive`,
+  session id. It has no `--pane`: pane overlays are always full-pane, and a `pane` on the wire errors
+  `session.overlay.resize: --pane is not supported (pane overlays are always full)`. Other errors: `session.overlay: --width/--height must be positive`,
   `session.overlay.open: --width/--height need --size-percent`,
   `session.overlay.resize: --full is mutually exclusive with --width/--height`.
-- `session overlay close [--target] [--window W]` — close (destroy) the overlay. Wire:
-  `session.overlay.close`.
+- `session overlay close [--pane left|right] [--target] [--window W]` — close (destroy) the overlay. Wire:
+  `session.overlay.close`. `--pane` closes that split pane's overlay; omit it for the session-wide one.
+  agterm-win has no pane overlays yet, so `--pane` always answers `no overlay`.
 - `session overlay hide|show|toggle [--pane left|right] [--target] [--window W]` — hide the overlay
   without closing it, or show it again. Wire: `session.overlay.hide`, `session.overlay.show`,
   `session.overlay.toggle`. `toggle` hides while it is shown, else shows it, and `result.text` says
@@ -726,9 +732,11 @@ All are read-only projections of GUI state.
   `session hud` on the session-wide slot, fails with `overlay hidden` while it is hidden. A HUD cannot be
   hidden (`no overlay`). agterm-win has no pane overlays, so `--pane` always answers `no overlay`. The
   user's chord is `toggle_overlay` (Ctrl+Shift+J). Read it back as `hiddenOverlays` on `tree`.
-- `session overlay result [--target] [--window W]` — returns `result.exitCode` once the overlay has
-  closed. Wire: `session.overlay.result`. Errors `overlay still running` while up, `no overlay result`
-  if none ran, `no overlay result: the slot holds an html page` over a page.
+- `session overlay result [--pane left|right] [--target] [--window W]` — returns `result.exitCode` once
+  the overlay has closed. Wire: `session.overlay.result`. Errors `overlay still running` while up,
+  `no overlay result` if none ran, `no overlay result: the slot holds an html page` over a page.
+  `--pane` reads that split pane's overlay; omit it for the session-wide one. agterm-win has no pane
+  overlays yet, so `--pane` always answers `no overlay result`. `--page` and `--pane` cannot be combined.
 - `session overlay result --page ID` — the outcome of the page `open --html` named (`result.pageID`),
   readable after the page and its session are gone, up to the 32 most recent finished outcomes (a page still
   open is never evicted; an aged-out id answers `no such page`): `result.pageOutcome` `{pageID, outcome, value?}` with

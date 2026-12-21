@@ -130,7 +130,7 @@ public sealed partial class AppStore
                 Browse = page.Browse,
                 Zoom = zoom,
                 Id = page.Id.ToString("D").ToUpperInvariant(),
-                Hidden = session.OverlayHidden ? true : null,
+                Hidden = session.OverlayOutOfSight(null) ? true : null,
             },
         ];
     }

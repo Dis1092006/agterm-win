@@ -108,10 +108,10 @@ public sealed class MockControlActions : IControlActions
         public sealed record SessionSelectAll(string? Target, string? Window) : Call;
         public sealed record SessionSearch(string? Target, string? Window, string? Text, string? To) : Call;
         public sealed record OverlayOpen(string? Target, string? Window, ControlSessionOverlayOpenOptions Options) : Call;
-        public sealed record OverlayClose(string? Target, string? Window) : Call;
+        public sealed record OverlayClose(string? Target, string? Window, OverlayPane? Pane = null) : Call;
         public sealed record OverlayResize(string? Target, string? Window, int? SizePercent) : Call;
         public sealed record OverlayPointResize(string? Target, string? Window, int? SizePercent, OverlayPointSize Points) : Call;
-        public sealed record OverlayResult(string? Target, string? Window) : Call;
+        public sealed record OverlayResult(string? Target, string? Window, OverlayPane? Pane = null) : Call;
         public sealed record OverlayCopy(string? Target, string? Window, OverlayPane? Pane) : Call;
         public sealed record OverlayText(string? Target, string? Window, ControlSessionOverlayTextOptions Options) : Call;
     public sealed record OverlayVisibility(string? Target, string? Window, OverlayPane? Pane, OverlayVisibilityMode Mode) : Call;
@@ -685,9 +685,9 @@ public sealed class MockControlActions : IControlActions
         return NextOverlayOpenResponse;
     }
 
-    public ControlResponse CloseSessionOverlay(string? target, string? window)
+    public ControlResponse CloseSessionOverlay(string? target, string? window, OverlayPane? pane)
     {
-        Calls.Add(new Call.OverlayClose(target, window));
+        Calls.Add(new Call.OverlayClose(target, window, pane));
         return NextOverlayCloseResponse;
     }
 
@@ -703,9 +703,9 @@ public sealed class MockControlActions : IControlActions
         return NextOverlayResizeResponse;
     }
 
-    public ControlResponse SessionOverlayResult(string? target, string? window)
+    public ControlResponse SessionOverlayResult(string? target, string? window, OverlayPane? pane)
     {
-        Calls.Add(new Call.OverlayResult(target, window));
+        Calls.Add(new Call.OverlayResult(target, window, pane));
         return NextOverlayResultResponse;
     }
 

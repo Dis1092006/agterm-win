@@ -76,7 +76,10 @@ public class SessionAskTests
     [InlineData(false, true, false, true)]
     public void RendersPaneFollowsTheShownSplitOrTheFocusedPane(bool isSplit, bool splitFocused, bool left, bool right)
     {
-        var session = new Session("/a") { IsSplit = isSplit, SplitFocused = splitFocused };
+        var session = new Session("/a")
+        {
+            IsSplit = isSplit, SplitFocused = splitFocused, HasSplit = true, SplitSurface = new SpySurface("split"),
+        };
         Assert.Equal(left, session.RendersPane(OverlayPane.Left));
         Assert.Equal(right, session.RendersPane(OverlayPane.Right));
     }

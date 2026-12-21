@@ -221,6 +221,21 @@ public sealed class LiveOverlayE2ETests : IDisposable
         CloseOverlayOk(sessionId);
     }
 
+    // Until the live host creates pane overlay surfaces, open --pane is refused instead of taking a
+    // slot whose program never starts.
+    [Fact]
+    public void Overlay_open_on_a_pane_is_refused_by_the_live_host()
+    {
+        var sessionId = ReadLocked(() => _host.Host.Store.SelectedSessionId!.Value);
+
+        var (exit, _, error) = Ctl("session", "overlay", "open", "--pane", "left", "pause",
+            "--target", sessionId.ToString());
+
+        Assert.Equal(1, exit);
+        Assert.Contains("session.overlay.open: --pane is not supported by agterm-win yet", error);
+        Assert.Null(ReadLocked(() => _host.Host.Store.SessionWithId(sessionId)!.PaneOverlay(AgTerm.Core.Model.OverlayPane.Left)));
+    }
+
     // Q3.1: --follow selects a background target; opening with no --follow on the same target
     // leaves the current selection unchanged (the eager deck runs the overlay in the background).
     [Fact]

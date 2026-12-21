@@ -161,12 +161,14 @@ public interface IControlActions : IMessagePaneHost
     ControlResponse SelectAllSession(string? target, string? window);
     Task<ControlResponse> SearchSession(string? target, string? window, string? text, string? to);
     ControlResponse OpenSessionOverlay(string? target, string? window, ControlSessionOverlayOpenOptions options);
-    ControlResponse CloseSessionOverlay(string? target, string? window);
+    /// <summary>session.overlay.close: the session-wide overlay, or with a pane that pane's overlay.</summary>
+    ControlResponse CloseSessionOverlay(string? target, string? window, OverlayPane? pane);
     ControlResponse ResizeSessionOverlay(string? target, string? window, int? sizePercent);
     /// <summary>session.overlay.resize --width/--height: with a percent the points replace the
     /// overrides whole, without one only the given axes of a floating overlay change.</summary>
     ControlResponse ResizeSessionOverlay(string? target, string? window, int? sizePercent, OverlayPointSize points);
-    ControlResponse SessionOverlayResult(string? target, string? window);
+    /// <summary>session.overlay.result: the exit code of the session-wide overlay, or with a pane that pane's.</summary>
+    ControlResponse SessionOverlayResult(string? target, string? window, OverlayPane? pane);
     /// <summary>session.overlay.copy: the selection inside the overlay, not the pane under it.</summary>
     ControlResponse CopySessionOverlaySelection(string? target, string? window, OverlayPane? pane);
     /// <summary>session.overlay.text: the overlay's terminal buffer as plain text.</summary>
@@ -236,7 +238,7 @@ public sealed record ControlSessionOverlayOpenOptions(
     string Command, string? Cwd, bool Wait, int? SizePercent, string? BackgroundColor,
     bool Follow = false, OverlayPointSize Points = default,
     HtmlSource? Page = null, bool Navigation = false, bool Javascript = false, bool Browse = false,
-    bool Persistent = false, bool Chromeless = false);
+    bool Persistent = false, bool Chromeless = false, OverlayPane? Pane = null);
 
 /// <summary>A null pane sets the session default; a pane sets only that pane's override.</summary>
 public sealed record ControlSessionBackgroundOptions(BackgroundWatermark? Watermark, StatusPane? Pane = null);
