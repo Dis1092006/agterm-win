@@ -269,10 +269,9 @@ agtermctl session overlay result --json   # errors `overlay still running` until
 
 ## Set a background watermark or color
 
-`session background` stores a backdrop spec on the session: an image or rasterized-text watermark, or a
-solid terminal background color. The spec is per session, survives a relaunch, and reads back on `tree` as
-the session node's `background`. agterm-win validates and stores the spec but does not draw it: the pane
-looks the same with or without it.
+`session background` sets a backdrop on the session: an image or rasterized-text watermark, or a
+solid terminal background color. The window draws it behind the session's main, split and scratch panes.
+The spec is per session, survives a relaunch, and reads back on `tree` as the session node's `background`.
 
 ```bash
 # rasterized text watermark on this session, faint

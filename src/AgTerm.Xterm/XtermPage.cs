@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text;
@@ -15,6 +16,7 @@ namespace AgTerm.Xterm;
 public sealed class XtermPage
 {
     private const string AssetsHost = "agterm.assets";
+    private const string BackgroundHost = "agterm-background.example";
     private static readonly JsonSerializerOptions RendererSettingsScriptLiteral = new(XtermTerminal.ScriptLiteral)
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -41,6 +43,13 @@ public sealed class XtermPage
     private readonly IWebViewScriptHost _host;
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Dictionary<string, XtermTerminal> _terminals = new();
+    private readonly Dictionary<string, ServedFile> _images = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".png"] = "image/png",
+        [".jpg"] = "image/jpeg",
+        [".jpeg"] = "image/jpeg",
+    };
 
     public XtermPage(IWebViewScriptHost host)
     {
@@ -53,6 +62,7 @@ public sealed class XtermPage
     {
         _host.JsonMessageReceived += OnMessage;
         _host.MapVirtualHostToFolder(AssetsHost, XtermAssets.Directory);
+        _host.ServeFiles(BackgroundHost, ServeImage);
         _host.Navigate($"https://{AssetsHost}/terminal.html");
         return _ready.Task;
     }
@@ -126,6 +136,55 @@ public sealed class XtermPage
             PaneThemeScriptLiteral);
         return _host.ExecuteScriptAsync($"agterm.applyPaneThemes({payload})");
     }
+
+    /// <summary>Draws a background behind panes; null removes one. The page keeps it through later
+    /// renderer settings and ignores an unknown pane id. Panes not named keep theirs. An image the
+    /// window cannot serve (missing, or not png or jpeg) removes the pane's background.</summary>
+    public Task ApplyPaneBackgroundsAsync(IReadOnlyDictionary<string, BackgroundWatermark?> backgrounds)
+    {
+        ArgumentNullException.ThrowIfNull(backgrounds);
+        var payload = JsonSerializer.Serialize(
+            backgrounds.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value is null ? null : PaneBackgroundPayload.From(pair.Value, ImageAddress),
+                StringComparer.Ordinal),
+            PaneThemeScriptLiteral);
+        return _host.ExecuteScriptAsync($"agterm.applyPaneBackgrounds({payload})");
+    }
+
+    // WebView2 takes at most 2 MB of script, so the page loads an image by address. A folder
+    // mapped after navigation is not served, so one host answers from a list of the images the
+    // page was given: the address names the file's token, which changes with its write time,
+    // so a replaced file loads again. Nothing else on disk is reachable through the host.
+    private string? ImageAddress(string path)
+    {
+        string full;
+        try
+        {
+            full = Path.GetFullPath(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+
+        var extension = Path.GetExtension(full);
+        if (!ImageExtensions.TryGetValue(extension, out var contentType) || !File.Exists(full))
+            return null;
+        var version = File.GetLastWriteTimeUtc(full).Ticks.ToString(CultureInfo.InvariantCulture);
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{full.ToLowerInvariant()}|{version}"));
+        var token = Convert.ToHexStringLower(hash)[..16];
+        var name = Uri.EscapeDataString(Path.GetFileName(full));
+        _images[$"/{token}/{name}"] = new ServedFile(full, contentType);
+        return $"https://{BackgroundHost}/{token}/{name}";
+    }
+
+    private ServedFile? ServeImage(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && _images.TryGetValue(uri.AbsolutePath, out var file)
+        && File.Exists(file.Path)
+            ? file
+            : null;
 
     /// <summary>Sets the terminal-area background (the page, the split gap, an empty layout) to
     /// the selected session's workspace theme; null returns it to the global theme's.</summary>

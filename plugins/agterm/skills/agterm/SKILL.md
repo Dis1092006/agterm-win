@@ -376,8 +376,8 @@ omitted when expanded).
   `background text <text> [--color #rrggbb] [--opacity F] [--fit ...] [--position ...]` ·
   `background color <#rrggbb>` · `background clear` — set an image (PNG/JPEG) or text watermark, or a
   solid terminal background color, for the session. Per session; survives restart; read back as the tree
-  node's `background`. `--opacity` 0.0–1.0. agterm-win validates and stores the spec, but the window does
-  not draw it.
+  node's `background`. `--opacity` 0.0–1.0. The window draws it behind the main, split and scratch
+  panes.
 - `overlay open <command> [--cwd DIR] [--wait] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow]` ·
   `overlay resize (--size-percent N [--width PT] [--height PT] | --width PT [--height PT] | --height PT | --full)` ·
   `overlay close` ·

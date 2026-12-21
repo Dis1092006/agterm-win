@@ -28,6 +28,32 @@ public sealed class Win32ScriptHost : IWebViewScriptHost
             hostName, folderPath, CoreWebView2HostResourceAccessKind.Allow);
     }
 
+    public void ServeFiles(string hostName, Func<string, ServedFile?> resolve)
+    {
+        VerifyUiThread();
+        _core.AddWebResourceRequestedFilter($"https://{hostName}/*", CoreWebView2WebResourceContext.All);
+        _core.WebResourceRequested += (_, e) =>
+        {
+            if (!e.Request.Uri.StartsWith($"https://{hostName}/", StringComparison.OrdinalIgnoreCase))
+                return;
+            e.Response = ServedResponse(resolve(e.Request.Uri));
+        };
+    }
+
+    private CoreWebView2WebResourceResponse ServedResponse(ServedFile? file)
+    {
+        try
+        {
+            if (file is not null)
+                return _core.Environment.CreateWebResourceResponse(
+                    new MemoryStream(File.ReadAllBytes(file.Path)), 200, "OK", $"Content-Type: {file.ContentType}");
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+
+        return _core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "");
+    }
+
     public void Navigate(string url)
     {
         VerifyUiThread();
