@@ -13,29 +13,45 @@ public readonly record struct DashboardMember(Guid Session, TerminalZoomSurface 
 
 public sealed partial class AppStore
 {
-    /// <summary>Expand session ids into dashboard pane cells IN ORDER — each resolved id yields its
-    /// Primary cell, plus a Split cell when the session HasSplit (both shells alive, shown OR
-    /// hidden) — so a split session becomes two cells. Ids that don't resolve to a session are
-    /// skipped. UNCAPPED: the caller applies the cell cap and reports the dropped-pane count.</summary>
-    public List<DashboardMember> DashboardPaneCells(IReadOnlyList<Guid> ids)
+    /// <summary>Expand resolved targets into dashboard pane cells IN ORDER: a null Pane yields the
+    /// session's Primary cell plus a Split cell when it HasSplit (both shells alive, shown OR hidden),
+    /// and an explicit pane yields that cell alone. Unresolvable ids are skipped and repeated cells
+    /// collapse, so a bare id next to a pane ref for the same session cannot host one surface twice.
+    /// An explicit pane is trusted to exist: the host checks it first so it can name the token in its
+    /// unresolved note. UNCAPPED: the caller applies the cell cap and reports the dropped-pane count.</summary>
+    public List<DashboardMember> DashboardPaneCells(IReadOnlyList<ResolvedDashboardTarget> targets)
     {
         var members = new List<DashboardMember>();
-        foreach (var id in ids)
+        var seen = new HashSet<DashboardMember>();
+        foreach (var target in targets)
         {
-            if (SessionWithId(id) is not { } session) continue;
-            members.Add(new DashboardMember(id, TerminalZoomSurface.Primary));
-            if (session.HasSplit) members.Add(new DashboardMember(id, TerminalZoomSurface.Split));
+            if (SessionWithId(target.Session) is not { } session) continue;
+            var cells = new List<DashboardMember> { new(target.Session, target.Pane ?? TerminalZoomSurface.Primary) };
+            if (target.Pane is null && session.HasSplit)
+                cells.Add(new DashboardMember(target.Session, TerminalZoomSurface.Split));
+            foreach (var cell in cells)
+                if (seen.Add(cell)) members.Add(cell);
         }
         return members;
     }
+
+    /// <summary>The bare-id form of DashboardPaneCells: every id takes all of its panes.</summary>
+    public List<DashboardMember> DashboardPaneCells(IReadOnlyList<Guid> ids) =>
+        DashboardPaneCells(ids.Select(id => new ResolvedDashboardTarget(id, null)).ToList());
 
     /// <summary>Expand ids into dashboard pane cells and cap the result to limit cells, returning
     /// the capped cells plus the number of panes dropped past the cap. The single expansion + cap
     /// used by both the control dashboard command and the GUI toggle; Dropped feeds the control
     /// path's "dropped N pane(s) beyond the N-cell limit" note.</summary>
-    public (List<DashboardMember> Members, int Dropped) DashboardMembers(IReadOnlyList<Guid> ids, int limit)
+    public (List<DashboardMember> Members, int Dropped) DashboardMembers(IReadOnlyList<Guid> ids, int limit) =>
+        DashboardMembers(ids.Select(id => new ResolvedDashboardTarget(id, null)).ToList(), limit);
+
+    /// <summary>The resolved-target form of DashboardMembers: the control dashboard path, where a
+    /// target may name one pane.</summary>
+    public (List<DashboardMember> Members, int Dropped) DashboardMembers(
+        IReadOnlyList<ResolvedDashboardTarget> targets, int limit)
     {
-        var expanded = DashboardPaneCells(ids);
+        var expanded = DashboardPaneCells(targets);
         var capped = expanded.Take(limit).ToList();
         return (capped, expanded.Count - capped.Count);
     }

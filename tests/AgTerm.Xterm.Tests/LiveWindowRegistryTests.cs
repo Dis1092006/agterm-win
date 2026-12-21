@@ -1422,6 +1422,45 @@ public sealed class LiveWindowRegistryTests : IDisposable
         Assert.Equal(secondSessionId, Assert.Single(dashboard.Members).Session);
     }
 
+    // upstream c63c4bf0 (#334): the router finds the owning window by the head of a pane ref,
+    // and leaves a malformed suffix to the dispatcher's grammar error.
+    [Fact]
+    public void Dashboard_pane_ref_target_resolves_across_open_windows()
+    {
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var secondSessionId = Guid.NewGuid();
+        WriteWindowSnapshot(firstId, SnapshotWithSession("alpha", Guid.NewGuid()));
+        WriteWindowSnapshot(secondId, SnapshotWithSession("beta", secondSessionId));
+        WriteIndex(firstId,
+            new IndexEntry(firstId, "first", IsOpen: true),
+            new IndexEntry(secondId, "second", IsOpen: true));
+
+        using var application = CreateApplication();
+        application.Start();
+        var client = new ControlPipeClient(application.PipeName);
+        var response = client.Send(new ControlRequest
+        {
+            Cmd = Command.Dashboard,
+            Args = new ControlArgs { Targets = [secondSessionId.ToString("D") + ":LEFT"] },
+        });
+
+        Assert.True(response.Ok, response.Error);
+        Assert.False(application.GetOpenWindow(firstId).Actions.Dashboard.IsOpen);
+        var member = Assert.Single(application.GetOpenWindow(secondId).Actions.Dashboard.Members);
+        Assert.Equal(new DashboardMember(secondSessionId, TerminalZoomSurface.Primary), member);
+
+        var raw = secondSessionId.ToString("D") + ":lft";
+        var malformed = client.Send(new ControlRequest
+        {
+            Cmd = Command.Dashboard,
+            Args = new ControlArgs { Targets = [raw] },
+        });
+
+        Assert.False(malformed.Ok);
+        Assert.Equal($"dashboard: invalid session id '{raw}' — use <id>, <id>:left, or <id>:right", malformed.Error);
+    }
+
     private LiveControlHostOptions GlobalOptions(Func<int> configReload) => new()
     {
         ConfigDir = _stateDir,

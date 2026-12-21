@@ -1222,10 +1222,12 @@ public sealed partial class LiveApplicationHost : IDisposable
             && request.Cmd == Command.Dashboard
             && request.Args?.Close != true
             && request.Args?.Mru != true
-            && request.Args?.Targets is [var dashboardTarget, ..]
-            && dashboardTarget is not null
+            && request.Args?.Targets is [var rawDashboardTarget, ..]
+            && DashboardTarget.Parse(rawDashboardTarget) is { Head: var dashboardTarget }
             && dashboardTarget != "active")
         {
+            // A pane ref routes by its session; a malformed one falls through to the dispatcher's
+            // grammar error in the active window.
             var owners = entries
                 .Where(entry => entry.IsOpen)
                 .Select(entry => (Entry: entry, Host: openWindows[entry.Id]))

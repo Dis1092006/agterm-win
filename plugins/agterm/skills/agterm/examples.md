@@ -717,6 +717,10 @@ agtermctl dashboard "$a" "$b" "$c" --auto-size
 # no ids: fill the grid from the window's most-recently-used sessions (up to 9, fewer if fewer)
 agtermctl dashboard --mru --auto-size
 
+# name ONE pane of a split session with a :left/:right suffix, so the pane you don't want costs no cell.
+# a bare id still takes every pane, and the suffix works on any head (`active:left`, a unique prefix).
+agtermctl dashboard "$a:left" "$b:right" --auto-size
+
 # an absolute cell font in points instead of --auto-size (the two are mutually exclusive)
 agtermctl dashboard "$a" "$b" --font-size 12
 

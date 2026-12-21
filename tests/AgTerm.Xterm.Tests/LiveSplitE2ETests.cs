@@ -644,6 +644,47 @@ public sealed class LiveSplitE2ETests : IDisposable
         Assert.Fail("Restored shown split did not realize both pane surfaces");
     }
 
+    // upstream c63c4bf0 (#334): a grid holding only <id>:right must follow the pane when the main
+    // shell exits and the split is promoted into the primary slot, instead of losing the cell.
+    [Fact]
+    public async Task Main_pane_exit_rewrites_a_dashboard_right_cell_to_left()
+    {
+        WaitForText(">");
+        var splitSurface = await EnableSplitAndWaitForRealizationAsync();
+        WaitForText(">", pane: "right");
+        var splitToken = splitSurface.PaneToken;
+        Guid sessionId = default;
+        _host.Host.RunLocked(() => sessionId = _host.Host.Store.ActiveSession!.Id);
+        var right = $"{sessionId.ToString("D").ToUpperInvariant()}:right";
+        var left = $"{sessionId.ToString("D").ToUpperInvariant()}:left";
+
+        CtlOk("dashboard", $"{sessionId:D}:right");
+        _host.Host.RunLocked(() =>
+            Assert.Equal([right], _host.Host.Actions.Dashboard.Members.Select(m => m.ControlRef)));
+
+        CtlOk("session", "type", "--pane", "left", "exit\n");
+
+        var deadline = Environment.TickCount64 + 30000;
+        string[] members = [];
+        string? highlighted = null;
+        var promoted = false;
+        while (Environment.TickCount64 < deadline)
+        {
+            _host.Host.RunLocked(() =>
+            {
+                var session = _host.Host.Store.SessionWithId(sessionId);
+                promoted = session is not null && session.Surface?.PaneToken == splitToken && session.SplitSurface is null;
+                members = _host.Host.Actions.Dashboard.Members.Select(m => m.ControlRef).ToArray();
+                highlighted = _host.Host.Actions.Dashboard.Highlighted?.ControlRef;
+            });
+            if (promoted) break;
+            Thread.Sleep(100);
+        }
+        Assert.True(promoted, "Main exit did not promote the split surface into the primary slot");
+        Assert.Equal([left], members);
+        Assert.Equal(left, highlighted);
+    }
+
     [Fact]
     public async Task Main_pane_exit_promotes_split_and_future_reports_write_main_fields()
     {
