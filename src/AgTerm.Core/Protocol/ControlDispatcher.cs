@@ -1277,8 +1277,10 @@ public sealed partial class ControlDispatcher
             default:
                 return Err($"invalid background mode: {request.Args?.Mode} (image|text|color|clear)");
         }
+        if (!TryParsePane(request.Args?.Pane, out var pane, out var paneRejection))
+            return paneRejection;
         return _actions.SetSessionBackground(request.Target, request.Args?.Window,
-            new ControlSessionBackgroundOptions(watermark));
+            new ControlSessionBackgroundOptions(watermark, pane));
     }
 
     private ControlResponse DispatchFont(ControlRequest request, string action)

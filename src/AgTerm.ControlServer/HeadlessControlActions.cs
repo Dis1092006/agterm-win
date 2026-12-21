@@ -2349,13 +2349,19 @@ public sealed partial class HeadlessControlActions : IControlActions
         }
         return ResolveSession(target, window, (store, id) =>
         {
-            if (store.SessionWithId(id) is null)
+            if (store.SessionWithId(id) is not { } session)
                 return Err("no such session");
+            // an override for a pane that does not exist would outlive nothing and land on the next one.
+            if (options.Pane == StatusPane.Right && !session.HasSplit)
+                return Err("session has no split pane");
+            if (options.Pane == StatusPane.Scratch && session.ScratchSurface is null)
+                return Err("session has no scratch terminal");
             // gate on a real change like upstream; an unchanged spec is an idempotent ok.
-            if (!store.SetBackgroundWatermark(watermark, id))
+            if (!store.SetBackgroundWatermark(watermark, id, options.Pane))
                 return OkId(id);
-            // clearing drops any rendered .text PNG so the state dir doesn't accumulate.
-            if (watermark is null) WatermarkStorage.RemoveRenderedText(id, _store.StateDirectory);
+            // clearing the default drops any rendered .text PNG so the state dir doesn't accumulate.
+            if (watermark is null && options.Pane is null)
+                WatermarkStorage.RemoveRenderedText(id, _store.StateDirectory);
             // upstream then applies the spec to the realized surfaces — no renderer headless.
             return OkId(id);
         });

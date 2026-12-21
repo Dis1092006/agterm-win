@@ -239,6 +239,12 @@ public sealed record SessionSnapshot
     [JsonConverter(typeof(LossyWatermarkConverter))]
     public BackgroundWatermark? BackgroundWatermark { get; init; }
 
+    /// <summary>The left/right background overrides (never scratch), or null when neither has one.
+    /// LOSSY decode: a non-object drops to null, an undecodable pane drops only that pane.</summary>
+    [JsonPropertyName("paneBackgrounds")]
+    [JsonConverter(typeof(LossyPaneBackgroundsConverter))]
+    public PaneBackgrounds? PaneBackgrounds { get; init; }
+
     /// <summary>The main pane's restore-command override (session.restore); wins over
     /// foregroundCommand and initialCommand on the next launch. Tri-state (null / "" / command).</summary>
     [JsonPropertyName("restoreCommand")]
@@ -275,6 +281,28 @@ public sealed class LossyWatermarkConverter : JsonConverter<BackgroundWatermark?
 
     public override void Write(Utf8JsonWriter writer, BackgroundWatermark? value, JsonSerializerOptions options)
         => JsonSerializer.Serialize(writer, value, (JsonTypeInfo<BackgroundWatermark?>)options.GetTypeInfo(typeof(BackgroundWatermark)));
+}
+
+/// <summary>Decodes pane backgrounds LOSSILY (see SessionSnapshot.PaneBackgrounds).</summary>
+public sealed class LossyPaneBackgroundsConverter : JsonConverter<PaneBackgrounds?>
+{
+    public override PaneBackgrounds? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        using var doc = JsonDocument.ParseValue(ref reader);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            return null;
+        try
+        {
+            return doc.RootElement.Deserialize((JsonTypeInfo<PaneBackgrounds>)options.GetTypeInfo(typeof(PaneBackgrounds)));
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    public override void Write(Utf8JsonWriter writer, PaneBackgrounds? value, JsonSerializerOptions options)
+        => JsonSerializer.Serialize(writer, value, (JsonTypeInfo<PaneBackgrounds?>)options.GetTypeInfo(typeof(PaneBackgrounds)));
 }
 
 /// <summary>Decodes a theme name LOSSILY (see WorkspaceSnapshot.Theme). Encoding writes the

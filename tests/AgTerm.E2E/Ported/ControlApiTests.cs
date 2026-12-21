@@ -307,6 +307,28 @@ public class ControlApiTests : ControlApiTestCase, IDisposable
         Assert.Null(SessionNode(tree, sid)!["background"]);
     }
 
+    // session.background --pane sets one pane's override; the tree shows it under paneBackgrounds
+    // and leaves the session default alone. clear --pane drops it again.
+    [Fact]
+    public void SessionBackgroundPaneOverrideRoundTrips()
+    {
+        var sid = ActiveSessionId();
+
+        var set = SendCommand($$$"""{"cmd":"session.background","target":"{{{sid}}}","args":{"mode":"color","color":"#00ff00","pane":"primary"}}""");
+        Assert.True(set["ok"]!.GetValue<bool>(), $"a left override should succeed: {set.ToJsonString()}");
+        var node = SessionNode(SendCommand("""{"cmd":"tree"}"""), sid)!;
+        var left = Assert.IsType<JsonObject>(node["paneBackgrounds"]!["left"]);
+        Assert.Equal("#00ff00", left["colorHex"]!.GetValue<string>());
+        Assert.Null(node["background"]);
+
+        var bad = SendCommand($$$"""{"cmd":"session.background","target":"{{{sid}}}","args":{"mode":"clear","pane":"middle"}}""");
+        Assert.False(bad["ok"]!.GetValue<bool>(), "an unknown pane should be rejected");
+
+        var cleared = SendCommand($$$"""{"cmd":"session.background","target":"{{{sid}}}","args":{"mode":"clear","pane":"left"}}""");
+        Assert.True(cleared["ok"]!.GetValue<bool>(), $"clear --pane should succeed: {cleared.ToJsonString()}");
+        Assert.Null(SessionNode(SendCommand("""{"cmd":"tree"}"""), sid)!["paneBackgrounds"]);
+    }
+
     // a malformed JSON line returns ok:false with an error, and the server stays alive.
     [Fact]
     public void MalformedRequestErrorsAndServerStaysAlive()

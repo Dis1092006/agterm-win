@@ -1609,12 +1609,16 @@ internal static class SessionCommands
             public string? Fit { get; init; }
             public string? Position { get; init; }
             public bool RepeatImage { get; init; }
+            public string? Pane { get; init; }
             public required TargetOptions Target { get; init; }
             public required ClientOptions Client { get; init; }
             public IConnectionOptions Options => Client;
 
-            public void Validate() =>
+            public void Validate()
+            {
                 Background.Validate(fit: Fit, position: Position, opacity: Opacity, path: Path);
+                ValidatePaneArgument(Pane);
+            }
 
             public ControlRequest MakeRequest() => new()
             {
@@ -1624,7 +1628,7 @@ internal static class SessionCommands
                 {
                     Mode = "image", Path = Path, Opacity = Opacity,
                     Fit = Fit, Position = Position,
-                    Repeats = RepeatImage ? true : null,
+                    Repeats = RepeatImage ? true : null, Pane = Pane,
                 }),
             };
         }
@@ -1636,13 +1640,17 @@ internal static class SessionCommands
             public double? Opacity { get; init; }
             public string? Fit { get; init; }
             public string? Position { get; init; }
+            public string? Pane { get; init; }
             public required TargetOptions Target { get; init; }
             public required ClientOptions Client { get; init; }
             public IConnectionOptions Options => Client;
 
-            public void Validate() =>
+            public void Validate()
+            {
                 Background.Validate(fit: Fit, position: Position, opacity: Opacity, color: Color,
                                     text: WatermarkText);
+                ValidatePaneArgument(Pane);
+            }
 
             public ControlRequest MakeRequest() => new()
             {
@@ -1651,7 +1659,7 @@ internal static class SessionCommands
                 Args = Client.WithWindow(new ControlArgs
                 {
                     Text = WatermarkText, Mode = "text", Color = Color,
-                    Opacity = Opacity, Fit = Fit, Position = Position,
+                    Opacity = Opacity, Fit = Fit, Position = Position, Pane = Pane,
                 }),
             };
         }
@@ -1659,31 +1667,39 @@ internal static class SessionCommands
         internal sealed class Color : IRequestCommand
         {
             public required string BackgroundColor { get; init; }
+            public string? Pane { get; init; }
             public required TargetOptions Target { get; init; }
             public required ClientOptions Client { get; init; }
             public IConnectionOptions Options => Client;
 
-            public void Validate() => Background.Validate(color: BackgroundColor);
+            public void Validate()
+            {
+                Background.Validate(color: BackgroundColor);
+                ValidatePaneArgument(Pane);
+            }
 
             public ControlRequest MakeRequest() => new()
             {
                 Cmd = WireCommand.SessionBackground,
                 Target = Target.Target,
-                Args = Client.WithWindow(new ControlArgs { Mode = "color", Color = BackgroundColor }),
+                Args = Client.WithWindow(new ControlArgs { Mode = "color", Color = BackgroundColor, Pane = Pane }),
             };
         }
 
         internal sealed class Clear : IRequestCommand
         {
+            public string? Pane { get; init; }
             public required TargetOptions Target { get; init; }
             public required ClientOptions Client { get; init; }
             public IConnectionOptions Options => Client;
+
+            public void Validate() => ValidatePaneArgument(Pane);
 
             public ControlRequest MakeRequest() => new()
             {
                 Cmd = WireCommand.SessionBackground,
                 Target = Target.Target,
-                Args = Client.WithWindow(new ControlArgs { Mode = "clear" }),
+                Args = Client.WithWindow(new ControlArgs { Mode = "clear", Pane = Pane }),
             };
         }
     }
@@ -1698,6 +1714,13 @@ internal static class SessionCommands
         background.Subcommands.Add(BuildBackgroundClear(bindings));
         return background;
     }
+
+    private static Option<string?> BackgroundPaneOption() => new("--pane")
+    {
+        Description = "Set only this pane's override: left, right, or scratch (primary/top and split/bottom are aliases). " +
+                      "Omitted sets the session default, which every pane without an override inherits; " +
+                      "`clear --pane` returns that pane to the default.",
+    };
 
     private static System.CommandLine.Command BuildBackgroundImage(CommandBindings bindings)
     {
@@ -1730,6 +1753,8 @@ internal static class SessionCommands
         cmd.Options.Add(fit);
         cmd.Options.Add(position);
         cmd.Options.Add(repeatImage);
+        var pane = BackgroundPaneOption();
+        cmd.Options.Add(pane);
         target.AddTo(cmd);
         options.AddTo(cmd);
         bindings.Register(cmd, result => new Background.Image
@@ -1739,6 +1764,7 @@ internal static class SessionCommands
             Fit = result.GetValue(fit),
             Position = result.GetValue(position),
             RepeatImage = result.GetValue(repeatImage),
+            Pane = result.GetValue(pane),
             Target = target.Read(result),
             Client = options.Read(result),
         });
@@ -1776,6 +1802,8 @@ internal static class SessionCommands
         cmd.Options.Add(opacity);
         cmd.Options.Add(fit);
         cmd.Options.Add(position);
+        var pane = BackgroundPaneOption();
+        cmd.Options.Add(pane);
         target.AddTo(cmd);
         options.AddTo(cmd);
         bindings.Register(cmd, result => new Background.Text
@@ -1785,6 +1813,7 @@ internal static class SessionCommands
             Opacity = result.GetValue(opacity),
             Fit = result.GetValue(fit),
             Position = result.GetValue(position),
+            Pane = result.GetValue(pane),
             Target = target.Read(result),
             Client = options.Read(result),
         });
@@ -1802,11 +1831,14 @@ internal static class SessionCommands
         var target = new TargetOptions.Binder();
         var options = new ClientOptions.Binder();
         cmd.Arguments.Add(color);
+        var pane = BackgroundPaneOption();
+        cmd.Options.Add(pane);
         target.AddTo(cmd);
         options.AddTo(cmd);
         bindings.Register(cmd, result => new Background.Color
         {
             BackgroundColor = result.GetValue(color)!,
+            Pane = result.GetValue(pane),
             Target = target.Read(result),
             Client = options.Read(result),
         });
@@ -1817,12 +1849,15 @@ internal static class SessionCommands
     {
         var cmd = new System.CommandLine.Command("clear",
             "Remove the session's background (watermark or solid color).");
+        var pane = BackgroundPaneOption();
+        cmd.Options.Add(pane);
         var target = new TargetOptions.Binder();
         var options = new ClientOptions.Binder();
         target.AddTo(cmd);
         options.AddTo(cmd);
         bindings.Register(cmd, result => new Background.Clear
         {
+            Pane = result.GetValue(pane),
             Target = target.Read(result),
             Client = options.Read(result),
         });

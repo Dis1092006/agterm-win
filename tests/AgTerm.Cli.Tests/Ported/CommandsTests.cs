@@ -3078,6 +3078,38 @@ public class CommandsTests
     }
 
     [Fact]
+    public void SessionBackgroundPassesThePaneRaw()
+    {
+        CanonicalJson.AssertEqual(new ControlRequest
+        {
+            Cmd = WireCommand.SessionBackground, Target = "active",
+            Args = new ControlArgs { Mode = "image", Path = "/tmp/bg.png", Pane = "right" },
+        }, Request("session", "background", "image", "/tmp/bg.png", "--pane", "right"));
+        CanonicalJson.AssertEqual(new ControlRequest
+        {
+            Cmd = WireCommand.SessionBackground, Target = "active",
+            Args = new ControlArgs { Text = "PEER", Mode = "text", Pane = "split" },
+        }, Request("session", "background", "text", "PEER", "--pane", "split"));
+        CanonicalJson.AssertEqual(new ControlRequest
+        {
+            Cmd = WireCommand.SessionBackground, Target = "active",
+            Args = new ControlArgs { Mode = "color", Color = "#201414", Pane = "left" },
+        }, Request("session", "background", "color", "#201414", "--pane", "left"));
+        CanonicalJson.AssertEqual(new ControlRequest
+        {
+            Cmd = WireCommand.SessionBackground, Target = "active",
+            Args = new ControlArgs { Mode = "clear", Pane = "scratch" },
+        }, Request("session", "background", "clear", "--pane", "scratch"));
+    }
+
+    [Fact]
+    public void SessionBackgroundRejectsAnUnknownPane()
+    {
+        Assert.Equal("--pane must be left, right, or scratch",
+            ValidationMessage("session", "background", "clear", "--pane", "middle"));
+    }
+
+    [Fact]
     public void SessionBackgroundRejectsBadFit()
     {
         Assert.NotNull(ValidationMessage("session", "background", "image", "/tmp/bg.png", "--fit", "fill"));

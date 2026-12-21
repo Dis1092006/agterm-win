@@ -157,6 +157,12 @@ public sealed class Session
     /// <summary>The session's background watermark, or null for none. Persisted (LOSSY decode).</summary>
     public BackgroundWatermark? BackgroundWatermark { get; set; }
 
+    /// <summary>Per-pane overrides of BackgroundWatermark; left/right persist, scratch never does.</summary>
+    public PaneBackgrounds PaneBackgrounds { get; set; } = new();
+
+    /// <summary>What a pane shows: its own override, else the session default.</summary>
+    public BackgroundWatermark? EffectiveBackground(StatusPane pane) => PaneBackgrounds[pane] ?? BackgroundWatermark;
+
     /// <summary>A command run as the session's process instead of the login shell
     /// (session.new --command). Persisted so a command session re-runs on restore.</summary>
     public string? InitialCommand { get; set; }
@@ -654,6 +660,7 @@ public sealed class Session
         SplitInitialCommand = SplitInitialCommand,
         SplitCommandWait = SplitCommandWait ? true : null,
         BackgroundWatermark = BackgroundWatermark,
+        PaneBackgrounds = PaneBackgrounds.Persisted,
         RestoreCommand = RestoreCommand,
         SplitRestoreCommand = SplitRestoreCommand,
         LastSelectedAt = LastSelectedAt?.ToUnixTimeMilliseconds() / 1000.0,

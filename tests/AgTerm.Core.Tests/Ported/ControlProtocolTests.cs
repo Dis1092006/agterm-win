@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using AgTerm.Core.Model;
 using AgTerm.Core.Protocol;
 using AgTerm.Core.Tests.TestSupport;
@@ -659,6 +660,21 @@ public class ControlProtocolTests
         var json = Encoded(Node());
         Assert.DoesNotContain("background", json);
         Assert.Null(ControlJson.Deserialize<ControlSessionNode>(json)!.Background);
+    }
+
+    [Fact]
+    public void TreeSessionNodeRoundTripsPaneBackgroundsAndOmitsInheritingPanes()
+    {
+        var overrides = new PaneBackgrounds { Right = new BackgroundWatermark { Kind = WatermarkKind.Text, Text = "PEER" } };
+        var json = Encoded(Node() with { Background = new BackgroundWatermark { Kind = WatermarkKind.Color, ColorHex = "#201414" }, PaneBackgrounds = overrides, Unseen = 2 });
+
+        var panes = JsonNode.Parse(json)!["paneBackgrounds"]!.AsObject();
+        Assert.Equal(["right"], panes.Select(pane => pane.Key));
+        Assert.True(json.IndexOf("\"background\"", StringComparison.Ordinal) < json.IndexOf("\"paneBackgrounds\"", StringComparison.Ordinal));
+        Assert.True(json.IndexOf("\"paneBackgrounds\"", StringComparison.Ordinal) < json.IndexOf("\"unseen\"", StringComparison.Ordinal));
+        Assert.Equal(overrides, ControlJson.Deserialize<ControlSessionNode>(json)!.PaneBackgrounds);
+
+        Assert.DoesNotContain("paneBackgrounds", Encoded(Node()));
     }
 
     [Fact]

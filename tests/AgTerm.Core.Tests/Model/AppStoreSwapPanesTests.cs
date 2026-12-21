@@ -99,6 +99,19 @@ public class AppStoreSwapPanesTests
     }
 
     [Fact]
+    public void TheLeftAndRightBackgroundOverridesSwapAndTheScratchStays()
+    {
+        var driver = new BackgroundWatermark { Kind = WatermarkKind.Text, Text = "DRIVER" };
+        var tint = new BackgroundWatermark { Kind = WatermarkKind.Color, ColorHex = "#201414" };
+        var scratch = new BackgroundWatermark { Kind = WatermarkKind.Text, Text = "SCRATCH" };
+        _session.PaneBackgrounds = new PaneBackgrounds { Left = driver, Right = tint, Scratch = scratch };
+
+        _store.SwapPanes(_session.Id);
+
+        Assert.Equal(new PaneBackgrounds { Left = tint, Right = driver, Scratch = scratch }, _session.PaneBackgrounds);
+    }
+
+    [Fact]
     public void TheIdentitiesFollowTheirTerminals()
     {
         var left = _session.PaneIdentity;

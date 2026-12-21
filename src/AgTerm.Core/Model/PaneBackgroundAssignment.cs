@@ -1,7 +1,8 @@
 namespace AgTerm.Core.Model;
 
 /// <summary>
-/// The background every session pane draws: pane token to the session's background spec. Only the
+/// The background every session pane draws: pane token to that pane's effective background (its own
+/// override, else the session default). Only the
 /// main, split and scratch panes are listed, as upstream: an overlay and the quick terminal have no
 /// session background. A pane without a background is not listed. Compared by value, because the
 /// window skips a selection snapshot equal to the last one.
@@ -37,11 +38,14 @@ public static class PaneBackgroundAssignment
         var panes = new Dictionary<string, BackgroundWatermark>(StringComparer.Ordinal);
         foreach (var session in store.Workspaces.SelectMany(workspace => workspace.Sessions))
         {
-            if (session.BackgroundWatermark is not { } spec)
-                continue;
-            foreach (var surface in new[] { session.Surface, session.SplitSurface, session.ScratchSurface })
+            foreach (var (surface, pane) in new[]
             {
-                if (surface?.PaneToken is { Length: > 0 } token)
+                (session.Surface, StatusPane.Left),
+                (session.SplitSurface, StatusPane.Right),
+                (session.ScratchSurface, StatusPane.Scratch),
+            })
+            {
+                if (surface?.PaneToken is { Length: > 0 } token && session.EffectiveBackground(pane) is { } spec)
                     panes[token] = spec;
             }
         }

@@ -224,6 +224,7 @@ last status change: any `session status` write, `idle` included, and a clear by 
 stopped being its window's selected session, on the same clock; persisted, omitted when no selection has
 been recorded, so find sessions nobody has looked at in a while by age, not by absence), `background` (the background
 spec — image/text watermark or solid color — set via `session background`, omitted when none — the read side of set/clear),
+`paneBackgrounds` (per-pane overrides from `session background --pane`; an absent pane inherits `background`),
 `unseen` (the unseen-notification badge count — raised by `notify`, cleared by `session
 seen` — omitted when zero), `commandWait` (whether a `--command` session was created with `--wait` to
 hold open after the command exits — the read side of `session new --wait`, omitted for a plain or
@@ -374,10 +375,12 @@ omitted when expanded).
   it must not carry secrets. See examples.md.
 - `background image <path> [--opacity F] [--fit contain|cover|stretch|none] [--position P] [--repeat]` ·
   `background text <text> [--color #rrggbb] [--opacity F] [--fit ...] [--position ...]` ·
-  `background color <#rrggbb>` · `background clear` — set an image (PNG/JPEG) or text watermark, or a
-  solid terminal background color, for the session. Per session; survives restart; read back as the tree
-  node's `background`. `--opacity` 0.0–1.0. The window draws it behind the main, split and scratch
-  panes.
+  `background color <#rrggbb>` · `background clear`, each `[--pane left|right|scratch]` — set an image (PNG/JPEG)
+  or text watermark, or a solid terminal background color. Without `--pane` it is the session default, which
+  survives restart and is read back as the tree node's `background`; `--pane` sets that pane's override
+  instead (left/right survive restart, a scratch one ends with the scratch; read back in `paneBackgrounds`),
+  and `clear --pane` returns the pane to the default. `--opacity` 0.0–1.0. The window draws it behind the
+  main, split and scratch panes.
 - `overlay open <command> [--cwd DIR] [--wait] [--block] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow]` ·
   `overlay resize (--size-percent N [--width PT] [--height PT] | --width PT [--height PT] | --height PT | --full)` ·
   `overlay close` ·

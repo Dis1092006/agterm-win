@@ -178,6 +178,7 @@ public sealed partial class AppStore
         session.PendingSplitRestoreCommand = null;
         session.SplitInitialCommand = null;
         session.SplitCommandWait = false;
+        session.PaneBackgrounds = session.PaneBackgrounds with { Right = null };
         session.SplitRatio = null; // tearing down the split clears its geometry too, so a fresh split opens even
         // a search bar pinned to the torn-down split surface would otherwise stay stuck, so reset
         // search on the surviving session.
@@ -228,6 +229,8 @@ public sealed partial class AppStore
         session.CommandWait = session.SplitCommandWait;
         session.SplitInitialCommand = null;
         session.SplitCommandWait = false;
+        // the survivor's override follows its terminal into the left slot.
+        session.PaneBackgrounds = session.PaneBackgrounds with { Left = session.PaneBackgrounds.Right, Right = null };
         // migrate the split pane's live/persisted metadata up to the session (main) fields, then
         // clear the now-meaningless split fields so nothing still describes a pane that no longer
         // exists. cwd prefers the split's live PWD, then its restore-seed, and only falls back to
@@ -331,6 +334,11 @@ public sealed partial class AppStore
         (session.InitialCommand, session.SplitInitialCommand) =
             (session.SplitInitialCommand, session.InitialCommand);
         (session.CommandWait, session.SplitCommandWait) = (session.SplitCommandWait, session.CommandWait);
+        session.PaneBackgrounds = session.PaneBackgrounds with
+        {
+            Left = session.PaneBackgrounds.Right,
+            Right = session.PaneBackgrounds.Left,
+        };
 
         // an idle indicator names no pane; a pane tag follows its terminal; a scratch tag stays
         var indicator = session.AgentIndicator;
@@ -481,6 +489,7 @@ public sealed partial class AppStore
         DisposeMailbox(scratch);
         scratch.Teardown();
         session.ScratchSurface = null;
+        session.PaneBackgrounds = session.PaneBackgrounds with { Scratch = null };
         NotifySidebar();
         return true;
     }

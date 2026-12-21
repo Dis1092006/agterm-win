@@ -2845,6 +2845,46 @@ public class ControlDispatcherTests
         }, actions.Calls);
     }
 
+    [Theory]
+    [InlineData("left", StatusPane.Left)]
+    [InlineData("split", StatusPane.Right)]
+    [InlineData("bottom", StatusPane.Right)]
+    [InlineData("scratch", StatusPane.Scratch)]
+    public async Task SessionBackgroundPassesTheParsedPane(string raw, StatusPane pane)
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+        actions.NextSessionBackgroundResponse = Ok(new ControlResult { Id = "session" });
+
+        await dispatcher.Dispatch(new ControlRequest
+        {
+            Cmd = Command.SessionBackground, Target = "session",
+            Args = new ControlArgs { Mode = "clear", Pane = raw },
+        });
+
+        Assert.Equal(new MockControlActions.Call[]
+        {
+            new MockControlActions.Call.SessionBackground("session", null,
+                new ControlSessionBackgroundOptions(null, pane)),
+        }, actions.Calls);
+    }
+
+    [Fact]
+    public async Task SessionBackgroundRejectsAnUnknownPaneBeforeCallingActions()
+    {
+        var actions = new MockControlActions();
+        var dispatcher = new ControlDispatcher(actions);
+
+        var response = await dispatcher.Dispatch(new ControlRequest
+        {
+            Cmd = Command.SessionBackground,
+            Args = new ControlArgs { Mode = "color", Pane = "middle", Color = "#102030" },
+        });
+
+        ExpectResponse(new ControlResponse { Ok = false, Error = "--pane must be left, right, or scratch" }, response);
+        Assert.Empty(actions.Calls);
+    }
+
     [Fact]
     public async Task SessionBackgroundRejectsInvalidInputsBeforeCallingActions()
     {
