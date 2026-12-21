@@ -70,7 +70,7 @@ public sealed class SidebarRowViewModel : INotifyPropertyChanged
     public Visibility AgentIconVisibility =>
         SidebarAgentIcon.IsShown(Kind, _row.Agent, _settings) ? Visibility.Visible : Visibility.Collapsed;
 
-    public string AgentIconData => SidebarAgentIcon.PathData(_row.Agent);
+    public string AgentIconData => PathMarkup.OrEmpty(SidebarAgentIcon.PathData(_row.Agent));
 
     public string? AgentIconToolTip => SidebarAgentIcon.ToolTip(_row.Agent);
 
@@ -308,7 +308,7 @@ public sealed class SidebarRowViewModel : INotifyPropertyChanged
 
     // session base icon: upstream's terminal / rectangle.split.2x1 / rectangle.split.1x2 by the split
     // and its axis, filled when flagged (+.fill), drawn as Path so no icon-font gamble
-    public string IconData => SidebarSessionIcon.PathData(_row.HasSplit, _row.SplitAxis);
+    public string IconData => PathMarkup.OrEmpty(SidebarSessionIcon.PathData(_row.HasSplit, _row.SplitAxis));
 
     /// <summary>The fill of a flagged default row's icon. The sidebar shares one brush in the theme
     /// foreground across its rows and recolors it with the theme.</summary>
@@ -340,7 +340,7 @@ public sealed class SidebarRowViewModel : INotifyPropertyChanged
     public Brush GlyphFill =>
         BrushFrom(StatusGlyphPresentation.Color(_row.Indicator, _settings));
 
-    public string GlyphData => StatusGlyphPresentation.Data(GlyphShape);
+    public string GlyphData => PathMarkup.OrEmpty(StatusGlyphPresentation.Data(GlyphShape));
 
     // unseen badge (gated render-only by notificationBadgeEnabled; 99+ cap)
     public Visibility BadgeVisibility =>
