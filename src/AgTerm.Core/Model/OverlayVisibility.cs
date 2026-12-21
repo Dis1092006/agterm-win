@@ -16,3 +16,11 @@ public enum OverlayVisibilityFailure
     UnknownSession,
     NoOverlay,
 }
+
+/// <summary>What owns a session's keyboard instead of its terminal: a session-wide program or page,
+/// or an overlay over the focused pane (upstream VisibleCover).</summary>
+public enum VisibleCover
+{
+    Session,
+    FocusedPane,
+}

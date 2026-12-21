@@ -1,0 +1,217 @@
+using AgTerm.ControlServer;
+using AgTerm.Core.Model;
+using AgTerm.Core.Protocol;
+using Xunit;
+
+namespace AgTerm.ControlServer.Tests;
+
+// session.overlay.open|close|result|copy|text|hide --pane (upstream 4b161c90, #343;
+// ControlServer+SessionActions.swift and +SurfaceIO.swift at c63e5158). The headless host never
+// creates surfaces, so a pane overlay is a slot only until a test attaches a FakeSurface.
+public sealed class HeadlessPaneOverlayTests : IDisposable
+{
+    private readonly string _stateDir;
+    private readonly HeadlessHost _host;
+    private readonly ControlPipeClient _client;
+
+    public HeadlessPaneOverlayTests()
+    {
+        _stateDir = Path.Combine(Path.GetTempPath(), "agterm-headless-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_stateDir);
+        _host = new HeadlessHost(new HeadlessHostOptions
+        {
+            StateDir = _stateDir,
+            ConfigDir = _stateDir,
+            PipeName = "agterm-test-" + Guid.NewGuid().ToString("N"),
+        });
+        _host.Start();
+        _client = new ControlPipeClient(_host.PipeName);
+    }
+
+    public void Dispose()
+    {
+        _host.Dispose();
+        try
+        {
+            Directory.Delete(_stateDir, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private Task<ControlResponse> Send(Command cmd, string target, ControlArgs? args = null) =>
+        Task.Factory.StartNew(() => _client.Send(new ControlRequest { Cmd = cmd, Target = target, Args = args }),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    private async Task<string> SplitSession()
+    {
+        var tree = await Task.Factory.StartNew(() => _client.Send(new ControlRequest { Cmd = Command.Tree }),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        var id = tree.Result!.Tree!.Workspaces.SelectMany(w => w.Sessions).Single(s => s.Active).Id;
+        Assert.True((await Send(Command.SessionSplit, id, new ControlArgs { Mode = "on" })).Ok);
+        return id;
+    }
+
+    private Session StoreSession(string id) => _host.Store.SessionWithId(Guid.Parse(id))!;
+
+    private Task<ControlResponse> Open(string id, string pane, string command = "htop") =>
+        Send(Command.SessionOverlayOpen, id, new ControlArgs { Command = command, Pane = pane });
+
+    private async Task<string[]?> TreePaneOverlays(string id)
+    {
+        var tree = await Task.Factory.StartNew(() => _client.Send(new ControlRequest { Cmd = Command.Tree }),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        return tree.Result!.Tree!.Workspaces.SelectMany(w => w.Sessions).Single(s => s.Id == id).PaneOverlays;
+    }
+
+    [Fact]
+    public async Task OpenOnAPaneFillsOnlyThatPanesSlot()
+    {
+        var id = await SplitSession();
+
+        var response = await Open(id, "right");
+
+        Assert.Equal($$$"""{"ok":true,"result":{"id":"{{{id}}}"}}""", ControlJson.Serialize(response));
+        Assert.Equal("htop", StoreSession(id).PaneOverlay(OverlayPane.Right)?.Command);
+        Assert.False(StoreSession(id).OverlayActive);
+        Assert.Equal(["right"], await TreePaneOverlays(id));
+    }
+
+    [Fact]
+    public async Task AHostThatCannotDrawPaneOverlaysRefusesTheOpen()
+    {
+        var id = await SplitSession();
+        _host.Actions.PaneOverlaysUndrawable = true;
+
+        var response = await Open(id, "right");
+
+        Assert.Equal("""{"ok":false,"error":"session.overlay.open: --pane is not supported by agterm-win yet"}""",
+            ControlJson.Serialize(response));
+        Assert.Null(StoreSession(id).PaneOverlay(OverlayPane.Right));
+    }
+
+    [Fact]
+    public async Task ASecondOpenOnTheSamePaneIsRefused()
+    {
+        var id = await SplitSession();
+        Assert.True((await Open(id, "left")).Ok);
+
+        var response = await Open(id, "left", "top");
+
+        Assert.Equal("""{"ok":false,"error":"pane overlay already open"}""", ControlJson.Serialize(response));
+        Assert.Equal("htop", StoreSession(id).PaneOverlay(OverlayPane.Left)?.Command);
+    }
+
+    [Fact]
+    public async Task APaneThatIsNotLaidOutIsRefused()
+    {
+        var id = await SplitSession();
+        Assert.True((await Send(Command.SessionSplit, id, new ControlArgs { Mode = "off" })).Ok);
+
+        var response = await Open(id, "right");
+
+        Assert.Equal("pane not visible", response.Error);
+        Assert.Null(StoreSession(id).PaneOverlay(OverlayPane.Right));
+    }
+
+    [Fact]
+    public async Task ThePaneAndTheSessionSlotsAreIndependent()
+    {
+        var id = await SplitSession();
+        Assert.True((await Open(id, "left")).Ok);
+        Assert.True((await Send(Command.SessionOverlayOpen, id, new ControlArgs { Command = "cat" })).Ok);
+
+        Assert.True((await Send(Command.SessionOverlayClose, id)).Ok);
+        Assert.NotNull(StoreSession(id).PaneOverlay(OverlayPane.Left));
+
+        Assert.True((await Send(Command.SessionOverlayClose, id, new ControlArgs { Pane = "left" })).Ok);
+        Assert.Null(StoreSession(id).PaneOverlay(OverlayPane.Left));
+        Assert.Equal("no overlay", (await Send(Command.SessionOverlayClose, id, new ControlArgs { Pane = "left" })).Error);
+    }
+
+    [Fact]
+    public async Task ClosingAPaneLeavesTheSessionOverlay()
+    {
+        var id = await SplitSession();
+        Assert.True((await Send(Command.SessionOverlayOpen, id, new ControlArgs { Command = "cat" })).Ok);
+
+        Assert.Equal("no overlay", (await Send(Command.SessionOverlayClose, id, new ControlArgs { Pane = "right" })).Error);
+        Assert.True(StoreSession(id).OverlayActive);
+    }
+
+    [Fact]
+    public async Task ResultOnAPaneReportsRunningThenTheExitCode()
+    {
+        var id = await SplitSession();
+        var pane = new ControlArgs { Pane = "right" };
+        Assert.Equal(OverlayResultError.NoResult, (await Send(Command.SessionOverlayResult, id, pane)).Error);
+
+        Assert.True((await Open(id, "right")).Ok);
+        Assert.Equal(OverlayResultError.StillRunning, (await Send(Command.SessionOverlayResult, id, pane)).Error);
+        _host.Store.RecordPaneOverlayExit(Guid.Parse(id), OverlayPane.Right, 3);
+        Assert.Equal(OverlayResultError.StillRunning, (await Send(Command.SessionOverlayResult, id, pane)).Error);
+        Assert.True((await Send(Command.SessionOverlayClose, id, pane)).Ok);
+
+        var result = await Send(Command.SessionOverlayResult, id, pane);
+        Assert.Equal($$$"""{"ok":true,"result":{"id":"{{{id}}}","exitCode":3}}""", ControlJson.Serialize(result));
+        Assert.Equal(OverlayResultError.NoResult, (await Send(Command.SessionOverlayResult, id)).Error);
+    }
+
+    [Fact]
+    public async Task CopyAndTextReadThePaneOverlaySurface()
+    {
+        var id = await SplitSession();
+        Assert.True((await Open(id, "left")).Ok);
+        var left = new ControlArgs { Pane = "left" };
+
+        Assert.Equal("overlay not realized", (await Send(Command.SessionOverlayText, id, left)).Error);
+        Assert.Equal("no overlay", (await Send(Command.SessionOverlayText, id, new ControlArgs { Pane = "right" })).Error);
+
+        StoreSession(id).SetPaneOverlaySurface(new FakeSurface { ScreenText = "load 0.1", Selection = "0.1" }, OverlayPane.Left);
+
+        Assert.Equal("load 0.1", (await Send(Command.SessionOverlayText, id, left)).Result?.Text);
+        Assert.Equal("0.1", (await Send(Command.SessionOverlayCopy, id, left)).Result?.Text);
+        Assert.Equal("no overlay", (await Send(Command.SessionOverlayText, id)).Error);
+    }
+
+    [Fact]
+    public async Task APaneScopeHidesOnlyThatPanesOverlay()
+    {
+        var id = await SplitSession();
+        Assert.True((await Open(id, "left")).Ok);
+        Assert.True((await Send(Command.SessionOverlayOpen, id, new ControlArgs { Command = "cat" })).Ok);
+
+        var hidden = await Send(Command.SessionOverlayHide, id, new ControlArgs { Pane = "left" });
+
+        Assert.Equal("hidden", hidden.Result?.Text);
+        Assert.True(StoreSession(id).PaneOverlay(OverlayPane.Left)!.Hidden);
+        Assert.False(StoreSession(id).OverlayHidden);
+    }
+
+    [Fact]
+    public async Task OpeningIntoAHiddenPaneSlotIsRefusedByName()
+    {
+        var id = await SplitSession();
+        Assert.True((await Open(id, "left")).Ok);
+        Assert.True((await Send(Command.SessionOverlayHide, id, new ControlArgs { Pane = "left" })).Ok);
+
+        Assert.Equal("overlay hidden", (await Open(id, "left", "top")).Error);
+        Assert.True((await Open(id, "right", "top")).Ok);
+    }
+
+    [Fact]
+    public async Task APageOnAPaneIsRefusedUntilPanesTakePages()
+    {
+        var id = await SplitSession();
+
+        var response = await Send(Command.SessionOverlayOpen, id,
+            new ControlArgs { Url = "https://example.com", Pane = "left" });
+
+        Assert.Equal(PaneOverlayError.PageUnsupported, response.Error);
+        Assert.Null(StoreSession(id).HtmlOverlay);
+    }
+}

@@ -81,11 +81,11 @@ These extend the first catalog, section 6. The flagged layouts (B5a), Flag All S
 
 ## 5. Overlays and pages
 
-These extend the first catalog, sections 3 and 5. The port has program overlays from the pin and file pages (first catalog, section 3), and there are no pane overlays.
+These extend the first catalog, sections 3 and 5. The port has program overlays from the pin and file pages (first catalog, section 3), and pane overlays are in the model only; the app does not draw them yet.
 
 - Hide overlays without closing them #790: `session.overlay.hide|show|toggle [--pane left|right]`, the action `toggle_overlay` on `cmd+shift+j`. A hidden program keeps running and keeps its exit status; a hidden page stays loaded. A HUD and an ask are never hidden. `tree` reports `hiddenOverlays` and `htmlOverlays[].hidden`. A title-bar button is `overlayToggle` in `shownInterfaceElements`, off by default. A keymap that already binds `cmd+shift+j` keeps it. The page strip shows Hide only while that button is on #834. Port: partly (B10a). The commands, `hiddenOverlays` and `toggle_overlay` are done for the session-wide program overlay. The title-bar button is done too (B11a). A file page hides in the core and reports `htmlOverlays[].hidden`, and its strip shows Hide while the title-bar button is on.
 - `--width` and `--height` in points on `session overlay open` and `session overlay resize` #798. Each replaces `--size-percent` on its own axis and is capped at 80% of the session. `tree` reports the laid-out size as `overlayWidth` and `overlayHeight`. Port: done (B10b), for the session-wide program overlay. The port has no HTML or remote overlays, so the page strip and the remote error do not apply (PLATFORM-NOTES).
-- A pane overlay draws over a session-wide program or page #831. Port: not done. The port has no pane overlays.
+- A pane overlay draws over a session-wide program or page #831. Port: done in the model and the headless host; the app does not draw pane overlays yet.
 - Image page #844: `session overlay open --image FILE` (arg `image`), and Cmd-click on an image path in terminal output. The panel takes the shape of the image. Any other local path, except a markdown file, now reveals in Finder. Port: done. A Ctrl+click on a drive path or a `file:` URL of a picture opens it; the port already revealed other drive paths (PLATFORM-NOTES "Image pages").
 - Markdown page #866: `session overlay open --markdown FILE` (arg `markdownFile`), and Cmd-click on a `.md` or `.markdown` path. The page uses the terminal theme and loads nothing from the network. It runs no script from the file. Port: done. The document and its pictures are served from the page's own host instead of `data:` URLs, and a Ctrl+click opens the page at 95% (PLATFORM-NOTES "Markdown pages").
 - Links in a smaller overlay #812, #813: `linkOpenMode` gets `overlay95`, `overlay75` and `overlay50`, also set with `browser links`. With an overlay mode, Cmd+Shift-click opens a link in the browser, and Shift-click extends a selection. Port: done; Ctrl+Shift+click opens the browser.
@@ -133,7 +133,7 @@ All items here depend on the first catalog, sections 1 and 2.
 These extend the first catalog, section 8. The port has the event stream from the pin and, since B7, `hooks.conf`.
 
 - `app.launched` fires once per app run, after `hooks.conf` is loaded and the control socket accepts connections #736. Port: done (B3, B7).
-- `tree.changed` also fires when a program, page, pane overlay or HUD opens or closes #736. Port: partly done (B3): session overlays and HUDs; pane, page and remote overlays wait for those features. The port fires `tree.changed` on changes of the session tree and on those.
+- `tree.changed` also fires when a program, page, pane overlay or HUD opens or closes #736. Port: partly done (B3): session overlays, pane overlays and HUDs; page and remote overlays wait for those features. The port fires `tree.changed` on changes of the session tree and on those.
 - `pane.focused` fires when focus moves between the split panes of a session. It carries the session, `pane` and `paneID`. A move and back within 100 ms is not reported #785. Port: done (B3).
 - `message` from the message bus (section 1) #847. Port: done (B6).
 

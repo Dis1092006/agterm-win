@@ -4,15 +4,17 @@ namespace AgTerm.Core.Model;
 
 public sealed partial class AppStore
 {
-    /// <summary>Hides or shows a session's overlays. A hidden overlay keeps running and stays
-    /// addressable. Null on success, including when nothing changed; tree.changed fires only on a
-    /// change. The port has only the session-wide slot, so a pane scope holds nothing.</summary>
+    /// <summary>Hides or shows a session's overlays: one pane's, or every program and page of the
+    /// session for a null pane. A hidden overlay keeps running and stays addressable. Null on success,
+    /// including when nothing changed; tree.changed fires only on a change.</summary>
     public OverlayVisibilityFailure? SetOverlaysHidden(Guid sessionId, OverlayPane? pane, bool hidden)
     {
         if (SessionWithId(sessionId) is not { } session) return OverlayVisibilityFailure.UnknownSession;
-        if (pane is not null || !session.OverlayActive) return OverlayVisibilityFailure.NoOverlay;
-        if (session.OverlayHidden == hidden) return null;
-        session.OverlayHidden = hidden;
+        var slots = session.HideableOverlaySlots(pane);
+        if (slots.Count == 0) return OverlayVisibilityFailure.NoOverlay;
+        var changing = slots.Where(slot => session.OverlayHiddenOf(slot) != hidden).ToList();
+        if (changing.Count == 0) return null;
+        foreach (var slot in changing) session.SetOverlayHiddenSlot(hidden, slot);
         NotifySidebar();
         ScheduleTreeChanged();
         return null;

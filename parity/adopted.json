@@ -149,7 +149,8 @@
     { "name": "overlayWidth", "upstream": "9bbb3408" },
     { "name": "overlayHeight", "upstream": "9bbb3408" },
     { "name": "htmlOverlays", "upstream": "11fe64eb" },
-    { "name": "paneBackgrounds", "upstream": "72c1efdf" }
+    { "name": "paneBackgrounds", "upstream": "72c1efdf" },
+    { "name": "paneOverlays", "upstream": "4b161c90" }
   ],
   "workspaceNode": [
     { "name": "tint", "upstream": "f3fea57b" },

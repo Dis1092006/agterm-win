@@ -1888,6 +1888,7 @@ internal static class SessionCommands
             public int? Width { get; init; }
             public int? Height { get; init; }
             public string? BackgroundColor { get; init; }
+            public string? Pane { get; init; }
             public required TargetOptions Target { get; init; }
             public required ClientOptions Client { get; init; }
             public IConnectionOptions Options => Client;
@@ -1927,6 +1928,11 @@ internal static class SessionCommands
                     throw new CliValidationException("--cwd cannot be combined with --url");
                 if (BackgroundColor is { } backgroundColor && !WatermarkConfig.IsValidColorHex(backgroundColor))
                     throw new CliValidationException("background-color must be a #rrggbb hex value");
+                ValidateOverlayPane(Pane);
+                if (Pane is not null && SizePercent is not null)
+                    throw new CliValidationException("--pane cannot be combined with --size-percent (pane overlays are always full)");
+                if (Pane is not null && (Width is not null || Height is not null))
+                    throw new CliValidationException("--pane cannot be combined with --width/--height (pane overlays are always full)");
                 ValidateSizePercent(SizePercent);
                 ValidatePoints(Width, Height);
                 if ((Width is not null || Height is not null) && SizePercent is null)
@@ -1943,7 +1949,7 @@ internal static class SessionCommands
                     Cwd = Html is null || Cwd is null ? Cwd : Path.GetFullPath(Cwd),
                     Command = Command, Wait = Wait ? true : null,
                     SizePercent = SizePercent, Follow = Follow ? true : null,
-                    Width = Width, Height = Height,
+                    Pane = Pane, Width = Width, Height = Height,
                     Color = BackgroundColor,
                     Html = Html is null ? null : Path.GetFullPath(Html),
                     Navigation = Navigation ? true : null,
@@ -1971,16 +1977,10 @@ internal static class SessionCommands
                     ClientOutput.PrintResponse(env, opened, Options.Json);
                     return 1;
                 }
-                // poll session.overlay.result until the program exits. target the returned id with NO
-                // window scope: the id is globally unique and resolves cross-window, so a frontmost-window
-                // change during the run can't make the poll miss the session.
+                // poll session.overlay.result until the program exits
                 while (true)
                 {
-                    var reply = env.Send(pipeName, new ControlRequest
-                    {
-                        Cmd = WireCommand.SessionOverlayResult,
-                        Target = id,
-                    });
+                    var reply = env.Send(pipeName, ResultRequest(id));
                     var res = reply.Response;
                     if (res.Ok)
                     {
@@ -2002,19 +2002,33 @@ internal static class SessionCommands
                     return 1;
                 }
             }
+
+            /// <summary>The --block poll request. Polling a pane overlay without its pane would read the
+            /// session-wide slot and block forever. No window scope: the returned id is globally unique and
+            /// resolves cross-window, so a frontmost-window change during the run cannot make the poll miss
+            /// the session.</summary>
+            internal ControlRequest ResultRequest(string id) => new()
+            {
+                Cmd = WireCommand.SessionOverlayResult,
+                Target = id,
+                Args = Pane is null ? null : new ControlArgs { Pane = Pane },
+            };
         }
 
         internal sealed class Close : IRequestCommand
         {
+            public string? Pane { get; init; }
             public required TargetOptions Target { get; init; }
             public required ClientOptions Client { get; init; }
             public IConnectionOptions Options => Client;
+
+            public void Validate() => ValidateOverlayPane(Pane);
 
             public ControlRequest MakeRequest() => new()
             {
                 Cmd = WireCommand.SessionOverlayClose,
                 Target = Target.Target,
-                Args = Client.WithWindow(),
+                Args = Client.WithWindow(Pane is null ? null : new ControlArgs { Pane = Pane }),
             };
         }
 
@@ -2063,9 +2077,17 @@ internal static class SessionCommands
         internal sealed class Result : IRequestCommand
         {
             public string? Page { get; init; }
+            public string? Pane { get; init; }
             public required TargetOptions Target { get; init; }
             public required ClientOptions Client { get; init; }
             public IConnectionOptions Options => Client;
+
+            public void Validate()
+            {
+                ValidateOverlayPane(Pane);
+                if (Page is not null && Pane is not null)
+                    throw new CliValidationException("--page cannot be combined with --pane");
+            }
 
             public ControlRequest MakeRequest() => Page is not null
                 ? new ControlRequest { Cmd = WireCommand.SessionOverlayResult, Args = new ControlArgs { Page = Page } }
@@ -2073,7 +2095,7 @@ internal static class SessionCommands
                 {
                     Cmd = WireCommand.SessionOverlayResult,
                     Target = Target.Target,
-                    Args = Client.WithWindow(),
+                    Args = Client.WithWindow(Pane is null ? null : new ControlArgs { Pane = Pane }),
                 };
 
             public int Execute(CliEnvironment env) =>
@@ -2446,6 +2468,12 @@ internal static class SessionCommands
         {
             Description = "Solid background color (#rrggbb) for the overlay pane, independent of the session's own.",
         };
+        var pane = new Option<string?>("--pane")
+        {
+            Description = "Scope the overlay to ONE split pane (primary/left/top or split/right/bottom), leaving the sibling pane "
+                + "live and visible; omit for the session-wide overlay. A pane overlay is always full-pane, so this cannot be "
+                + "combined with --size-percent.",
+        };
         var target = new TargetOptions.Binder();
         var options = new ClientOptions.Binder();
         cmd.Arguments.Add(command);
@@ -2466,6 +2494,7 @@ internal static class SessionCommands
         cmd.Options.Add(width);
         cmd.Options.Add(height);
         cmd.Options.Add(backgroundColor);
+        cmd.Options.Add(pane);
         target.AddTo(cmd);
         options.AddTo(cmd);
         bindings.Register(cmd, result => new Overlay.Open
@@ -2488,6 +2517,7 @@ internal static class SessionCommands
             Width = result.GetValue(width),
             Height = result.GetValue(height),
             BackgroundColor = result.GetValue(backgroundColor),
+            Pane = result.GetValue(pane),
             Target = target.Read(result),
             Client = options.Read(result),
         });
@@ -2507,12 +2537,18 @@ internal static class SessionCommands
     private static System.CommandLine.Command BuildOverlayClose(CommandBindings bindings)
     {
         var cmd = new System.CommandLine.Command("close", "Close the overlay terminal (destroys it).");
+        var pane = new Option<string?>("--pane")
+        {
+            Description = "Close that split pane's overlay (primary/left/top or split/right/bottom); omit for the session-wide overlay.",
+        };
         var target = new TargetOptions.Binder();
         var options = new ClientOptions.Binder();
+        cmd.Options.Add(pane);
         target.AddTo(cmd);
         options.AddTo(cmd);
         bindings.Register(cmd, result => new Overlay.Close
         {
+            Pane = result.GetValue(pane),
             Target = target.Read(result),
             Client = options.Read(result),
         });
@@ -2560,18 +2596,24 @@ internal static class SessionCommands
     {
         var cmd = new System.CommandLine.Command("result",
             "Print the overlay program's exit status, or with --page an HTML page's outcome.");
+        var pane = new Option<string?>("--pane")
+        {
+            Description = "Read that split pane's overlay status (primary/left/top or split/right/bottom); omit for the session-wide overlay.",
+        };
         var page = new Option<string?>("--page")
         {
             Description = "Read the outcome of the HTML page with this id, as a --block open prints it.",
         };
         var target = new TargetOptions.Binder();
         var options = new ClientOptions.Binder();
+        cmd.Options.Add(pane);
         cmd.Options.Add(page);
         target.AddTo(cmd);
         options.AddTo(cmd);
         bindings.Register(cmd, result => new Overlay.Result
         {
             Page = result.GetValue(page),
+            Pane = result.GetValue(pane),
             Target = target.Read(result),
             Client = options.Read(result),
         });

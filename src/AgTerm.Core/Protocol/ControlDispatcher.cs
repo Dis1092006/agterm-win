@@ -1008,9 +1008,15 @@ public sealed partial class ControlDispatcher
                 }
                 if (request.Args?.Color is { } color && !WatermarkConfig.IsValidColorHex(color))
                     return Err($"invalid color: {color} (#rrggbb)");
+                OverlayPane? openPane = null;
+                if (request.Args?.Pane is { } rawOpenPane && (openPane = OverlayPanes.FromControlName(rawOpenPane)) is null)
+                    return Err(PaneOverlayError.InvalidPane);
+                if (openPane is not null && request.Args?.SizePercent is not null)
+                    return Err(PaneOverlayError.SizePercentConflict);
+                var openPoints = new OverlayPointSize(request.Args?.Width, request.Args?.Height);
+                if (openPane is not null && !openPoints.IsEmpty) return Err(PaneOverlayError.PointsConflict);
                 if (request.Args?.SizePercent is < 1 or > 100)
                     return Err("session.overlay.open: --size-percent must be 1...100");
-                var openPoints = new OverlayPointSize(request.Args?.Width, request.Args?.Height);
                 if (openPoints.Width is <= 0 || openPoints.Height is <= 0) return Err(OverlayPointError.NotPositive);
                 if (!openPoints.IsEmpty && request.Args?.SizePercent is null) return Err(OverlayPointError.NeedsPercent);
                 return _actions.OpenSessionOverlay(request.Target, request.Args?.Window,
@@ -1026,7 +1032,8 @@ public sealed partial class ControlDispatcher
                         Javascript: page is not null && request.Args?.Javascript == true,
                         Browse: page is HtmlSource.Url && request.Args?.Browse == true,
                         Persistent: page is HtmlSource.Url && request.Args?.Persistent == true,
-                        Chromeless: page is HtmlSource.File or HtmlSource.Url && request.Args?.Chromeless == true));
+                        Chromeless: page is HtmlSource.File or HtmlSource.Url && request.Args?.Chromeless == true,
+                        Pane: openPane));
             }
             case Command.SessionOverlayReload:
             {
@@ -1046,9 +1053,16 @@ public sealed partial class ControlDispatcher
                 return _actions.NavigateSessionOverlay(request.Target, request.Args?.Window, pane, navigation);
             }
             case Command.SessionOverlayClose:
-                return _actions.CloseSessionOverlay(request.Target, request.Args?.Window);
+            {
+                OverlayPane? pane = null;
+                if (request.Args?.Pane is { } rawPane && (pane = OverlayPanes.FromControlName(rawPane)) is null)
+                    return Err(PaneOverlayError.InvalidPane);
+                return _actions.CloseSessionOverlay(request.Target, request.Args?.Window, pane);
+            }
             case Command.SessionOverlayResize:
             {
+                // Pane overlays are always full, so any --pane is refused here, valid spelling or not.
+                if (request.Args?.Pane is not null) return Err(PaneOverlayError.ResizeUnsupported);
                 var wantsFull = request.Args?.Full == true;
                 var percent = request.Args?.SizePercent;
                 var points = new OverlayPointSize(request.Args?.Width, request.Args?.Height);
@@ -1066,8 +1080,13 @@ public sealed partial class ControlDispatcher
                     wantsFull ? null : percent);
             }
             case Command.SessionOverlayResult:
+            {
                 if (request.Args?.Page is { } pageId) return HtmlPageOutcomes.Shared.Response(pageId);
-                return _actions.SessionOverlayResult(request.Target, request.Args?.Window);
+                OverlayPane? pane = null;
+                if (request.Args?.Pane is { } rawPane && (pane = OverlayPanes.FromControlName(rawPane)) is null)
+                    return Err(PaneOverlayError.InvalidPane);
+                return _actions.SessionOverlayResult(request.Target, request.Args?.Window, pane);
+            }
             case Command.SessionOverlayCopy:
             {
                 OverlayPane? pane = null;

@@ -51,7 +51,7 @@ public interface IRealizableSurface
 /// scratch shell, and an ephemeral overlay. Pure model state — surfaces are opaque host handles.
 /// Not thread-safe; the host confines it to its model context (upstream is @MainActor).
 /// </summary>
-public sealed class Session
+public sealed partial class Session
 {
     public Session(string initialCwd, Guid? id = null, string? customName = null)
     {
@@ -271,18 +271,14 @@ public sealed class Session
     /// <summary>Whether a FLOATING overlay is up: active WITH a size percent.</summary>
     public bool FloatingOverlayActive => OverlayActive && OverlaySizePercent is not null;
 
-    /// <summary>Whether an overlay covers the session now: active and not hidden.</summary>
-    public bool OverlayVisible => OverlayActive && !OverlayHidden;
+    /// <summary>Whether an overlay covers the session now: active and drawn (SessionSlotShown).</summary>
+    public bool OverlayVisible => OverlayActive && SessionSlotShown;
 
     /// <summary>FullOverlayActive minus a hidden overlay: whether the panes are covered.</summary>
-    public bool FullOverlayVisible => FullOverlayActive && !OverlayHidden;
+    public bool FullOverlayVisible => FullOverlayActive && SessionSlotShown;
 
     /// <summary>FloatingOverlayActive minus a hidden overlay.</summary>
-    public bool FloatingOverlayVisible => FloatingOverlayActive && !OverlayHidden;
-
-    /// <summary>Whether a slot pane scopes holds an overlay that is not hidden: what a toggle hides.
-    /// The port has only the session-wide slot, so a pane scope never holds one.</summary>
-    public bool AnyOverlayShown(OverlayPane? pane) => pane is null && OverlayVisible;
+    public bool FloatingOverlayVisible => FloatingOverlayActive && SessionSlotShown;
 
     /// <summary>The page in the overlay slot instead of a program; null for a program, a HUD and an
     /// empty slot. Never persisted.</summary>
@@ -292,13 +288,13 @@ public sealed class Session
     public bool HtmlOverlayActive => OverlayActive && HtmlOverlay is not null;
 
     /// <summary>HtmlOverlayActive minus a hidden page.</summary>
-    public bool HtmlOverlayVisible => HtmlOverlayActive && !OverlayHidden;
+    public bool HtmlOverlayVisible => HtmlOverlayActive && SessionSlotShown;
 
     /// <summary>Whether a program occupies the overlay slot: an overlay that is not a page.</summary>
     public bool ProgramOverlayActive => OverlayActive && HtmlOverlay is null;
 
     /// <summary>ProgramOverlayActive minus a hidden program: the overlay terminal on screen.</summary>
-    public bool ProgramOverlayVisible => ProgramOverlayActive && !OverlayHidden;
+    public bool ProgramOverlayVisible => ProgramOverlayActive && SessionSlotShown;
 
     /// <summary>Whether a program or a page occupies the overlay slot.</summary>
     public bool CoverOverlayActive => ProgramOverlayActive || HtmlOverlayActive;
@@ -314,10 +310,6 @@ public sealed class Session
     /// <summary>The page that takes the keyboard when focus returns to this session; null when a
     /// terminal is on top. The port has only the session-wide page, which sits above everything.</summary>
     public HtmlOverlay? TopmostHtmlOverlay => HtmlOverlayVisible ? HtmlOverlay : null;
-
-    /// <summary>The tree's hiddenOverlays: the hidden slots by name.</summary>
-    public IReadOnlyList<string> HiddenOverlayNames =>
-        OverlayActive && OverlayHidden ? ["session"] : [];
 
     /// <summary>Whether the scratch terminal is shown on top of this session. Never persisted.</summary>
     public bool ScratchActive { get; set; }
@@ -387,8 +379,7 @@ public sealed class Session
 
     /// <summary>Whether the detail area lays this pane out now: both panes while the split is
     /// shown, else the focused one.</summary>
-    public bool RendersPane(OverlayPane pane) =>
-        IsSplit || pane == (SplitFocused ? OverlayPane.Right : OverlayPane.Left);
+    public bool RendersPane(OverlayPane pane) => IsSplit || pane == FocusedPane;
 
     /// <summary>The session's pending terminal question, independent of the overlay slot.
     /// AppStore owns every change, so the registry retains the outcome before the slot clears.</summary>

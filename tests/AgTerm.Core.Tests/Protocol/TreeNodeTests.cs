@@ -14,7 +14,7 @@ public class TreeNodeTests
     {
         Id = "id", Name = "n", Cwd = "/w", SplitCwd = "/s", Title = "t",         Active = true, Split = true, HasSplit = true,
         SplitAxis = "vertical", SplitRatio = 0.4, SplitFocused = true, Overlay = true, OverlaySizePercent = 60,
-                OverlayWidth = 600, OverlayHeight = 240.5,
+                OverlayWidth = 600, OverlayHeight = 240.5, PaneOverlays = ["left", "right"],
                 HiddenOverlays = ["session"],
                 Hud = new ControlHudNode { Message = "m", Spinner = "bar", Position = "center", HideAfter = 0 },
         Ask = new ControlSessionAsk { Id = "A", Pane = "left" },

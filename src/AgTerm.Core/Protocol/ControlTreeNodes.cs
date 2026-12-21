@@ -94,6 +94,10 @@ public sealed record ControlSessionNode
     [JsonPropertyName("overlayHeight")]
     public double? OverlayHeight { get; init; }
 
+    /// <summary>The panes holding an overlay, left then right; omitted when none.</summary>
+    [JsonPropertyName("paneOverlays")]
+    public string[]? PaneOverlays { get; init; }
+
     /// <summary>The message panel in the session's overlay slot; overlay reads false beside it.</summary>
     [JsonPropertyName("hud")]
     public ControlHudNode? Hud { get; init; }

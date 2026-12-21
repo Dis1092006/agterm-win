@@ -6,7 +6,7 @@ using Xunit;
 namespace AgTerm.ControlServer.Tests;
 
 // session.overlay.hide|show|toggle and the "overlay hidden" refusal (upstream 7f450d17,
-// ControlServerOverlayVisibilityTests.swift). The port has only the session-wide slot.
+// ControlServerOverlayVisibilityTests.swift). Pane overlays are in HeadlessPaneOverlayTests.
 public sealed class HeadlessOverlayVisibilityTests : IDisposable
 {
     private readonly string _stateDir;
@@ -95,9 +95,9 @@ public sealed class HeadlessOverlayVisibilityTests : IDisposable
         Assert.False(unknown.Ok);
     }
 
-    // the port has no pane overlays, so a pane scope holds nothing to hide
+    // a session overlay is not a pane overlay, so a pane scope without one holds nothing to hide
     [Fact]
-    public async Task APaneScopeFindsNoOverlay()
+    public async Task APaneScopeWithoutAPaneOverlayFindsNoOverlay()
     {
         var id = await SessionWithOverlay();
 

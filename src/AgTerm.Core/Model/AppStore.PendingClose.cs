@@ -291,6 +291,8 @@ public sealed partial class AppStore
                 Add(session.SplitSurface);
                 Add(session.ScratchSurface);
                 Add(session.OverlaySurface);
+                Add(session.PaneOverlaySurface(OverlayPane.Left));
+                Add(session.PaneOverlaySurface(OverlayPane.Right));
             }
         }
 
@@ -531,6 +533,7 @@ public sealed partial class AppStore
             session.Surface?.Teardown();
             session.SplitSurface?.Teardown();
             session.OverlaySurface?.Teardown();
+            session.TeardownPaneOverlays();
             session.ScratchSurface?.Teardown();
         }
         WatermarkStorage.RemoveRenderedText(session.Id, _stateDirectory);
