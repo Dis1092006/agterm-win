@@ -38,6 +38,7 @@ public sealed partial class WallClockAssertTests
     [InlineData("if (elapsed.Elapsed >= budget) break;")]
     [InlineData("Assert.Equal(2.5, rows[1].ElapsedSeconds);")]
     [InlineData("Assert.InRange(split.Ratio, 0.49, 0.51);")]
+    [InlineData("Assert.True(pane.IsReady, $\"ready after {watch.Elapsed}\");")]
     public void A_loop_budget_or_a_data_field_is_not_flagged(string line) => Assert.False(ReadsWallClock(line));
 
     [Fact]
@@ -58,7 +59,12 @@ public sealed partial class WallClockAssertTests
             Environment.NewLine + string.Join(Environment.NewLine, found));
     }
 
-    private static bool ReadsWallClock(string line) => line.Contains("Assert.", StringComparison.Ordinal) && WallClock().IsMatch(line);
+    // an interpolated string is the failure message: elapsed time there only reports, it decides nothing
+    private static bool ReadsWallClock(string line) =>
+        line.Contains("Assert.", StringComparison.Ordinal) && WallClock().IsMatch(InterpolatedString().Replace(line, ""));
+
+    [GeneratedRegex(@"\$@?""(?:[^""\\]|\\.)*""")]
+    private static partial Regex InterpolatedString();
 
     [GeneratedRegex(@"\bElapsed(Milliseconds|Ticks)?\b|""ms""|performance\.now")]
     private static partial Regex WallClock();

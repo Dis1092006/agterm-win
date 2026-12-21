@@ -9,11 +9,20 @@ namespace AgTerm.Cli.Tests;
 /// </summary>
 public sealed class VersionBumpCheckTests : IDisposable
 {
-    private readonly string _repo = Path.Combine(Path.GetTempPath(), "agterm-version-check-" + Guid.NewGuid().ToString("N"));
+    private static readonly TimeSpan ProcessTimeout = TimeSpan.FromSeconds(60);
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "agterm-version-check-" + Guid.NewGuid().ToString("N"));
+    private readonly string _repo;
+
+    // the contributor's own git config could sign commits or run hooks in the fixture repository
+    private readonly string _emptyGitConfig;
 
     public VersionBumpCheckTests()
     {
+        _repo = Path.Combine(_root, "repo");
+        _emptyGitConfig = Path.Combine(_root, "empty.gitconfig");
         Directory.CreateDirectory(_repo);
+        File.WriteAllText(_emptyGitConfig, "");
         Git("init", "-q", "-b", "main");
         Git("config", "user.email", "test@example.invalid");
         Git("config", "user.name", "test");
@@ -28,8 +37,8 @@ public sealed class VersionBumpCheckTests : IDisposable
 
     public void Dispose()
     {
-        foreach (var file in Directory.EnumerateFiles(_repo, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
-        Directory.Delete(_repo, recursive: true);
+        foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+        Directory.Delete(_root, recursive: true);
     }
 
     [Fact]
@@ -145,11 +154,17 @@ public sealed class VersionBumpCheckTests : IDisposable
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+        info.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+        info.Environment["GIT_CONFIG_GLOBAL"] = _emptyGitConfig;
         foreach (var arg in args) info.ArgumentList.Add(arg);
         using var process = Process.Start(info)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
-        process.WaitForExit();
+        if (!process.WaitForExit(ProcessTimeout))
+        {
+            process.Kill(entireProcessTree: true);
+            Assert.Fail($"{program} {string.Join(' ', args)} did not exit in {ProcessTimeout.TotalSeconds} s");
+        }
         return (process.ExitCode, stdout.Result + stderr.Result);
     }
 }
