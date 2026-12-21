@@ -125,6 +125,8 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     [InlineData("`C:\\Program Files\\x status`", false)]
     [InlineData("file:///C:/Program%20Files/x", false)]
     [InlineData("\x1b]8;;C:\\Program Files\\x status\x1b\\C:\\Program Files\\x status\x1b]8;;\x1b\\", false)]
+    [InlineData(@"inbox\x status", true)]
+    [InlineData("\"inbox\\x status\"", false)]
     public async Task Only_detected_unquoted_paths_request_prefix_fallback(string text, bool expectedFallback)
     {
         var (page, view) = await BootAsync(text);
@@ -147,6 +149,99 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
         while (seen.IsEmpty && DateTime.UtcNow < deadline)
             await Task.Delay(20);
         Assert.Equal(expectedFallback, Assert.Single(seen));
+    }
+
+    [Theory]
+    [InlineData(@"inbox\ga4-site-search-off-and-debugview.md", @"inbox\ga4-site-search-off-and-debugview.md")]
+    [InlineData(@"Готово: inbox\x.md. Дальше", @"inbox\x.md")]
+    [InlineData("see src/foo.cs:42:10 here", "src/foo.cs")]
+    [InlineData(@"(.\x.md)", @".\x.md")]
+    [InlineData(@"[..\x.md]: done", @"..\x.md")]
+    [InlineData("\"inbox\\my notes.md\" extra", @"inbox\my notes.md")]
+    [InlineData("`cat inbox\\x.md` extra", @"inbox\x.md")]
+    [InlineData("Revert \"Fix src/foo.cs\"", "src/foo.cs")]
+    [InlineData("\"docs\\O'Brien notes.md\" extra", @"docs\O'Brien notes.md")]
+    [InlineData("\"docs\\Release notes, draft.md\" extra", @"docs\Release notes, draft.md")]
+    [InlineData("\"docs\\, draft\\notes.md\" extra", @"docs\, draft\notes.md")]
+    [InlineData("\"docs\\Release notes, draft\\\" extra", @"docs\Release notes, draft\")]
+    [InlineData(@"don't open inbox\x.md, it's old", @"inbox\x.md")]
+    public async Task The_matcher_detects_relative_paths(string text, string expected) =>
+        Assert.Equal(new[] { expected }, await MatchedTextsAsync(text));
+
+    [Theory]
+    [InlineData("https://example.com/a/b")]
+    [InlineData(@"C:\a\b.md")]
+    [InlineData("file:///C:/a/b")]
+    public async Task Urls_and_drive_paths_are_not_matched_twice(string text) =>
+        Assert.Equal(new[] { text }, await MatchedTextsAsync(text));
+
+    [Theory]
+    [InlineData("\"see docs/a at https://example.com/x\"", "docs/a", "https://example.com/x")]
+    [InlineData(@"'copy src/a to C:\b\c'", "src/a", @"C:\b\c")]
+    [InlineData("\"src/a.cs then https://example.com/x\"", "src/a.cs", "https://example.com/x")]
+    [InlineData("\"src/a.cs, docs/b.cs\"", "src/a.cs", "docs/b.cs")]
+    public async Task A_quoted_phrase_keeps_the_links_inside_it(string text, string first, string second) =>
+        Assert.Equal(new[] { first, second }, await MatchedTextsAsync(text));
+
+    [Theory]
+    [InlineData("src/a.cs docs/b.cs", "src/a.cs", "docs/b.cs")]
+    [InlineData(@"inbox\my notes\x.md", @"inbox\my", @"notes\x.md")]
+    public async Task An_unquoted_relative_path_ends_at_a_space(string text, string first, string second) =>
+        Assert.Equal(new[] { first, second }, await MatchedTextsAsync(text));
+
+    [Theory]
+    [InlineData("README.md")]
+    [InlineData(@"~\x.md")]
+    [InlineData("~/x.md")]
+    [InlineData(@"\\server\share\x.md")]
+    [InlineData("localhost:3000/x")]
+    [InlineData("packages(v2)/readme.md")]
+    [InlineData("call(f(x)/2)")]
+    public async Task The_matcher_skips_text_that_is_not_relative(string text) =>
+        Assert.Empty(await MatchedTextsAsync(text));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\"")]
+    public async Task A_line_of_many_relative_paths_is_matched_in_linear_time(string quote)
+    {
+        var (_, view) = await BootAsync("");
+        var result = await EvalAsync(view, $$"""
+            (() => {
+              const quote = {{JsonSerializer.Serialize(quote)}};
+              const text = Array.from({ length: 20000 }, (_, i) => quote + "d" + i + "/f.cs" + quote).join(" ");
+              const started = performance.now();
+              const count = terminalLinkMatches(text).length;
+              return { count, ms: performance.now() - started };
+            })()
+            """);
+        using var json = JsonDocument.Parse(result);
+        Assert.Equal(20000, json.RootElement.GetProperty("count").GetInt32());
+        Assert.InRange(json.RootElement.GetProperty("ms").GetDouble(), 0, 300);
+    }
+
+    [Fact]
+    public async Task A_long_line_of_nested_calls_without_a_path_is_scanned_in_linear_time()
+    {
+        var (_, view) = await BootAsync("");
+        var result = await EvalAsync(view, """
+            (() => {
+              const text = "f(".repeat(50000);
+              const started = performance.now();
+              const count = terminalLinkMatches(text).length;
+              return { count, ms: performance.now() - started };
+            })()
+            """);
+        using var json = JsonDocument.Parse(result);
+        Assert.Equal(0, json.RootElement.GetProperty("count").GetInt32());
+        Assert.InRange(json.RootElement.GetProperty("ms").GetDouble(), 0, 300);
+    }
+
+    private async Task<string[]> MatchedTextsAsync(string text)
+    {
+        var (_, view) = await BootAsync("");
+        var result = await EvalAsync(view, $"terminalLinkMatches({JsonSerializer.Serialize(text)}).map(link => link.text)");
+        return JsonSerializer.Deserialize<string[]>(result)!;
     }
 
     [Theory]

@@ -254,4 +254,78 @@ public class TerminalLinkOpenerTests
 
         Assert.Equal(target, Assert.Single(started).FileName);
     }
+
+    [Theory]
+    [InlineData(@"inbox\x.txt", @"C:\repo", @"C:\repo\inbox\x.txt")]
+    [InlineData(@".\x.txt", @"C:\repo", @"C:\repo\x.txt")]
+    [InlineData(@"..\x.txt", @"C:\repo\sub", @"C:\repo\x.txt")]
+    [InlineData("src/x.txt", @"C:\My Repo", @"C:\My Repo\src\x.txt")]
+    public void A_relative_link_reveals_the_file_in_the_cwd(string target, string cwd, string path)
+    {
+        var started = new List<ProcessStartInfo>();
+        var probed = new List<string>();
+        var notice = new TerminalLinkOpener(started.Add, value => { probed.Add(value); return true; })
+            .Open(target, allowPathFallback: true, cwd: cwd);
+
+        Assert.Null(notice);
+        Assert.Equal(path, Assert.Single(probed));
+        Assert.Equal(AgTerm.Core.Model.HudLinkPolicy.ExplorerSelectArguments(path), Assert.Single(started).Arguments);
+    }
+
+    [Fact]
+    public async Task A_relative_markdown_link_is_shown()
+    {
+        var asked = new List<string>();
+        var notice = await new TerminalLinkOpener(_ => Assert.Fail("unexpected launch"), _ => true)
+            .OpenAsync(@"inbox\x.md", showMarkdown: value => { asked.Add(value); return Task.FromResult(true); },
+                cwd: @"C:\repo");
+
+        Assert.Null(notice);
+        Assert.Equal([@"C:\repo\inbox\x.md"], asked);
+    }
+
+    [Theory]
+    [InlineData(@"inbox\my notes\x.txt status", @"C:\My Repo", @"C:\My Repo\inbox\my notes\x.txt")]
+    [InlineData(@"inbox\x.txt status pending", @"C:\My Repo", @"C:\My Repo\inbox\x.txt")]
+    public void The_relative_fallback_trims_only_the_link_text(string target, string cwd, string existing)
+    {
+        var probed = new List<string>();
+        var started = new List<ProcessStartInfo>();
+        var notice = new TerminalLinkOpener(started.Add, path =>
+        {
+            probed.Add(path);
+            return path == existing || path == @"C:\My";
+        }).Open(target, allowPathFallback: true, cwd: cwd);
+
+        Assert.Null(notice);
+        Assert.Equal(existing, probed[^1]);
+        Assert.DoesNotContain(@"C:\My", probed);
+        Assert.DoesNotContain(@"C:\My Repo", probed);
+        Assert.Equal(AgTerm.Core.Model.HudLinkPolicy.ExplorerSelectArguments(existing), Assert.Single(started).Arguments);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("/home/u")]
+    public void A_relative_link_without_a_drive_cwd_does_nothing(string? cwd) =>
+        Assert.Null(new TerminalLinkOpener(_ => Assert.Fail("unexpected launch"),
+                _ => throw new InvalidOperationException("unexpected probe"))
+            .Open(@"inbox\x.txt", allowPathFallback: true, cwd: cwd));
+
+    [Fact]
+    public void A_missing_relative_file_returns_no_notice()
+    {
+        var probed = new List<string>();
+        var notice = new TerminalLinkOpener(_ => Assert.Fail("unexpected launch"), path => { probed.Add(path); return false; })
+            .Open(@"inbox\x.txt", allowPathFallback: true, cwd: @"C:\repo");
+
+        Assert.Null(notice);
+        Assert.Equal([@"C:\repo\inbox\x.txt"], probed);
+    }
+
+    [Fact]
+    public void A_relative_link_that_fails_validation_never_probes() =>
+        Assert.Null(new TerminalLinkOpener(_ => Assert.Fail("unexpected launch"),
+                _ => throw new InvalidOperationException("unexpected probe"))
+            .Open(@"inbox\x.txt:stream", cwd: @"C:\repo"));
 }

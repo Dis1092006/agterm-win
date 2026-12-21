@@ -201,6 +201,24 @@ public sealed class LiveHtmlOverlayHostTests : IDisposable
     }
 
     [Fact]
+    public async Task ARelativeLinkTakesTheDirectoryOfItsPanesSession()
+    {
+        var initial = "";
+        _host.Host.RunLocked(() =>
+        {
+            var active = _host.Host.Store.ActiveSession!;
+            active.Surface = new FakeSurface();
+            initial = active.EffectiveCwd;
+        });
+
+        Assert.Null(await _host.LinkCwdAsync("unknown", @"C:\reported"));
+        Assert.Equal(initial, await _host.LinkCwdAsync("fake", null));
+        _host.Host.RunLocked(() => _host.Host.Store.ActiveSession!.CurrentCwd = @"C:\repo");
+        Assert.Equal(@"C:\repo", await _host.LinkCwdAsync("fake", null));
+        Assert.Equal(@"C:\reported", await _host.LinkCwdAsync("fake", @"C:\reported"));
+    }
+
+    [Fact]
     public async Task AClickedWebLinkOpensOverItsPanesSessionOnlyInAnOverlayMode()
     {
         var url = "https://example.com/docs";

@@ -793,23 +793,29 @@ public sealed partial class MainWindow : Window
         page.AskDraftReceived += OnPageAskDraftReceived;
         page.HudLinkRequested += OnPageHudLinkRequested;
         page.TerminalLinkRequested += (paneId, target, allowPathFallback, browser) => ObserveTaskFault(
-            OpenTerminalLinkAsync(paneId, target, allowPathFallback, browser), "Open terminal link failed");
+            OpenTerminalLinkAsync(paneId, target, allowPathFallback, browser, page.PaneCwd(paneId)),
+            "Open terminal link failed");
         page.HudMetricsReceived += OnPageHudMetricsReceived;
         ApplyComposition(_rendererSettings);
         await page.ApplyRendererSettingsAsync(_rendererSettings);
         return page;
     }
 
-    private async Task OpenTerminalLinkAsync(string paneId, string target, bool allowPathFallback, bool browser)
+    private async Task OpenTerminalLinkAsync(
+        string paneId, string target, bool allowPathFallback, bool browser, string? paneCwd)
     {
         try
         {
+            var cwd = _host is { } linkHost && LinkPolicy.IsRelativeSpelling(target)
+                ? await linkHost.LinkCwdAsync(paneId, paneCwd)
+                : null;
             // a picture or markdown path shows over the clicked pane's session; a refused one is revealed.
             // A web link shows there too in an overlay link mode, unless Ctrl+Shift asked for the browser
             var notice = await Task.Run(() => new TerminalLinkOpener().OpenAsync(target, allowPathFallback,
                 path => _host is { } host ? host.ShowImageLinkAsync(paneId, path) : Task.FromResult(false),
                 path => _host is { } host ? host.ShowMarkdownLinkAsync(paneId, path) : Task.FromResult(false),
-                browser ? null : (string url) => _host is { } host ? host.ShowWebLinkAsync(paneId, url) : Task.FromResult(false)));
+                browser ? null : (string url) => _host is { } host ? host.ShowWebLinkAsync(paneId, url) : Task.FromResult(false),
+                cwd));
             if (notice is not null)
                 QueueFailureNotice(notice);
         }

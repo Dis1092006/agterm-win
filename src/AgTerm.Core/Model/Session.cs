@@ -495,6 +495,16 @@ public sealed class Session
         _ => EffectiveCwd,
     };
 
+    /// <summary>The directory a relative link clicked in one of this session's panes is joined to: the
+    /// pane's own directory, its start directory or last report, which the session's fields get only later,
+    /// then the pane's directory as <see cref="CwdFor"/> gives it (upstream linkClickCwd and
+    /// Session.cwd(for:), #874; the scratch as upstream 82910bb8, #981).</summary>
+    public string LinkCwd(StatusPane pane, string? paneCwd) => paneCwd ?? pane switch
+    {
+        StatusPane.Right => CwdFor(CommandContext.Pane.Right),
+        _ => EffectiveCwd,
+    };
+
     /// <summary>The surface of the pane currently in focus: the split pane while it has focus and
     /// exists, otherwise the primary.</summary>
     public ITerminalSurface? ActiveSurface =>
