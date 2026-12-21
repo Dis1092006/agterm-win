@@ -524,8 +524,20 @@ public sealed partial class Session
             if (HtmlOverlayVisible) return null;
             if (OverlayVisible) return OverlaySurface;
             if (ScratchActive) return ScratchSurface;
+            if (FocusedOverlayPane is { } pane) return PaneOverlaySurface(pane);
             return ActiveSurface;
         }
+    }
+
+    /// <summary>Where pane focus goes when asked for the split (or the primary): under a session-wide cover
+    /// the TopmostSurface, else the pane's own overlay when one covers it, else the pane itself. Null for a
+    /// covering pane overlay whose surface does not exist yet.</summary>
+    public ITerminalSurface? FocusTarget(bool wantSplit)
+    {
+        if (CoverOverlayVisible || ScratchActive) return TopmostSurface;
+        var pane = wantSplit ? OverlayPane.Right : OverlayPane.Left;
+        if (PaneOverlayVisible(pane)) return PaneOverlaySurface(pane);
+        return wantSplit ? SplitSurface : Surface;
     }
 
     /// <summary>The pane-or-scratch surface actually ON SCREEN: the scratch when it covers the panes

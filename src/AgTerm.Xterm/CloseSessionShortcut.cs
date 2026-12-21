@@ -81,6 +81,10 @@ public sealed class CloseSessionShortcut
                 store.CloseOverlay(session.Id);
             else if (session.ScratchActive)
                 store.ToggleScratch(session.Id);
+            // the focused pane's own overlay is the last cover; one on the other pane is not in front
+            // of the user and does not intercept
+            else if (session.FocusedOverlayPane is { } pane)
+                store.ClosePaneOverlay(session.Id, pane);
             else
                 sessionToClose = session.Id;
         });

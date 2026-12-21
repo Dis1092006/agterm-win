@@ -12,11 +12,17 @@ public enum PaneOverlayOpenFailure { UnknownSession, AlreadyOpen, PaneNotVisible
 
 public sealed partial class AppStore
 {
+    /// <summary>Answers whether terminal zoom hosts this session's surface, so the zoom keeps a
+    /// pane overlay slot alive while its pane is not laid out. Upstream asks a process-wide
+    /// TerminalZoomRegistry; here each window's control host sets the predicate.</summary>
+    public Func<Guid, TerminalZoomSurface, bool>? ZoomClaim { get; set; }
+
     public bool OpenSearch(Guid sessionId)
     {
         if (SessionWithId(sessionId) is not { } session ||
             session.SearchActive ||
             session.FullOverlayVisible ||
+            SearchBlockedByPaneOverlay(session) ||
             session.OnScreenSurface is not { } owner)
         {
             return false;
@@ -30,6 +36,11 @@ public sealed partial class AppStore
         NotifySidebar();
         return true;
     }
+
+    // the focused pane under its own overlay has no searchable target: the bar would strand over a
+    // pane the user cannot see. A covering scratch is searchable and wins first (upstream searchTarget).
+    private static bool SearchBlockedByPaneOverlay(Session session) =>
+        !(session.ScratchActive && !session.OverlayVisible) && session.FocusedOverlayPane is not null;
 
     public bool UpdateSearch(
         Guid sessionId,
@@ -125,8 +136,18 @@ public sealed partial class AppStore
             session.HasSplit = true;
             if (isNewSplit) session.SplitFocused = true;
         }
+        // hiding the split un-renders a pane, so an overlay opened on it that has not realized yet
+        // would sit open with no surface and no program forever.
+        DropUnrealizedPaneOverlays(session);
         if (wasShown != show) EmitPaneVisibility(ControlEventKind.PaneSplit, session, show);
         Save();
+    }
+
+    /// <summary>Retires the session's pane overlays that no host will realize, sparing a slot
+    /// terminal zoom hosts. Port of AppStore+Panes.swift dropUnrealizedPaneOverlays(of:).</summary>
+    public void DropUnrealizedPaneOverlays(Session session)
+    {
+        if (session.DropUnrealizedPaneOverlays(ZoomClaim)) ScheduleTreeChanged();
     }
 
     /// <summary>Sets a session's split-divider left-pane fraction to ratio, clamped to the bounds,

@@ -265,6 +265,44 @@ public sealed class HeadlessSurfaceCursorTests : IDisposable
     }
 
     [Fact]
+    public void APaneOverlaySurfaceIsAddressable()
+    {
+        var session = NewSplitSession(out var id, out _, out _);
+        session.SetPaneOverlay(new PaneOverlay("top"), OverlayPane.Right);
+        session.SetPaneOverlaySurface(new FakeSurface { CursorColumn = 7 }, OverlayPane.Right);
+
+        var response = Cursor($"surface:{id}:overlay-right");
+
+        Assert.True(response.Ok, response.Error);
+        Assert.Equal($"surface:{id}:overlay-right", response.Result!.Id);
+        Assert.Equal(7, response.Result.Cursor!.Column);
+    }
+
+    [Fact]
+    public void ActiveTargetIsTheFocusedPanesOverlay()
+    {
+        var session = NewSplitSession(out var id, out _, out _);
+        session.SetPaneOverlay(new PaneOverlay("top"), OverlayPane.Left);
+        session.SetPaneOverlaySurface(new FakeSurface { CursorColumn = 3 }, OverlayPane.Left);
+
+        var response = Cursor("active");
+
+        Assert.Equal($"surface:{id}:overlay-left", response.Result!.Id);
+        Assert.Equal(3, response.Result.Cursor!.Column);
+    }
+
+    [Fact]
+    public void AHiddenPaneOverlayIsNotAvailable()
+    {
+        var session = NewSplitSession(out var id, out _, out _);
+        session.SetPaneOverlay(new PaneOverlay("top") { Hidden = true }, OverlayPane.Left);
+        session.SetPaneOverlaySurface(new FakeSurface { CursorColumn = 3 }, OverlayPane.Left);
+
+        Assert.Equal($"surface not available: surface:{id}:overlay-left",
+            Cursor($"surface:{id}:overlay-left").Error);
+    }
+
+    [Fact]
     public void NoActiveSession()
     {
         foreach (var id in _host.Store.Workspaces.SelectMany(w => w.Sessions).Select(s => s.Id).ToArray())

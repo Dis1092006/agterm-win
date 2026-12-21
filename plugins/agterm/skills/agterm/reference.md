@@ -194,7 +194,7 @@ default/left target (the main pane, or the promoted split survivor once the prim
 live-only (a promoted survivor saves the changes it gets after the promotion) — read them back here rather
 than from the snapshot), `splitCwd` (the split pane's working directory, reported while the session has a
 split — shown or hidden — and omitted without one), and `surfaces` (array
-of `{id, kind, active, visible}` where `kind` is `left`|`right`|`scratch`|`overlay`; `paneID` is added with the
+of `{id, kind, active, visible}` where `kind` is `left`|`right`|`scratch`|`overlay`|`overlay-left`|`overlay-right`; `paneID` is added with the
 surface's stable token, omitted when it has none, and always absent on the overlay; `pendingMessages` counts
 the messages waiting in the pane's [msg](#msg) mailbox and is omitted at zero), and `realized` (always
 present: `true` when the session's main pane has a live, rendering surface, `false` for a session that is
@@ -1076,7 +1076,8 @@ Entering session zoom or changing its target ends search in the window's active 
 `agtermctl surface zoom [show|hide|toggle] [--target SURFACE_ID|active|quick] [--window W]` — zoom one
 terminal surface to fill the window's terminal area. Wire: `surface.zoom`. `SURFACE_ID` comes from
 `agtermctl tree --json` at `.result.tree.workspaces[].sessions[].surfaces[].id`, for example
-`surface:<session-id>:right`. Omit `--target` (or pass `active`) to act on the active surface in the
+`surface:<session-id>:right` for the split pane or `surface:<session-id>:overlay-right` for a pane
+overlay covering it. Omit `--target` (or pass `active`) to act on the active surface in the
 frontmost or `--window` window, never the quick panel. Explicit `quick` independently fills the detached panel's monitor work area and ignores `--window`. All modes, including `hide`, refuse a hidden panel with `surface not available: quick`. While quick is zoomed, every tree reports `zoomedSurface: "quick"`; unzooming or hiding quick restores the window's own zoom readback.
 
 For session surfaces, `show` is idempotent; `hide` exits zoom and is idempotent too (when an explicit id is provided, it

@@ -51,6 +51,36 @@ public sealed class CloseSessionShortcutTests : IDisposable
         Assert.Equal(0, _closed);
     }
 
+    // upstream AppActions.closeActiveSession: the focused pane's own overlay is the last cover
+    [Fact]
+    public async Task CloseSessionShortcutClosesTheFocusedPanesOverlayInsteadOfClosingSession()
+    {
+        var id = await ActiveIdAsync();
+        await MutateAsync(store => Assert.Null(store.OpenPaneOverlay(id, OverlayPane.Left, "htop")));
+
+        await PressAsync();
+
+        Assert.Null(await ReadAsync(store => store.SessionWithId(id)!.PaneOverlay(OverlayPane.Left)));
+        await AssertSessionSurvivedAsync(id);
+    }
+
+    [Fact]
+    public async Task CloseSessionShortcutClosesTheSessionPastAnOverlayOnTheOtherPane()
+    {
+        var id = await ActiveIdAsync();
+        await MutateAsync(store =>
+        {
+            var session = store.SessionWithId(id)!;
+            session.IsSplit = true;
+            session.HasSplit = true;
+            Assert.Null(store.OpenPaneOverlay(id, OverlayPane.Right, "htop"));
+        });
+
+        await PressAsync();
+
+        Assert.Equal(1, _closed);
+    }
+
     // Ported from upstream ControlOverlaySplitUITests.swift testCloseSessionShortcutHidesScratchInsteadOfClosingSession
     [Fact]
     public async Task CloseSessionShortcutHidesScratchInsteadOfClosingSession()

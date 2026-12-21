@@ -214,4 +214,61 @@ public sealed class HeadlessPaneOverlayTests : IDisposable
         Assert.Equal(PaneOverlayError.PageUnsupported, response.Error);
         Assert.Null(StoreSession(id).HtmlOverlay);
     }
+
+    // the headless host never creates the split surface, so a hidden split shows the left pane
+    [Fact]
+    public async Task HidingTheSplitRetiresAnUnrealizedOverlayOnTheHiddenPane()
+    {
+        var id = await SplitSession();
+        Assert.True((await Open(id, "right")).Ok);
+
+        Assert.True((await Send(Command.SessionSplit, id, new ControlArgs { Mode = "off" })).Ok);
+
+        Assert.Null(StoreSession(id).PaneOverlay(OverlayPane.Right));
+        Assert.Null(await TreePaneOverlays(id));
+    }
+
+    [Fact]
+    public async Task HidingTheSplitKeepsAnOverlayTerminalZoomIsShowing()
+    {
+        var id = await SplitSession();
+        Assert.True((await Open(id, "right")).Ok);
+        var zoom = Zoom($"surface:{id}:overlay-right", "show");
+        Assert.True(zoom.Ok, zoom.Error);
+
+        Assert.True((await Send(Command.SessionSplit, id, new ControlArgs { Mode = "off" })).Ok);
+
+        Assert.Equal("htop", StoreSession(id).PaneOverlay(OverlayPane.Right)?.Command);
+    }
+
+    // the live deck drops on these two moments; the headless host stands in for it
+    [Fact]
+    public async Task EndingTheZoomRetiresTheUnrealizedOverlayItWasSparing()
+    {
+        var id = await SplitSession();
+        Assert.True((await Open(id, "right")).Ok);
+        Assert.True(Zoom($"surface:{id}:overlay-right", "show").Ok);
+        Assert.True((await Send(Command.SessionSplit, id, new ControlArgs { Mode = "off" })).Ok);
+
+        Assert.True(Zoom(null, "hide").Ok);
+
+        Assert.Null(StoreSession(id).PaneOverlay(OverlayPane.Right));
+    }
+
+    [Fact]
+    public async Task FocusingTheOtherPaneOfAHiddenSplitRetiresTheUnrealizedOverlayItHides()
+    {
+        var id = await SplitSession();
+        StoreSession(id).SplitSurface = new FakeSurface();
+        Assert.True((await Open(id, "right")).Ok);
+        Assert.True((await Send(Command.SessionSplit, id, new ControlArgs { Mode = "off" })).Ok);
+        Assert.Equal("htop", StoreSession(id).PaneOverlay(OverlayPane.Right)?.Command);
+
+        Assert.True((await Send(Command.SessionFocus, id, new ControlArgs { Pane = "left" })).Ok);
+
+        Assert.Null(StoreSession(id).PaneOverlay(OverlayPane.Right));
+    }
+
+    private ControlResponse Zoom(string? target, string mode) =>
+        _client.Send(new ControlRequest { Cmd = Command.SurfaceZoom, Target = target, Args = new ControlArgs { Mode = mode } });
 }

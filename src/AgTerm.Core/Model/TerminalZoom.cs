@@ -2,9 +2,9 @@ using AgTerm.Core.Protocol;
 
 namespace AgTerm.Core.Model;
 
-/// <summary>A session's four addressable terminal surfaces. Wire raw values: left, right, scratch,
-/// overlay (the primary/split panes report their user-facing side names).</summary>
-public enum TerminalZoomSurface { Primary, Split, Scratch, Overlay }
+/// <summary>A session's addressable terminal surfaces. Wire raw values: left, right, scratch, overlay,
+/// overlay-left, overlay-right (the primary/split panes report their user-facing side names).</summary>
+public enum TerminalZoomSurface { Primary, Split, Scratch, Overlay, OverlayLeft, OverlayRight }
 
 public static class TerminalZoomSurfaces
 {
@@ -13,7 +13,12 @@ public static class TerminalZoomSurfaces
     {
         TerminalZoomSurface.Primary, TerminalZoomSurface.Split,
         TerminalZoomSurface.Scratch, TerminalZoomSurface.Overlay,
+        TerminalZoomSurface.OverlayLeft, TerminalZoomSurface.OverlayRight,
     };
+
+    /// <summary>The zoom surface of the overlay over this pane.</summary>
+    public static TerminalZoomSurface ZoomSurface(this OverlayPane pane) =>
+        pane == OverlayPane.Left ? TerminalZoomSurface.OverlayLeft : TerminalZoomSurface.OverlayRight;
 
     /// <summary>The Swift rawValue.</summary>
     public static string WireName(this TerminalZoomSurface surface) => surface switch
@@ -22,10 +27,12 @@ public static class TerminalZoomSurfaces
         TerminalZoomSurface.Split => "right",
         TerminalZoomSurface.Scratch => "scratch",
         TerminalZoomSurface.Overlay => "overlay",
+        TerminalZoomSurface.OverlayLeft => "overlay-left",
+        TerminalZoomSurface.OverlayRight => "overlay-right",
         _ => throw new ArgumentOutOfRangeException(nameof(surface)),
     };
 
-    /// <summary>The pane role whose slot the surface names; null for the overlay, which has no pane id.</summary>
+    /// <summary>The pane role whose slot the surface names; null for the overlays, which have no pane id.</summary>
     public static StatusPane? PaneRole(this TerminalZoomSurface surface) => surface switch
     {
         TerminalZoomSurface.Primary => StatusPane.Left,
@@ -41,6 +48,8 @@ public static class TerminalZoomSurfaces
         "right" or "bottom" or "split" => TerminalZoomSurface.Split,
         "scratch" => TerminalZoomSurface.Scratch,
         "overlay" => TerminalZoomSurface.Overlay,
+        "overlay-left" => TerminalZoomSurface.OverlayLeft,
+        "overlay-right" => TerminalZoomSurface.OverlayRight,
         _ => null,
     };
 
@@ -53,33 +62,50 @@ public static class TerminalZoomSurfaces
         TerminalZoomSurface.Split => session.HasSplit || session.SplitSurface is not null,
         TerminalZoomSurface.Scratch => session.ScratchActive || session.ScratchSurface is not null,
         TerminalZoomSurface.Overlay => session.ProgramOverlayVisible,
+        TerminalZoomSurface.OverlayLeft => session.PaneOverlayVisible(OverlayPane.Left),
+        TerminalZoomSurface.OverlayRight => session.PaneOverlayVisible(OverlayPane.Right),
         _ => throw new ArgumentOutOfRangeException(nameof(surface)),
     };
 
     /// <summary>Whether the surface is the one holding keyboard focus. The predicates are mutually
-    /// exclusive per case.</summary>
-    public static bool IsActive(this TerminalZoomSurface surface, Session session) => surface switch
+    /// exclusive per case; under a page none holds.</summary>
+    public static bool IsActive(this TerminalZoomSurface surface, Session session)
     {
-        TerminalZoomSurface.Primary =>
-            !session.OverlayVisible && !session.ScratchActive && !session.SplitFocused,
-        TerminalZoomSurface.Split =>
-            !session.OverlayVisible && !session.ScratchActive && session.SplitFocused,
-        TerminalZoomSurface.Scratch => !session.OverlayVisible && session.ScratchActive,
-        TerminalZoomSurface.Overlay => session.ProgramOverlayVisible,
-        _ => throw new ArgumentOutOfRangeException(nameof(surface)),
-    };
+        var uncovered = !session.CoverOverlayVisible && !session.ScratchActive;
+        return surface switch
+        {
+            TerminalZoomSurface.Primary =>
+                uncovered && session.FocusedPane == OverlayPane.Left && !session.PaneOverlayVisible(OverlayPane.Left),
+            TerminalZoomSurface.Split =>
+                uncovered && session.FocusedPane == OverlayPane.Right && !session.PaneOverlayVisible(OverlayPane.Right),
+            TerminalZoomSurface.Scratch => !session.CoverOverlayVisible && session.ScratchActive,
+            TerminalZoomSurface.Overlay => session.ProgramOverlayVisible,
+            TerminalZoomSurface.OverlayLeft =>
+                uncovered && session.FocusedPane == OverlayPane.Left && session.PaneOverlayVisible(OverlayPane.Left),
+            TerminalZoomSurface.OverlayRight =>
+                uncovered && session.FocusedPane == OverlayPane.Right && session.PaneOverlayVisible(OverlayPane.Right),
+            _ => throw new ArgumentOutOfRangeException(nameof(surface)),
+        };
+    }
 
     /// <summary>Whether the surface is currently rendered on screen.</summary>
     public static bool IsVisible(this TerminalZoomSurface surface, Session session) => surface switch
     {
         TerminalZoomSurface.Primary =>
-            !session.OverlayVisible && !session.ScratchActive && (!session.SplitFocused || session.IsSplit),
+            PaneVisible(OverlayPane.Left, session) && !session.PaneOverlayVisible(OverlayPane.Left),
         TerminalZoomSurface.Split =>
-            !session.OverlayVisible && !session.ScratchActive && (session.IsSplit || session.SplitFocused),
-        TerminalZoomSurface.Scratch => !session.OverlayVisible && session.ScratchActive,
+            PaneVisible(OverlayPane.Right, session) && !session.PaneOverlayVisible(OverlayPane.Right),
+        TerminalZoomSurface.Scratch => !session.CoverOverlayVisible && session.ScratchActive,
         TerminalZoomSurface.Overlay => session.ProgramOverlayVisible,
+        TerminalZoomSurface.OverlayLeft =>
+            PaneVisible(OverlayPane.Left, session) && session.PaneOverlayVisible(OverlayPane.Left),
+        TerminalZoomSurface.OverlayRight =>
+            PaneVisible(OverlayPane.Right, session) && session.PaneOverlayVisible(OverlayPane.Right),
         _ => throw new ArgumentOutOfRangeException(nameof(surface)),
     };
+
+    private static bool PaneVisible(OverlayPane pane, Session session) =>
+        !session.CoverOverlayVisible && !session.ScratchActive && session.RendersPane(pane);
 }
 
 /// <summary>The stable control address of one surface: surface:&lt;SESSION-UUID&gt;:&lt;kind&gt;.</summary>
@@ -167,11 +193,12 @@ public sealed class TerminalZoomController
     public static TerminalZoomTarget? ResolveTarget(AppStore store, bool quickTerminalVisible)
     {
         if (store.ActiveSession is not { } session) return null;
-        // a page covers the terminals without being one, so it leaves nothing to zoom
-        if (session.HtmlOverlayVisible) return null;
-        var surface = TerminalZoomSurfaces.AllCases.FirstOrDefault(s => s.IsActive(session),
-            TerminalZoomSurface.Primary);
-        return new TerminalZoomTarget.Session(session.Id, surface);
+        // isActive holds for at most one case; under a page none does, so a page leaves nothing to zoom
+        foreach (var surface in TerminalZoomSurfaces.AllCases)
+        {
+            if (surface.IsActive(session)) return new TerminalZoomTarget.Session(session.Id, surface);
+        }
+        return null;
     }
 
     public static bool IsTargetValid(TerminalZoomTarget target, AppStore store, bool quickTerminalVisible)

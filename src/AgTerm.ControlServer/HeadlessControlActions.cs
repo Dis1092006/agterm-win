@@ -403,6 +403,7 @@ public sealed partial class HeadlessControlActions : IControlActions
         _sounds = sounds ?? new SoundCatalog(store.StateDirectory ?? configDirectory);
         _zoomTargetAvailable = zoomTargetAvailable;
         Zoom.TargetResolver = () => TerminalZoomController.ResolveTarget(_store, Quick.Visible);
+        _store.ZoomClaim = (id, surface) => Zoom.Target == new TerminalZoomTarget.Session(id, surface);
     }
 
     public Guid WindowId { get; }
@@ -1290,6 +1291,8 @@ public sealed partial class HeadlessControlActions : IControlActions
             if (session.SplitFocused != splitFocused)
             {
                 session.SplitFocused = splitFocused;
+                // the focus flip changes which pane a hidden split shows (the live deck's renderedPanes watcher)
+                store.DropUnrealizedPaneOverlays(session);
                 store.NotifySidebar();
             }
             var paneId = splitFocused
@@ -1410,6 +1413,8 @@ public sealed partial class HeadlessControlActions : IControlActions
                 TerminalZoomSurface.Primary => session.Surface,
                 TerminalZoomSurface.Split => session.SplitSurface,
                 TerminalZoomSurface.Scratch => session.ScratchSurface,
+                TerminalZoomSurface.OverlayLeft => session.PaneOverlaySurface(OverlayPane.Left),
+                TerminalZoomSurface.OverlayRight => session.PaneOverlaySurface(OverlayPane.Right),
                 _ => session.OverlaySurface,
             } as IHeadlessSurface;
         }
@@ -1467,6 +1472,7 @@ public sealed partial class HeadlessControlActions : IControlActions
                 CloseSessionSearch(_store, session);
             }
             _zoomChanged?.Invoke();
+            DropPaneOverlaysZoomSpared(previousTarget);
         }
         PublishZoomActiveChange(wasActive);
     }
@@ -1477,8 +1483,19 @@ public sealed partial class HeadlessControlActions : IControlActions
         var wasActive = Zoom.Target is not null;
         Zoom.Clear();
         if (Zoom.Target != previousTarget)
+        {
             _zoomChanged?.Invoke();
+            DropPaneOverlaysZoomSpared(previousTarget);
+        }
         PublishZoomActiveChange(wasActive);
+    }
+
+    // the zoom claim spared a pane overlay slot no pane lays out; once the target moves, nothing
+    // hosts it (the live deck's terminalZoom.target watcher)
+    private void DropPaneOverlaysZoomSpared(TerminalZoomTarget? previousTarget)
+    {
+        if (previousTarget is TerminalZoomTarget.Session zoomed && _store.SessionWithId(zoomed.SessionId) is { } session)
+            _store.DropUnrealizedPaneOverlays(session);
     }
 
     private void PublishZoomActiveChange(bool wasActive)

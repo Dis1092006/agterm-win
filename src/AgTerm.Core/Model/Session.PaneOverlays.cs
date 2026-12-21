@@ -83,6 +83,26 @@ public sealed partial class Session
         foreach (var pane in Enum.GetValues<OverlayPane>()) TeardownPaneOverlay(pane);
     }
 
+    /// <summary>Whether any host claims this pane's overlay slot: the deck lays the pane out, or terminal
+    /// zoom targets that overlay surface. zoomClaims answers for the zoom of the window that holds the
+    /// session; the zoom target is a claim from the moment it is set, before the zoom layer mounts.</summary>
+    public bool PaneOverlayHosted(OverlayPane pane, Func<Guid, TerminalZoomSurface, bool>? zoomClaims = null) =>
+        RendersPane(pane) || zoomClaims?.Invoke(Id, pane.ZoomSurface()) == true;
+
+    /// <summary>Drops a pane overlay that can never come to life: no host claims its slot and its terminal
+    /// was never realized, so no program started and nothing would ever close the slot. A realized overlay
+    /// stays: unmounting its surface keeps the program running and a re-show remounts it. Returns whether
+    /// it dropped any.</summary>
+    public bool DropUnrealizedPaneOverlays(Func<Guid, TerminalZoomSurface, bool>? zoomClaims = null)
+    {
+        var stranded = Enum.GetValues<OverlayPane>().Where(pane =>
+            PaneOverlay(pane) is not null
+            && (PaneOverlaySurface(pane) is null or IRealizableSurface { IsRealized: false })
+            && !PaneOverlayHosted(pane, zoomClaims)).ToList();
+        foreach (var pane in stranded) TeardownPaneOverlay(pane);
+        return stranded.Count > 0;
+    }
+
     /// <summary>Exchanges the two pane overlays with their surfaces and exit codes, for a swap.</summary>
     internal void SwapPaneOverlays()
     {

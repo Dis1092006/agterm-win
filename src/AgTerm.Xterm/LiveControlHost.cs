@@ -1516,6 +1516,10 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
                 TerminalZoomSurface.Split => Host.Store.SessionWithId(sessionTarget.SessionId)?.SplitSurface?.PaneToken,
                 TerminalZoomSurface.Scratch => Host.Store.SessionWithId(sessionTarget.SessionId)?.ScratchSurface?.PaneToken,
                 TerminalZoomSurface.Overlay => Host.Store.SessionWithId(sessionTarget.SessionId)?.OverlaySurface?.PaneToken,
+                TerminalZoomSurface.OverlayLeft =>
+                    Host.Store.SessionWithId(sessionTarget.SessionId)?.PaneOverlaySurface(OverlayPane.Left)?.PaneToken,
+                TerminalZoomSurface.OverlayRight =>
+                    Host.Store.SessionWithId(sessionTarget.SessionId)?.PaneOverlaySurface(OverlayPane.Right)?.PaneToken,
                 _ => throw new ArgumentOutOfRangeException(nameof(target)),
             },
             _ => throw new ArgumentOutOfRangeException(nameof(target)),
