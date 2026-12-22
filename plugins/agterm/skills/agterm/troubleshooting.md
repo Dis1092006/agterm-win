@@ -10,7 +10,7 @@ as a GitHub issue (a bug, a feature request or a question) — safely, never pos
 You are inside agterm-win (`AGTERM_ENABLED=1`). Use:
 
 - **Live state** — `agtermctl tree --json`, `agtermctl window list --json`.
-- **Keymap problems** — `agtermctl keymap reload` prints the parse-diagnostic count (`ok` = clean). Open **Help > Keyboard Shortcuts** or press **Ctrl+Shift+F1** to read effective bindings, conflicts and diagnostics. Search includes names, groups, chords and diagnostic text. The view updates after reload. Ctrl+Shift+F1 is fixed and is not in `keymap.conf`. The file is read as UTF-8; a UTF-16 file (for example one written by Windows PowerShell 5.1 `Out-File`) gives a single `could not read keymap.conf: …` diagnostic.
+- **Keymap problems** — `agtermctl keymap reload` prints the parse-diagnostic count (`ok` = clean). Open **Menu (⌄) ▸ Keyboard Shortcuts** or press **Ctrl+Shift+F1** to read effective bindings, conflicts and diagnostics. Search includes names, groups, chords and diagnostic text. The view updates after reload. Ctrl+Shift+F1 is fixed and is not in `keymap.conf`. The file is read as UTF-8; a UTF-16 file (for example one written by Windows PowerShell 5.1 `Out-File`) gives a single `could not read keymap.conf: …` diagnostic.
 - **Settings** - `agtermctl config reload` re-reads `settings.json` and always prints `ok`. A failed
   reload shows the "Config reload failed" bar in the window. There is no ghostty config in agterm-win.
   `restoreRunningCommand` is read when a window opens, so a change to it needs a restart of agterm-win.
@@ -142,7 +142,7 @@ inherited copy). Prevent it: start daemons and session managers with the variabl
 
 ### "Copilot status stays active after an error, or does not update"
 
-Run **Help > Install Agent Status Hooks** again to update the owned Copilot hooks, then restart Copilot CLI so it loads the updated configuration. Both the hooks and skill installers use `COPILOT_HOME` from agterm-win's environment, or `~\.copilot` when it is unset or empty. Set the same value before starting agterm-win and Copilot CLI. An override that points to a missing directory is skipped; it does not install to `~\.copilot` instead.
+Run **Menu (⌄) ▸ Help ▸ Install Agent Status Hooks…** again to update the owned Copilot hooks, then restart Copilot CLI so it loads the updated configuration. Both the hooks and skill installers use `COPILOT_HOME` from agterm-win's environment, or `~\.copilot` when it is unset or empty. Set the same value before starting agterm-win and Copilot CLI. An override that points to a missing directory is skipped; it does not install to `~\.copilot` instead.
 
 An unrecoverable Copilot error clears the unfinished status. A recoverable error leaves it active, and an ordinary completed turn keeps its completed indication. Session-end cleanup tracks the Copilot session identity, so detached `/clear` handlers cannot erase a replacement prompt's status. A background subagent's prompt, stop, notification, error or session end does not change the parent's glyph. Its tool calls set the glyph active, as they do for Claude Code.
 

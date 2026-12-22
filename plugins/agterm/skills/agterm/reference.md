@@ -1584,7 +1584,7 @@ A command cannot run from the session of an HTML page, because agterm-win has no
 A second `command` line with a name that is already taken is skipped with the diagnostic
 `command '<name>' is already defined; command skipped`, so a name addresses at most one command.
 
-**Help > Keyboard Shortcuts** (or **Ctrl+Shift+F1**) opens a read-only, searchable list of effective Windows bindings, grouped by action category and custom commands. It includes unbound actions, shortcut conflicts and keymap diagnostics. An open list updates after `agtermctl keymap reload` and keeps its search text. Esc closes it and returns focus to the terminal. The opener chord is fixed and is not in `keymap.conf`; it cannot be rebound or unbound there. The list is a Windows UI addition, not a control command or a new builtin action.
+**Menu (⌄) ▸ Keyboard Shortcuts** (or **Ctrl+Shift+F1**) opens a read-only, searchable list of effective Windows bindings, grouped by action category and custom commands. It includes unbound actions, shortcut conflicts and keymap diagnostics. An open list updates after `agtermctl keymap reload` and keeps its search text. Esc closes it and returns focus to the terminal. The opener chord is fixed and is not in `keymap.conf`; it cannot be rebound or unbound there. The list is a Windows UI addition, not a control command or a new builtin action.
 
 ### keymap.conf format
 

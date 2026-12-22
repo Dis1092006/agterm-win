@@ -27,7 +27,7 @@ Nothing needs to be set up in `~\.agterm-win`. The app creates it on first start
 
 Set up your agents (Claude Code, Codex, Copilot CLI) before the next steps. Some installers skip an agent whose configuration folder is not there yet.
 
-Then open the Help button (?) in the title bar and run:
+Then open Menu (⌄) ▸ Help in the title bar and run:
 
 - Install Command Line Tool: adds `agtermctl` to your user PATH. New panes in agterm-win and shells started from the Start menu see it. A shell started from one that was already open keeps the old PATH.
 - Install Agent Skill: lets Claude Code, Codex and Copilot CLI drive the terminal (see [Agent skill](#agent-skill)).
@@ -184,7 +184,7 @@ The agent skill in `plugins/agterm/skills/agterm` teaches a coding agent to driv
 
 Install it in one of two ways:
 
-- From the app: Help ▸ Install Agent Skill… in the title bar. It copies the skill to `~\.claude\skills\agterm` and `~\.codex\skills\agterm`, and to `~\.copilot\skills\agterm` when Copilot CLI is installed.
+- From the app: Menu (⌄) ▸ Help ▸ Install Agent Skill… in the title bar. It copies the skill to `~\.claude\skills\agterm` and `~\.codex\skills\agterm`, and to `~\.copilot\skills\agterm` when Copilot CLI is installed.
 - As a plugin from the marketplace in this repository:
   - Claude Code: `/plugin marketplace add Dis1092006/agterm-win`, then `/plugin install agterm@agterm-win`.
   - Codex: `codex plugin marketplace add Dis1092006/agterm-win`, then `codex plugin add agterm@agterm-win`.

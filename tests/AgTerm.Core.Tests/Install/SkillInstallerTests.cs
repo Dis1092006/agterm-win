@@ -21,7 +21,7 @@ public sealed class SkillInstallerTests
     };
 
     private const string UseHint =
-        "The agent uses it automatically when you ask it to control agterm. It drives the app via the agtermctl CLI, so install that too if you haven't: Help ▸ Install Command Line Tool…";
+        "The agent uses it automatically when you ask it to control agterm. It drives the app via the agtermctl CLI, so install that too if you haven't: Menu (⌄) ▸ Help ▸ Install Command Line Tool…";
 
     private const string OneChannelHint =
         "Use this install or the agterm plugin, not both. With both, the agent loads two copies of the skill.";
