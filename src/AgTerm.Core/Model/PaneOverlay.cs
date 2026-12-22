@@ -1,10 +1,13 @@
 namespace AgTerm.Core.Model;
 
-/// <summary>One pane's overlay program: the session overlay's fields minus the size percent, since
-/// a pane overlay always covers the whole pane (upstream PaneOverlay). The surface and the exit code
-/// live beside it on the Session, per pane.</summary>
+/// <summary>One pane's overlay: a program, or a page when Html is set (Command is then empty). The session
+/// overlay's fields minus the size percent, since a pane overlay always covers the whole pane (upstream
+/// PaneOverlay). The surface and the exit code live beside it on the Session, per pane.</summary>
 public sealed record PaneOverlay(string Command)
 {
+    /// <summary>The page in this slot, or null for a program. A page has no surface and no exit code.</summary>
+    public HtmlOverlay? Html { get; init; }
+
     /// <summary>The overlay's working directory, or null to inherit EffectiveCwd.</summary>
     public string? Cwd { get; init; }
 

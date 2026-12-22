@@ -58,6 +58,9 @@ public sealed partial class Session
     /// <summary>Whether this pane holds an overlay that is not hidden.</summary>
     public bool PaneOverlayVisible(OverlayPane pane) => PaneOverlay(pane) is { Hidden: false };
 
+    /// <summary>Whether this pane's slot holds a page rather than a program.</summary>
+    public bool PaneOverlayIsHtml(OverlayPane pane) => PaneOverlay(pane)?.Html is not null;
+
     /// <summary>The pane slot a surface occupies now, or null when it is no pane overlay's surface.</summary>
     public OverlayPane? PaneOverlayRole(ITerminalSurface surface)
     {
@@ -91,12 +94,12 @@ public sealed partial class Session
 
     /// <summary>Drops a pane overlay that can never come to life: no host claims its slot and its terminal
     /// was never realized, so no program started and nothing would ever close the slot. A realized overlay
-    /// stays: unmounting its surface keeps the program running and a re-show remounts it. Returns whether
-    /// it dropped any.</summary>
+    /// stays: unmounting its surface keeps the program running and a re-show remounts it. A page stays too:
+    /// it has no terminal to realize. Returns whether it dropped any.</summary>
     public bool DropUnrealizedPaneOverlays(Func<Guid, TerminalZoomSurface, bool>? zoomClaims = null)
     {
         var stranded = Enum.GetValues<OverlayPane>().Where(pane =>
-            PaneOverlay(pane) is not null
+            PaneOverlay(pane) is { Html: null }
             && (PaneOverlaySurface(pane) is null or IRealizableSurface { IsRealized: false })
             && !PaneOverlayHosted(pane, zoomClaims)).ToList();
         foreach (var pane in stranded) TeardownPaneOverlay(pane);

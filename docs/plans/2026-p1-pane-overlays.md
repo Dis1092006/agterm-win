@@ -1,6 +1,6 @@
 # P1: pane overlays
 
-Upstream v0.36.0 can scope an overlay to one split pane and leave the sibling pane live (`docs/upstream/delta-7df70fe-to-v0.36.0.md`, upstream #343, `4b161c90`). Upstream v0.40.0 draws a pane overlay above the session-wide overlay it opened over (`docs/upstream/delta-ed831ab-to-v0.40.0.md`, #831, `c871d8ca`). The port takes both in three PRs: the core first, then the live app, then pages on a pane. The live app part is split in two PRs: P1b-1 is the part the headless host can test, P1b-2 draws the overlay.
+Upstream v0.36.0 can scope an overlay to one split pane and leave the sibling pane live (`docs/upstream/delta-7df70fe-to-v0.36.0.md`, upstream #343, `4b161c90`). Upstream v0.40.0 draws a pane overlay above the session-wide overlay it opened over (`docs/upstream/delta-ed831ab-to-v0.40.0.md`, #831, `c871d8ca`). The port takes both in three PRs: the core first, then the live app, then pages on a pane. The live app part is split in two PRs: P1b-1 is the part the headless host can test, P1b-2 draws the overlay. The pages part is split the same way.
 
 ## P1a: core, wire, CLI and headless host (done, #133)
 
@@ -23,7 +23,7 @@ Upstream v0.36.0 can scope an overlay to one split pane and leave the sibling pa
 - Alt+F over the focused pane's own overlay does nothing. Alt+W closes that overlay before the session.
 - An overlay whose terminal was never created is dropped when its pane leaves the screen, unless a zoom holds it: on hiding the split, on undoing a session or workspace close, and, in the headless host, when the zoom target changes or the focus moves to the other pane of a hidden split. `AppStore.ZoomClaim` tells the store which overlay a zoom holds.
 
-## P1b-2: pane overlays in the live app (done)
+## P1b-2: pane overlays in the live app (done, #136)
 
 - The live host creates and tears down a pane overlay's terminal, and records its exit code when the program ends. `--wait` holds the overlay on the exit line until a key.
 - The window draws the pane overlay over its pane only. The sibling pane stays live and takes the keys when it is focused. A click on the overlay focuses its pane.
@@ -35,6 +35,18 @@ Upstream v0.36.0 can scope an overlay to one split pane and leave the sibling pa
 
 ## P1c: pages on a pane
 
-- `--html`, `--url`, `--image` and `--markdown` with `--pane` show the page on that pane, as upstream.
-- The page arms of `submit`, `reload` and `navigate` take `pane`. `htmlOverlays` reports the pane of each page.
-- The `session.overlay.open: --pane takes a program only, not a page` refusal goes away.
+The part is split in two PRs, as P1b was: P1c-1 is the part the headless host can test, P1c-2 draws the page.
+
+### P1c-1: core, wire and headless host
+
+- The pane slot holds a page as well as a program. `--html`, `--url`, `--image` and `--markdown` with `--pane` put the page in that slot, as upstream. Errors in the pane's words: `pane overlay already open`, `pane not visible`. An image on a pane is not sized to the picture.
+- The page arms of `submit`, `reload` and `navigate` take `pane`. `result --pane` over a page answers `no overlay result: the slot holds an html page`. `htmlOverlays` reports the pane of each page.
+- Hiding a session-wide page hides every slot of the session; hiding a pane page hides that pane only, as upstream.
+- A page on a pane is released when its pane, its session or its workspace closes, before the pane overlays are torn down.
+- A pane holding a page cannot be zoomed.
+- The live app keeps refusing a page on a pane with `session.overlay.open: --pane takes a program only, not a page`, and starts no terminal for a page slot.
+
+### P1c-2: pages on a pane in the live app
+
+- The window draws the page over its pane only, in a web view of its own.
+- The live app stops refusing a page on a pane.

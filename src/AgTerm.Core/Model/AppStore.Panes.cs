@@ -204,6 +204,7 @@ public sealed partial class AppStore
         session.SplitCommandWait = false;
         session.PaneBackgrounds = session.PaneBackgrounds with { Right = null };
         if (session.PaneOverlay(OverlayPane.Right) is not null) ScheduleTreeChanged();
+        ReleasePanePageOf(session, OverlayPane.Right);
         session.TeardownPaneOverlay(OverlayPane.Right);
         session.SplitRatio = null; // tearing down the split clears its geometry too, so a fresh split opens even
         // a search bar pinned to the torn-down split surface would otherwise stay stuck, so reset
@@ -245,6 +246,7 @@ public sealed partial class AppStore
         session.PromoteSplitPaneIdentity();
         // the survivor's pane overlay keeps covering the same shell; the exited pane's goes with it
         if (session.HoldsPaneOverlay) ScheduleTreeChanged();
+        ReleasePanePageOf(session, OverlayPane.Left);
         session.TeardownPaneOverlay(OverlayPane.Left);
         session.PromotePaneOverlay();
         var wasShown = session.IsSplit;
@@ -528,6 +530,7 @@ public sealed partial class AppStore
         {
             session.SetPaneOverlayExitCode(exitCode, pane);
         }
+        ReleasePanePageOf(session, pane);
         session.SetPaneOverlay(null, pane);
         surface?.Teardown();
         session.SetPaneOverlaySurface(null, pane);

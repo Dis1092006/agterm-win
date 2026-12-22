@@ -264,6 +264,8 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
         Host.Actions.LinkOpenModeChangeRequested += mode => LinkOpenModeChangeRequested?.Invoke(mode);
         Host.Actions.StatusReset = _notificationSettings.EffectiveStatusReset;
         Host.Actions.HtmlOverlayNavigator = NavigateHtmlOverlay;
+        // a page over one pane is not drawn yet, so the live app keeps refusing it
+        Host.Actions.PanePagesUndrawable = true;
         Host.Actions.CloseGraceUndoEnabled = _notificationSettings.CloseGraceUndoEnabled ?? true;
         _storeCoordinator = new LiveStoreCoordinator(Host, options.IsUiThread, ReconcileSurfacesLocked);
         HtmlPages = new LiveHtmlPageStore(_storeCoordinator, options.Log);
@@ -1682,7 +1684,8 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
             foreach (var pane in Enum.GetValues<OverlayPane>())
             {
                 var paneKind = pane == OverlayPane.Left ? LiveSurfaceKind.OverlayLeft : LiveSurfaceKind.OverlayRight;
-                if (session.PaneOverlay(pane) is not null)
+                // a page slot runs no program, so it gets no terminal
+                if (session.PaneOverlay(pane) is { Html: null })
                 {
                     // a pane no host lays out starts its overlay when it comes back on screen
                     if (session.PaneOverlayHosted(pane, Host.Store.ZoomClaim))

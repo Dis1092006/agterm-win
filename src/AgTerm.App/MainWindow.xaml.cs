@@ -1991,18 +1991,14 @@ public sealed partial class MainWindow : Window
         {
             ObserveTaskFault(host.StoreCoordinator.MutateAsync(store =>
             {
-                if (store.HtmlOverlaySlot(id) is { } session)
-                    store.ReloadHtmlOverlay(session.Id, pane: null, HtmlReloadTarget.Current);
+                if (store.HtmlOverlaySlot(id) is { } slot)
+                    store.ReloadHtmlOverlay(slot.Session.Id, slot.Pane, HtmlReloadTarget.Current);
             }), "HTML page reload failed");
             FocusActiveTerminal();
         };
         HtmlOverlayPanel.HideRequested += id =>
         {
-            ObserveTaskFault(host.StoreCoordinator.MutateAsync(store =>
-            {
-                if (store.HtmlOverlaySlot(id) is { } session)
-                    store.SetOverlaysHidden(session.Id, pane: null, hidden: true);
-            }), "HTML page hide failed");
+            ObserveTaskFault(host.StoreCoordinator.MutateAsync(store => store.HideHtmlOverlay(id)), "HTML page hide failed");
             FocusActiveTerminal();
         };
         HtmlOverlayPanel.CloseRequested += id =>

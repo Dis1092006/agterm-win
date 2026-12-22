@@ -2062,7 +2062,7 @@ public sealed partial class HeadlessControlActions : IControlActions
             // a hidden overlay still holds the slot; name it so the caller knows to show or close it
             if (store.SessionWithId(id) is { } hidden && hidden.OverlayHiddenOf(options.Pane))
                 return Err(OverlayVisibilityError.Hidden);
-            if (options.Pane is not null && options.Page is not null)
+            if (options.Pane is not null && options.Page is not null && PanePagesUndrawable)
                 return Err(PaneOverlayError.PageUnsupported);
             // the control path is synchronous: a file on slow storage stalls the gate while it is read
             if (options.Page is HtmlSource.Image image)
@@ -2099,6 +2099,10 @@ public sealed partial class HeadlessControlActions : IControlActions
         });
     }
 
+    /// <summary>Set by an app that cannot draw a page over one pane yet: a page asked for with --pane is
+    /// then refused rather than held in a slot nothing shows. The headless host keeps pages on panes.</summary>
+    public bool PanePagesUndrawable { get; set; }
+
     private static ControlResponse OpenHtmlPage(AppStore store, Guid id, HtmlSource source,
                                                 ControlSessionOverlayOpenOptions options)
     {
@@ -2107,9 +2111,9 @@ public sealed partial class HeadlessControlActions : IControlActions
             Navigation = options.Navigation, Javascript = options.Javascript, Browse = options.Browse,
             Persistent = options.Persistent, Chromeless = options.Chromeless,
         };
-        if (store.OpenHtmlOverlay(id, page, options.SizePercent, options.Points, options.BackgroundColor)
+        if (store.OpenHtmlOverlay(id, page, options.SizePercent, options.Points, options.BackgroundColor, options.Pane)
             is { } failure)
-            return Err(failure.Message());
+            return Err(failure.Message(options.Pane));
         if (options.Follow) store.SelectSession(id);
         return new ControlResponse
         {
@@ -2127,16 +2131,16 @@ public sealed partial class HeadlessControlActions : IControlActions
 
     private double _displayScale = 1;
 
-    /// <summary>Opens a probed picture. A panel the caller gave no size is sized once to the picture,
-    /// inside the session area at the display scale and page zoom; a later resize replaces it
-    /// (upstream openImageOverlay, #844). It reads nothing, so the control path's synchronous probe and
-    /// a click's off-gate one share it.</summary>
+    /// <summary>Opens a probed picture. A session-wide panel the caller gave no size is sized once to the
+    /// picture, inside the session area at the display scale and page zoom; a later resize replaces it
+    /// (upstream openImageOverlay, #844). A pane page fills its pane. It reads nothing, so the control
+    /// path's synchronous probe and a click's off-gate one share it.</summary>
     private ControlResponse OpenImageOverlay(AppStore store, Guid id, string path, ImageProbe probe,
                                              ControlSessionOverlayOpenOptions options)
     {
-        if (store.SessionWithId(id) is { OverlayHidden: true })
+        if (store.SessionWithId(id) is { } session && session.OverlayHiddenOf(options.Pane))
             return Err(OverlayVisibilityError.Hidden);
-        if (options.SizePercent is not null || !options.Points.IsEmpty)
+        if (options.Pane is not null || options.SizePercent is not null || !options.Points.IsEmpty)
             return OpenHtmlPage(store, id, new HtmlSource.Image(path), options);
         var points = ImagePage.Points(probe.Natural(DisplayScale), HtmlZoom, store.SessionWithId(id)?.HudMetrics?.Session);
         return OpenHtmlPage(store, id, new HtmlSource.Image(path),
@@ -2198,7 +2202,7 @@ public sealed partial class HeadlessControlActions : IControlActions
         {
             if (store.HtmlOverlayCommandFailure(id, pane) is { } failure) return Err(failure.Message());
             if (HtmlOverlayNavigator is not { } navigator) return Err(OverlayHtmlError.NotRealized);
-            return navigator(store.SessionWithId(id)!.HtmlOverlay!.Id, navigation) is { } error ? Err(error) : OkId(id);
+            return navigator(store.HtmlOverlayPage(id, pane)!.Id, navigation) is { } error ? Err(error) : OkId(id);
         });
 
     public ControlResponse CloseSessionOverlay(string? target, string? window, OverlayPane? pane)
