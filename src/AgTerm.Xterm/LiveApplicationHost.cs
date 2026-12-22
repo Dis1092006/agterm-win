@@ -1602,6 +1602,7 @@ public sealed partial class LiveApplicationHost : IDisposable
             var resolution = ResolveWindowLocked(target);
             if (resolution.Error is not null)
                 return resolution.Error;
+            if (_quitting) return QuittingRefusal();
 
             windowId = resolution.Entry!.Id;
             if (cleaned is null)
@@ -1667,6 +1668,7 @@ public sealed partial class LiveApplicationHost : IDisposable
             var resolution = ResolveWindowLocked(target);
             if (resolution.Error is not null)
                 return resolution.Error;
+            if (_quitting) return QuittingRefusal();
             if (_windows.Count == 1)
             {
                 return new ControlResponse

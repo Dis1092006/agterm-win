@@ -110,6 +110,38 @@ public sealed class LiveWindowControlE2ETests : IDisposable
     }
 
     [Fact]
+    public async Task A_quit_refuses_to_rename_or_delete_a_window_and_keeps_its_files()
+    {
+        var controller = new FakeWindowController();
+        using var application = CreateApplication(controller);
+        var openId = Assert.Single(application.Windows).Id;
+        var closedId = Guid.Parse((await application.CreateWindowAsync("closed")).Result!.Id!);
+        await application.CloseWindowAsync(closedId);
+        application.Start();
+        var client = new ControlPipeClient(application.PipeName);
+        var snapshot = Path.Combine(_stateDir, "windows", $"{closedId:D}.json");
+        Assert.True(File.Exists(snapshot));
+        application.BeginQuit();
+        var index = File.ReadAllText(Path.Combine(_stateDir, "windows.json"));
+
+        foreach (var request in new[]
+        {
+            new ControlRequest { Cmd = Command.WindowRename, Target = openId.ToString("D"), Args = new ControlArgs { Name = "renamed" } },
+            new ControlRequest { Cmd = Command.WindowDelete, Target = closedId.ToString("D") },
+        })
+        {
+            var response = client.Send(request);
+            Assert.False(response.Ok);
+            Assert.Equal("app is quitting", response.Error);
+        }
+
+        Assert.Equal(2, application.Windows.Count);
+        Assert.DoesNotContain(application.Windows, window => window.Name == "renamed");
+        Assert.True(File.Exists(snapshot));
+        Assert.Equal(index, File.ReadAllText(Path.Combine(_stateDir, "windows.json")));
+    }
+
+    [Fact]
     public async Task Open_counts_report_the_open_windows_and_their_sessions()
     {
         using var application = CreateApplication(new FakeWindowController());
