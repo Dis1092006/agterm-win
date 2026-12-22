@@ -12,18 +12,24 @@ if defined AGTERM_PANE_ID set "paneIdArgs=--pane-id "!AGTERM_PANE_ID!""
 set "statusFlag="
 if "%~2"=="--blink" set "statusFlag=--blink"
 if "%~2"=="--auto-reset" set "statusFlag=--auto-reset"
-set "errorFile=!TEMP!\agterm-status-!RANDOM!-!RANDOM!-!RANDOM!.tmp"
-(type nul >"!errorFile!") 2>nul
-if not exist "!errorFile!" (
+rem cmd seeds !RANDOM! once a second, so hooks started together draw the same names; mkdir is atomic,
+rem and a hook that loses the race draws again. No mkdir without TEMP: it would create the missing path.
+set "errorDir="
+if exist "!TEMP!\" for /l %%N in (1,1,20) do if not defined errorDir (
+    set "candidate=!TEMP!\agterm-status-!RANDOM!-!RANDOM!-!RANDOM!"
+    mkdir "!candidate!" 2>nul && set "errorDir=!candidate!"
+)
+if not defined errorDir (
     call "!tool!" session status "%~1" --target "!AGTERM_SESSION_ID!" !socketArgs! !paneArgs! !paneIdArgs! !statusFlag! >nul
     echo Could not capture agent-status stderr in a temporary file. 1>&2
     exit /b 0
 )
+set "errorFile=!errorDir!\stderr.txt"
 call "!tool!" session status "%~1" --target "!AGTERM_SESSION_ID!" !socketArgs! !paneArgs! !paneIdArgs! !statusFlag! >nul 2>"!errorFile!"
 set "statusExit=!errorlevel!"
 if not "!statusExit!"=="0" (
     set "statusLog=%~dp0agent-status.log"
     powershell.exe -NoLogo -NoProfile -NonInteractive -Command "try { [IO.File]::AppendAllText($env:statusLog, ('[{0:o}] Status delivery failed: exit code {1}' -f [DateTime]::UtcNow, $env:statusExit) + [Environment]::NewLine + [IO.File]::ReadAllText($env:errorFile)) } catch { [Console]::Error.WriteLine('Could not write agent-status.log; status delivery exit code ' + $env:statusExit + '.'); [Console]::Error.Write([IO.File]::ReadAllText($env:errorFile)) }"
 )
-del /q "!errorFile!" >nul 2>&1
+rd /s /q "!errorDir!" >nul 2>&1
 exit /b 0

@@ -210,6 +210,16 @@ public sealed class AgentHooksInstallerTests : IDisposable
     private static (int Code, string Output, string Error) InvokeStatus(string wrapper, string capture, bool inside,
         string? temporary = null)
     {
+        using var child = StartStatus(wrapper, capture, inside, temporary);
+        var output = child.StandardOutput.ReadToEnd();
+        var error = child.StandardError.ReadToEnd();
+        child.WaitForExit();
+        return (child.ExitCode, output, error);
+    }
+
+    private static Process StartStatus(string wrapper, string capture, bool inside, string? temporary = null,
+        string? hold = null)
+    {
         var process = new ProcessStartInfo("cmd.exe")
         {
             RedirectStandardOutput = true,
@@ -226,11 +236,39 @@ public sealed class AgentHooksInstallerTests : IDisposable
         process.Environment["AGTERM_PANE_ID"] = "token-1";
         process.Environment.Remove("AGTERMCTL");
         if (temporary is not null) process.Environment["TEMP"] = temporary;
-        using var child = Process.Start(process)!;
-        var output = child.StandardOutput.ReadToEnd();
-        var error = child.StandardError.ReadToEnd();
-        child.WaitForExit();
-        return (child.ExitCode, output, error);
+        if (hold is not null) process.Environment["AGTERM_HOLD"] = hold;
+        return Process.Start(process)!;
+    }
+
+    [Fact]
+    public void TwoHooksStartedInTheSameSecondBothDeliverTheirStatus()
+    {
+        var template = File.ReadAllText(Path.GetFullPath(Path.Join(AppContext.BaseDirectory, "..", "..", "..", "..",
+            "src", "AgTerm.Xterm", "AgentStatus", AgentHooksInstaller.WrapperName)));
+        var tool = Path.Join(_home, "fake tool.cmd");
+        File.WriteAllText(tool, SameSecondHooks.HoldingTool);
+        Install(_home, template, PiTemplate, tool);
+        var wrapper = Path.Join(_home, ".config", "agterm", "agent-status", AgentHooksInstaller.WrapperName);
+        var temporary = Directory.CreateDirectory(Path.Join(_home, "temp")).FullName;
+        var firstCapture = Path.Join(_home, "first.txt");
+        var secondCapture = Path.Join(_home, "second.txt");
+        var release = Path.Join(_home, "release");
+
+        SameSecondHooks.WaitForTheStartOfASecond();
+        using var first = StartStatus(wrapper, firstCapture, inside: true, temporary, hold: release);
+        try
+        {
+            SameSecondHooks.WaitUntilExists(firstCapture);
+            Assert.Equal((0, "", ""), InvokeStatus(wrapper, secondCapture, inside: true, temporary));
+            Assert.Contains("session status \"active\"", File.ReadAllText(secondCapture));
+        }
+        finally
+        {
+            File.WriteAllText(release, "");
+            first.WaitForExit();
+        }
+        Assert.Equal("", first.StandardError.ReadToEnd());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(temporary));
     }
 
     [Theory]

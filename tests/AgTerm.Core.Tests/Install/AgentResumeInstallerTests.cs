@@ -572,7 +572,17 @@ public sealed class AgentResumeInstallerTests : IDisposable
     // The wrapper as an agent runs it.
 
     private (int Code, string Output, string Error) InvokeWrapper(string payload, bool inside,
-        string verb = "start", string? temporary = null)
+        string verb = "start", string? temporary = null, string? capture = null)
+    {
+        using var child = StartWrapper(payload, inside, verb, temporary, capture);
+        var output = child.StandardOutput.ReadToEnd();
+        var error = child.StandardError.ReadToEnd();
+        child.WaitForExit();
+        return (child.ExitCode, output, error);
+    }
+
+    private Process StartWrapper(string payload, bool inside, string verb = "start", string? temporary = null,
+        string? capture = null, string? hold = null)
     {
         var process = new ProcessStartInfo("cmd.exe")
         {
@@ -583,11 +593,12 @@ public sealed class AgentResumeInstallerTests : IDisposable
         };
         foreach (var arg in new[] { "/d", "/c", "call", Wrapper, "claude", verb })
             process.ArgumentList.Add(arg);
-        process.Environment["AGTERM_CAPTURE"] = Path.Join(_root, "capture.txt");
+        process.Environment["AGTERM_CAPTURE"] = capture ?? Path.Join(_root, "capture.txt");
         process.Environment["AGTERM_SESSION_ID"] = inside ? "ABC" : "";
         process.Environment.Remove("AGTERMCTL");
         if (temporary is not null) process.Environment["TEMP"] = temporary;
-        using var child = Process.Start(process)!;
+        if (hold is not null) process.Environment["AGTERM_HOLD"] = hold;
+        var child = Process.Start(process)!;
         try
         {
             child.StandardInput.Write(payload);
@@ -598,10 +609,33 @@ public sealed class AgentResumeInstallerTests : IDisposable
             // the wrapper does not read stdin itself, so with a tool that does not read it either cmd
             // can exit before the write and the pipe is already closed
         }
-        var output = child.StandardOutput.ReadToEnd();
-        var error = child.StandardError.ReadToEnd();
-        child.WaitForExit();
-        return (child.ExitCode, output, error);
+        return child;
+    }
+
+    [Fact]
+    public void TwoHooksStartedInTheSameSecondBothReachTheTool()
+    {
+        FakeTool(SameSecondHooks.HoldingTool.Replace("@echo off\r\n", "", StringComparison.Ordinal));
+        var temporary = Directory.CreateDirectory(Path.Join(_root, "temp")).FullName;
+        var firstCapture = Path.Join(_root, "first.txt");
+        var secondCapture = Path.Join(_root, "second.txt");
+        var release = Path.Join(_root, "release");
+
+        SameSecondHooks.WaitForTheStartOfASecond();
+        using var first = StartWrapper("{}", inside: true, temporary: temporary, capture: firstCapture, hold: release);
+        try
+        {
+            SameSecondHooks.WaitUntilExists(firstCapture);
+            Assert.Equal((0, "", ""), InvokeWrapper("{}", inside: true, temporary: temporary, capture: secondCapture));
+            Assert.Contains("agent-hook resume \"claude\" \"start\"", File.ReadAllText(secondCapture));
+        }
+        finally
+        {
+            File.WriteAllText(release, "");
+            first.WaitForExit();
+        }
+        Assert.False(File.Exists(Log));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(temporary));
     }
 
     private string FakeTool(string body)
