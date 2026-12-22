@@ -189,6 +189,20 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         Assert.Equal((2, 3), application.OpenCounts());
     }
 
+    [Fact]
+    public async Task Session_count_covers_an_open_window_and_a_closed_one()
+    {
+        using var application = CreateApplication(new FakeWindowController());
+        var firstId = Assert.Single(application.Windows).Id;
+        var closedId = Guid.Parse((await application.CreateWindowAsync("closed")).Result!.Id!);
+        var closed = application.GetOpenWindow(closedId);
+        closed.RunLocked(() => closed.Store.AddSession(closed.Store.Workspaces[0].Id, _stateDir));
+        await application.CloseWindowAsync(closedId);
+
+        Assert.Equal(1, application.SessionCount(firstId));
+        Assert.Equal(2, application.SessionCount(closedId));
+    }
+
     private static void SetStatus(LiveWindowHost window, Guid sessionId, AgentIndicator indicator) =>
         window.RunLocked(() => window.Store.SetAgentIndicator(indicator, sessionId));
 

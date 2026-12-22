@@ -265,24 +265,32 @@
                                             Opening="OnCustomCommandsFlyoutOpening" />
                             </Button.Flyout>
                         </Button>
-
-                        <Button Style="{StaticResource TitleBarActionButtonStyle}"
-                                AutomationProperties.Name="Settings"
-                                AutomationProperties.AutomationId="settings-button"
-                                ToolTipService.ToolTip="Settings (Alt+, or Ctrl+,)"
-                                Click="OnSettingsClick">
-                            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE713;" FontSize="14" />
-                        </Button>
-                        <!-- upstream's Help menu installers; always shown. MainWindow sets the item texts from
-                             InstallerCommands, which the palette and the skill text also use -->
-                        <Button x:Name="HelpButton"
+                        <!-- stands in for upstream's macOS menu bar. MainWindow sets the installer item texts
+                             from InstallerCommands, which the palette and the skill text also use -->
+                        <Button x:Name="AppMenuButton"
                                 Style="{StaticResource TitleBarActionButtonStyle}"
-                                AutomationProperties.Name="Help"
-                                AutomationProperties.AutomationId="help-button"
-                                ToolTipService.ToolTip="Help">
-                            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE897;" FontSize="14" />
+                                AutomationProperties.Name="Menu"
+                                AutomationProperties.AutomationId="app-menu-button"
+                                ToolTipService.ToolTip="Menu">
+                            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE70D;" FontSize="14" />
                             <Button.Flyout>
-                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuFlyout x:Name="AppMenuFlyout"
+                                            Placement="BottomEdgeAlignedRight"
+                                            Opening="OnAppMenuFlyoutOpening">
+                                    <MenuFlyoutSubItem Text="Window" AutomationProperties.AutomationId="window-menu">
+                                        <MenuFlyoutItem x:Name="NewWindowMenuItem" Text="New Window"
+                                                        AutomationProperties.AutomationId="new-window"
+                                                        Click="OnNewWindowClick" />
+                                        <MenuFlyoutSubItem x:Name="OpenWindowMenu" Text="Open Window"
+                                                           AutomationProperties.AutomationId="open-window-menu" />
+                                        <MenuFlyoutItem x:Name="RenameWindowMenuItem" Text="Rename Window…"
+                                                        AutomationProperties.AutomationId="rename-window"
+                                                        Click="OnRenameWindowClick" />
+                                        <MenuFlyoutItem x:Name="DeleteWindowMenuItem" Text="Delete Window"
+                                                        AutomationProperties.AutomationId="delete-window"
+                                                        Click="OnDeleteWindowClick" />
+                                    </MenuFlyoutSubItem>
+                                    <MenuFlyoutSeparator />
                                     <MenuFlyoutItem Text="Settings" Click="OnSettingsClick"
                                                     KeyboardAcceleratorTextOverride="Alt+, / Ctrl+," />
                                     <MenuFlyoutItem Text="Keyboard Shortcuts"
@@ -290,19 +298,25 @@
                                                     AutomationProperties.AutomationId="keyboard-shortcuts"
                                                     Click="OnKeyboardShortcutsClick" />
                                     <MenuFlyoutSeparator />
-                                    <MenuFlyoutItem x:Name="InstallCommandLineToolItem"
-                                                    AutomationProperties.AutomationId="install-command-line-tool"
-                                                    Click="OnInstallCommandLineToolClick" />
-                                    <MenuFlyoutItem x:Name="InstallAgentSkillItem"
-                                                    AutomationProperties.AutomationId="install-agent-skill"
-                                                    Click="OnInstallAgentSkillClick" />
-                                    <MenuFlyoutItem x:Name="InstallAgentStatusHooksItem"
-                                                    AutomationProperties.AutomationId="install-agent-status-hooks"
-                                                    Click="OnInstallAgentStatusHooksClick" />
+                                    <MenuFlyoutSubItem Text="Help" AutomationProperties.AutomationId="help-menu">
+                                        <MenuFlyoutItem x:Name="InstallCommandLineToolItem"
+                                                        AutomationProperties.AutomationId="install-command-line-tool"
+                                                        Click="OnInstallCommandLineToolClick" />
+                                        <MenuFlyoutItem x:Name="InstallAgentSkillItem"
+                                                        AutomationProperties.AutomationId="install-agent-skill"
+                                                        Click="OnInstallAgentSkillClick" />
+                                        <MenuFlyoutItem x:Name="InstallAgentStatusHooksItem"
+                                                        AutomationProperties.AutomationId="install-agent-status-hooks"
+                                                        Click="OnInstallAgentStatusHooksClick" />
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem Text="About agterm-win"
+                                                        AutomationProperties.AutomationId="about"
+                                                        Click="OnAboutClick" />
+                                    </MenuFlyoutSubItem>
                                     <MenuFlyoutSeparator />
-                                    <MenuFlyoutItem Text="About agterm-win"
-                                                    AutomationProperties.AutomationId="about"
-                                                    Click="OnAboutClick" />
+                                    <MenuFlyoutItem x:Name="QuitMenuItem" Text="Quit agterm-win"
+                                                    AutomationProperties.AutomationId="quit"
+                                                    Click="OnQuitClick" />
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>

@@ -29,69 +29,192 @@ public sealed class TitleBarActionsSourceTests
     }
 
     [Fact]
-    public void Help_button_is_last_and_opens_the_two_installer_items()
+    public void App_menu_button_is_the_last_action()
     {
         var xaml = Source("MainWindow.xaml");
         var start = xaml.IndexOf("<TitleBar.RightHeader>", StringComparison.Ordinal);
         var header = xaml[start..xaml.IndexOf("</TitleBar.RightHeader>", start, StringComparison.Ordinal)];
-        var help = header.IndexOf("AutomationProperties.AutomationId=\"help-button\"", StringComparison.Ordinal);
-        Assert.True(help > header.IndexOf("custom-commands-button", StringComparison.Ordinal), "help-button must follow custom-commands-button");
-        // the modal exit buttons sit after the TitleBarActions panel, so Help stays last inside it
-        var actionsEnd = header.IndexOf("</StackPanel>", help, StringComparison.Ordinal);
+        var menu = header.IndexOf("AutomationProperties.AutomationId=\"app-menu-button\"", StringComparison.Ordinal);
+        Assert.True(menu > header.IndexOf("custom-commands-button", StringComparison.Ordinal), "app-menu-button must follow custom-commands-button");
+        var actionsEnd = header.IndexOf("</StackPanel>", menu, StringComparison.Ordinal);
         Assert.Equal(
             header.IndexOf("<Button x:Name=\"TerminalZoomExitButton\"", StringComparison.Ordinal),
-            header.IndexOf("<Button x:Name=", help, StringComparison.Ordinal));
-        Assert.True(actionsEnd < header.IndexOf("<Button x:Name=", help, StringComparison.Ordinal));
+            header.IndexOf("<Button x:Name=", menu, StringComparison.Ordinal));
+        Assert.True(actionsEnd < header.IndexOf("<Button x:Name=", menu, StringComparison.Ordinal));
 
-        var button = header[header.LastIndexOf("<Button", help, StringComparison.Ordinal)..];
-        Assert.Contains("x:Name=\"HelpButton\"", button, StringComparison.Ordinal);
-        Assert.Contains("AutomationProperties.Name=\"Help\"", button, StringComparison.Ordinal);
-        Assert.Contains("ToolTipService.ToolTip=\"Help\"", button, StringComparison.Ordinal);
+        var button = header[header.LastIndexOf("<Button", menu, StringComparison.Ordinal)..menu]
+            + header[menu..actionsEnd];
+        Assert.Contains("x:Name=\"AppMenuButton\"", button, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.Name=\"Menu\"", button, StringComparison.Ordinal);
+        Assert.Contains("ToolTipService.ToolTip=\"Menu\"", button, StringComparison.Ordinal);
+        Assert.Contains("Glyph=\"&#xE70D;\"", button, StringComparison.Ordinal);
         Assert.Contains("Placement=\"BottomEdgeAlignedRight\"", button, StringComparison.Ordinal);
-        string[] items =
-        [
-            "<MenuFlyoutItem x:Name=\"InstallCommandLineToolItem\"",
-            "Click=\"OnInstallCommandLineToolClick\"",
-            "<MenuFlyoutItem x:Name=\"InstallAgentSkillItem\"",
-            "Click=\"OnInstallAgentSkillClick\"",
-            "<MenuFlyoutItem x:Name=\"InstallAgentStatusHooksItem\"",
-            "Click=\"OnInstallAgentStatusHooksClick\"",
-        ];
-        var positions = items.Select(token => button.IndexOf(token, StringComparison.Ordinal)).ToArray();
-        Assert.All(positions, position => Assert.True(position >= 0));
-        Assert.Equal(positions.Order(), positions);
+        Assert.Contains("Opening=\"OnAppMenuFlyoutOpening\"", button, StringComparison.Ordinal);
+    }
 
-        // the item texts come from the constants the palette and the skill text use
-        var window = Source("MainWindow.xaml.cs");
-        Assert.Contains("InstallCommandLineToolItem.Text = InstallerCommands.InstallCommandLineTool;", window, StringComparison.Ordinal);
-        Assert.Contains("InstallAgentSkillItem.Text = InstallerCommands.InstallAgentSkill;", window, StringComparison.Ordinal);
-        Assert.Contains("InstallAgentStatusHooksItem.Text = InstallerCommands.InstallAgentStatusHooks;", window, StringComparison.Ordinal);
-        Assert.Contains("RunInstallerAsync(InstallerCommands.InstallCommandLineToolId)",
-            MethodBody(window, "private void OnInstallCommandLineToolClick("), StringComparison.Ordinal);
-        Assert.Contains("RunInstallerAsync(InstallerCommands.InstallAgentSkillId)",
-            MethodBody(window, "private void OnInstallAgentSkillClick("), StringComparison.Ordinal);
-        Assert.Contains("RunInstallerAsync(InstallerCommands.InstallAgentStatusHooksId)",
-            MethodBody(window, "private void OnInstallAgentStatusHooksClick("), StringComparison.Ordinal);
-        Assert.Contains("executeInstallerCommandAsync:", window, StringComparison.Ordinal);
+    // as upstream's title bar and Windows Terminal: Settings is in the menu and on its chords only
+    [Fact]
+    public void Title_bar_has_no_settings_button()
+    {
+        var xaml = Source("MainWindow.xaml");
+
+        Assert.DoesNotContain("settings-button", xaml, StringComparison.Ordinal);
+        Assert.Equal(1, Count(xaml, "Click=\"OnSettingsClick\""));
+        Assert.Contains("Click=\"OnSettingsClick\"", AppMenuFlyout(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Help_menu_ends_with_about_after_a_separator()
+    public void App_menu_holds_the_window_group_settings_help_and_quit_in_order()
     {
-        // upstream's app menu "About Agterm"; the port has no app menu, so it closes the Help menu
-        var xaml = Source("MainWindow.xaml");
-        var help = xaml.IndexOf("AutomationProperties.AutomationId=\"help-button\"", StringComparison.Ordinal);
-        Assert.True(help >= 0, "help-button not found");
-        var flyout = xaml[help..xaml.IndexOf("</MenuFlyout>", help, StringComparison.Ordinal)];
-        var hooks = flyout.IndexOf("install-agent-status-hooks", StringComparison.Ordinal);
-        var about = flyout.IndexOf("AutomationProperties.AutomationId=\"about\"", StringComparison.Ordinal);
-        Assert.True(about > hooks && hooks > 0, "About must follow the installer items");
-        Assert.Contains("<MenuFlyoutSeparator />", flyout[hooks..about], StringComparison.Ordinal);
-        Assert.Contains("Text=\"About agterm-win\"", flyout[flyout.LastIndexOf("<MenuFlyoutItem", about, StringComparison.Ordinal)..], StringComparison.Ordinal);
-        Assert.Contains("Click=\"OnAboutClick\"", flyout[about..], StringComparison.Ordinal);
+        var flyout = AppMenuFlyout();
+        string[] order =
+        [
+            "<MenuFlyoutSubItem Text=\"Window\"",
+            "Text=\"New Window\"", "Text=\"Open Window\"", "Text=\"Rename Window…\"", "Text=\"Delete Window\"",
+            "</MenuFlyoutSubItem>\n                                    <MenuFlyoutSeparator />",
+            "Text=\"Settings\"", "Text=\"Keyboard Shortcuts\"",
+            "<MenuFlyoutSeparator />\n                                    <MenuFlyoutSubItem Text=\"Help\"",
+            "install-command-line-tool", "install-agent-skill", "install-agent-status-hooks",
+            "<MenuFlyoutSeparator />", "Text=\"About agterm-win\"",
+            "</MenuFlyoutSubItem>\n                                    <MenuFlyoutSeparator />",
+            "Text=\"Quit agterm-win\"",
+        ];
+        var at = 0;
+        foreach (var token in order)
+        {
+            var found = flyout.IndexOf(token, at, StringComparison.Ordinal);
+            Assert.True(found >= 0, $"{token} not found in order");
+            at = found + token.Length;
+        }
+    }
 
-        var body = MethodBody(Source("MainWindow.xaml.cs"), "private void OnAboutClick(");
-        Assert.Contains("ShowAboutAsync()", body, StringComparison.Ordinal);
+    [Theory]
+    [InlineData("NewWindowMenuItem", "OnNewWindowClick", "NewWindow")]
+    [InlineData("RenameWindowMenuItem", "OnRenameWindowClick", "RenameWindow")]
+    [InlineData("DeleteWindowMenuItem", "OnDeleteWindowClick", "DeleteWindow")]
+    [InlineData("QuitMenuItem", "OnQuitClick", "Quit")]
+    public void App_menu_actions_take_the_router_path_and_its_gating_and_show_the_keymap_chord(
+        string item, string handler, string action)
+    {
+        Assert.Matches($"x:Name=\"{item}\"[^>]*Click=\"{handler}\"", AppMenuFlyout());
+        var window = Source("MainWindow.xaml.cs");
+        Assert.Contains($"RunAppMenuAction(BuiltinAction.{action});",
+            window[window.IndexOf($"void {handler}(", StringComparison.Ordinal)..].Split(';')[0] + ";",
+            StringComparison.Ordinal);
+        Assert.Contains("router.ExecuteAsync(action)", MethodBody(window, "private void RunAppMenuAction("), StringComparison.Ordinal);
+        Assert.Contains("RunFromAppMenu(", MethodBody(window, "private void RunAppMenuAction("), StringComparison.Ordinal);
+        Assert.Contains($"EnableFromRouter({item}, BuiltinAction.{action});",
+            MethodBody(window, "private void OnAppMenuFlyoutOpening("), StringComparison.Ordinal);
+        Assert.Contains($"ShowChord({item}, BuiltinAction.{action});",
+            MethodBody(window, "private void ApplyAppMenuChords("), StringComparison.Ordinal);
+        Assert.Contains("ApplyAppMenuChords();", MethodBody(window, "private void ApplyShortcutHints("), StringComparison.Ordinal);
+        Assert.Contains("_commandRouter?.CanExecute(action) == true",
+            MethodBody(window, "private void EnableFromRouter("), StringComparison.Ordinal);
+        Assert.Contains("WindowsShortcutText.For(_keymap, action)",
+            MethodBody(window, "private void ShowChord("), StringComparison.Ordinal);
+    }
+
+    // the question belongs to the GUI action; the wire window.delete goes to the host without it
+    [Fact]
+    public void Delete_window_asks_before_it_deletes()
+    {
+        var window = Source("MainWindow.xaml.cs");
+        Assert.Matches(@"\[BuiltinAction\.DeleteWindow\] = Async\(\s*\(\) => _applicationHost\.Windows\.Count > 1,\s*DeleteCurrentWindowAsync\)", window);
+
+        var body = MethodBody(window, "private async Task DeleteCurrentWindowAsync(");
+        Assert.Contains("SidebarConfirmationRequest.DeleteWindowAsync(", body, StringComparison.Ordinal);
+        Assert.Contains("() => DeleteThisWindowAsync()", body, StringComparison.Ordinal);
+        Assert.Contains("EnsureWindowCommandSucceeded(await _applicationHost.DeleteWindowAsync(_windowId))",
+            MethodBody(window, "private async Task DeleteThisWindowAsync("), StringComparison.Ordinal);
+        Assert.Contains("_applicationHost.SessionCount(_windowId)", body, StringComparison.Ordinal);
+        Assert.Contains("ConfirmSidebarActionAsync(request)", body, StringComparison.Ordinal);
+    }
+
+    // upstream's Open Window submenu: the whole library, a check on the open ones, rebuilt on every open
+    [Fact]
+    public void Open_window_lists_the_library_and_selects_like_the_wire_command()
+    {
+        var window = Source("MainWindow.xaml.cs");
+        var opening = MethodBody(window, "private void OnAppMenuFlyoutOpening(");
+        Assert.Contains("RebuildOpenWindowMenu();", opening, StringComparison.Ordinal);
+
+        var rebuild = MethodBody(window, "private void RebuildOpenWindowMenu(");
+        Assert.Contains("OpenWindowMenu.Items.Clear();", rebuild, StringComparison.Ordinal);
+        Assert.Contains("_applicationHost.Windows", rebuild, StringComparison.Ordinal);
+        // a row only opens or raises its window, so it is a plain item with a check, not a toggle
+        Assert.Contains("new MenuFlyoutItem", rebuild, StringComparison.Ordinal);
+        Assert.DoesNotContain("ToggleMenuFlyoutItem", rebuild, StringComparison.Ordinal);
+        Assert.Contains("OpenWindowCheck(entry.IsOpen)", rebuild, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.SetItemStatus(item, entry.IsOpen ? \"Open\" : string.Empty)", rebuild, StringComparison.Ordinal);
+        Assert.Contains("OpenWindowMenu.IsEnabled = UiActionsEnabled();", rebuild, StringComparison.Ordinal);
+        Assert.Contains("RunFromAppMenu(() => SelectWindowFromMenuAsync(windowId)", rebuild, StringComparison.Ordinal);
+        var select = MethodBody(window, "private async Task SelectWindowFromMenuAsync(");
+        Assert.Contains("EnsureWindowCommandSucceeded(await _applicationHost.SelectWindowAsync(windowId))", select, StringComparison.Ordinal);
+        // upstream disables the rows in zoom and on the dashboard; either can start while the menu is open
+        Assert.Contains("if (!UiActionsEnabled())", select, StringComparison.Ordinal);
+    }
+
+    // a question or the keymap overlay can open under the open menu; the chord path refuses then
+    [Fact]
+    public void App_menu_items_take_the_chord_guard_and_give_the_keys_back_to_the_terminal()
+    {
+        var window = Source("MainWindow.xaml.cs");
+        var run = MethodBody(window, "private async Task RunFromAppMenuAsync(");
+        var guard = run.IndexOf("if (AnyPaletteOpen || AskOverlay.IsOpen || KeybindingsOverlay.IsOpen)", StringComparison.Ordinal);
+        var item = run.IndexOf("await item();", StringComparison.Ordinal);
+        var focus = run.IndexOf("FocusActiveTerminal();", StringComparison.Ordinal);
+        Assert.True(guard >= 0 && item > guard && focus > item, "guard, item, focus are not in order");
+
+        Assert.Contains("RunFromAppMenu(ShowAboutAsync", MethodBody(window, "private void OnAboutClick("), StringComparison.Ordinal);
+        foreach (var id in new[] { "InstallCommandLineToolId", "InstallAgentSkillId", "InstallAgentStatusHooksId" })
+            Assert.Contains($"RunFromAppMenu(() => RunInstallerAsync(InstallerCommands.{id})", window, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void App_menu_suppresses_auto_follow_while_it_is_open()
+    {
+        var window = Source("MainWindow.xaml.cs");
+        Assert.Contains("_appMenuOpen = true;", MethodBody(window, "private void OnAppMenuFlyoutOpening("), StringComparison.Ordinal);
+        Assert.Contains("_appMenuOpen = false;", window, StringComparison.Ordinal);
+        Assert.Contains("|| _appMenuOpen", MethodBody(window, "private bool UiAutoFollowSuppressed"), StringComparison.Ordinal);
+    }
+
+    // WinUI hands the focus back to the button when a menu is dismissed, so Esc left the keys on it
+    [Theory]
+    [InlineData("AppMenuFlyout", "AppMenuButton")]
+    [InlineData("RecentSessionsFlyout", "RecentSessionsButton")]
+    [InlineData("CustomCommandsFlyout", "CustomCommandsButton")]
+    public void A_dismissed_title_bar_menu_gives_the_keys_back_to_the_terminal(string flyout, string button)
+    {
+        var window = Source("MainWindow.xaml.cs");
+        Assert.Contains($"ReturnFocusOnDismiss({flyout}, {button});", window, StringComparison.Ordinal);
+        var helper = MethodBody(window, "private void ReturnFocusOnDismiss(");
+        // the window can be gone by the time the queued check runs
+        Assert.Contains("_bootstrapCancellation.IsCancellationRequested", helper, StringComparison.Ordinal);
+        Assert.Contains("ReferenceEquals(FocusedElement(), button)", helper, StringComparison.Ordinal);
+        // a clicked item focuses its own target when it is done, e.g. the session it selects
+        Assert.Contains("!_menuItemRuns.AnyRunning(flyout)", helper, StringComparison.Ordinal);
+        Assert.Contains("FocusActiveTerminal();", helper, StringComparison.Ordinal);
+    }
+
+    // MenuItemRunsTests checks the count itself; here each menu's items run under their own menu
+    [Fact]
+    public void A_title_bar_menu_item_counts_as_running_in_its_own_menu()
+    {
+        var window = Source("MainWindow.xaml.cs");
+        Assert.Contains("_menuItemRuns.RunAsync(AppMenuFlyout, () => RunFromAppMenuAsync(item))",
+            MethodBody(window, "private void RunFromAppMenu("), StringComparison.Ordinal);
+        Assert.Contains("_menuItemRuns.RunAsync(RecentSessionsFlyout, () => SelectRecentSessionAsync(sessionId))", window, StringComparison.Ordinal);
+        Assert.Contains("_menuItemRuns.RunAsync(CustomCommandsFlyout, () => RunCustomCommandFromMenuAsync(commandId))", window, StringComparison.Ordinal);
+    }
+
+    // zoom and the dashboard hide the title-bar actions; the menu hanging from one of them closes too
+    [Fact]
+    public void Modal_chrome_closes_the_app_menu_with_the_title_bar_actions()
+    {
+        var chrome = MethodBody(Source("MainWindow.xaml.cs"), "private void ApplyModalChrome(");
+        Assert.Contains("if (!chrome.TitleBarActionsVisible)", chrome, StringComparison.Ordinal);
+        Assert.Contains("AppMenuFlyout.Hide();", chrome, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -291,6 +414,14 @@ public sealed class TitleBarActionsSourceTests
         Assert.Contains("ExecuteTitleBarAction(BuiltinAction.ToggleOverlay)", window, StringComparison.Ordinal);
         Assert.Contains("WindowPaletteActions.SelectSession(store, sessionId)",
             MethodBody(window, "private async Task SelectRecentSessionAsync(Guid sessionId)"), StringComparison.Ordinal);
+    }
+
+    private static string AppMenuFlyout()
+    {
+        var xaml = Source("MainWindow.xaml").ReplaceLineEndings("\n");
+        var start = xaml.IndexOf("<MenuFlyout x:Name=\"AppMenuFlyout\"", StringComparison.Ordinal);
+        Assert.True(start >= 0, "AppMenuFlyout not found");
+        return xaml[start..xaml.IndexOf("</MenuFlyout>", start, StringComparison.Ordinal)];
     }
 
     // from the signature to the first line that closes a member at class indentation

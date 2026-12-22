@@ -685,6 +685,25 @@ public sealed partial class LiveApplicationHost : IDisposable
             })
             : DeleteWindowAsync(windowId.ToString("D"), cancellationToken);
 
+    public Task<ControlResponse> SelectWindowAsync(
+        Guid windowId,
+        CancellationToken cancellationToken = default) =>
+        _windowController is null
+            ? Task.FromResult(new ControlResponse
+            {
+                Ok = false,
+                Error = HeadlessControlActions.WindowManagementUnavailable,
+            })
+            : SelectWindowAsync(windowId.ToString("D"), cancellationToken);
+
+    /// <summary>The sessions a delete of this window ends, whether it is open or closed.</summary>
+    public int SessionCount(Guid windowId)
+    {
+        LiveWindowHost? window;
+        lock (_gate) _openWindows.TryGetValue(windowId, out window);
+        return (window?.CaptureSessionIds() ?? LoadWindowSessionIds(windowId)).Length;
+    }
+
     public LiveWindowHost GetOpenWindow(Guid windowId)
     {
         lock (_gate)

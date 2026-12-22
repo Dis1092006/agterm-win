@@ -139,6 +139,8 @@ public sealed partial class MainWindow : Window
     private bool _sidebarPopupOpen;
     private bool _recentSessionsOpen;
     private bool _customCommandsOpen;
+    private bool _appMenuOpen;
+    private readonly MenuItemRuns<Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase> _menuItemRuns = new();
     private bool _editingText;
     private int _nativeDialogs;
     private readonly DeferredTerminalFocus _terminalFocus = new();
@@ -196,6 +198,14 @@ public sealed partial class MainWindow : Window
             _customCommandsOpen = false;
             RefreshUiAutoFollowSuppression();
         };
+        AppMenuFlyout.Closed += (_, _) =>
+        {
+            _appMenuOpen = false;
+            RefreshUiAutoFollowSuppression();
+        };
+        ReturnFocusOnDismiss(AppMenuFlyout, AppMenuButton);
+        ReturnFocusOnDismiss(RecentSessionsFlyout, RecentSessionsButton);
+        ReturnFocusOnDismiss(CustomCommandsFlyout, CustomCommandsButton);
         Content.GettingFocus += (_, args) =>
         {
             _editingText = args.NewFocusedElement is TextBox or PasswordBox or RichEditBox;
@@ -1133,8 +1143,7 @@ public sealed partial class MainWindow : Window
                 RenameCurrentWindowAsync),
             [BuiltinAction.DeleteWindow] = Async(
                 () => _applicationHost.Windows.Count > 1,
-                async () => EnsureWindowCommandSucceeded(
-                    await _applicationHost.DeleteWindowAsync(_windowId))),
+                DeleteCurrentWindowAsync),
             [BuiltinAction.NewWorkspace] = Sync(() => true, () => sidebar.NewWorkspace()),
             [BuiltinAction.RenameWorkspace] = Sync(
                 () => _latestSidebarSnapshot is { RendersWorkspaceRows: true, CurrentWorkspaceId: not null },
@@ -1402,6 +1411,24 @@ public sealed partial class MainWindow : Window
             return true;
         });
     }
+
+    private async Task DeleteCurrentWindowAsync()
+    {
+        var name = _applicationHost.Windows.First(window => window.Id == _windowId).Name;
+        await SidebarConfirmationRequest.DeleteWindowAsync(
+            name,
+            _applicationHost.SessionCount(_windowId),
+            request =>
+            {
+                // the chord can come from the quick terminal while this window is behind other windows
+                ActivateWindow();
+                return ConfirmSidebarActionAsync(request);
+            },
+            () => DeleteThisWindowAsync());
+    }
+
+    private async Task DeleteThisWindowAsync() =>
+        EnsureWindowCommandSucceeded(await _applicationHost.DeleteWindowAsync(_windowId));
 
     private async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog)
     {
@@ -2455,7 +2482,7 @@ public sealed partial class MainWindow : Window
         Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) is TextBox or PasswordBox or RichEditBox;
 
     private bool UiAutoFollowSuppressed =>
-        _sidebarRenaming || _sidebarPopupOpen || _recentSessionsOpen || _customCommandsOpen || _editingText
+        _sidebarRenaming || _sidebarPopupOpen || _recentSessionsOpen || _customCommandsOpen || _appMenuOpen || _editingText
         || _nativeDialogs != 0 || _switcher.IsActive;
 
     private void RefreshUiAutoFollowSuppression()
@@ -3709,6 +3736,8 @@ public sealed partial class MainWindow : Window
         TerminalZoomExitButton.Visibility = VisibleIf(chrome.ZoomExitVisible);
         DashboardExitButton.Visibility = VisibleIf(chrome.DashboardExitVisible);
         ShellSplitView.IsPaneOpen = chrome.SidebarPaneOpen;
+        if (!chrome.TitleBarActionsVisible)
+            AppMenuFlyout.Hide();
     }
 
     private void OnTerminalZoomExitClick(object sender, RoutedEventArgs e)
@@ -3825,8 +3854,86 @@ public sealed partial class MainWindow : Window
     {
         Sidebar.ApplyKeymap(_keymap);
         RefreshTitleBarActions(_settings);
+        ApplyAppMenuChords();
         if (FindDescendant(AppTitleBar, "PART_PaneToggleButton") is { } paneToggle)
             ToolTipService.SetToolTip(paneToggle, WindowsShortcutText.Hint("Toggle Sidebar", _keymap, BuiltinAction.ToggleSidebar));
+    }
+
+    private void ApplyAppMenuChords()
+    {
+        ShowChord(NewWindowMenuItem, BuiltinAction.NewWindow);
+        ShowChord(RenameWindowMenuItem, BuiltinAction.RenameWindow);
+        ShowChord(DeleteWindowMenuItem, BuiltinAction.DeleteWindow);
+        ShowChord(QuitMenuItem, BuiltinAction.Quit);
+    }
+
+    private void ShowChord(MenuFlyoutItem item, BuiltinAction action) =>
+        item.KeyboardAcceleratorTextOverride = WindowsShortcutText.For(_keymap, action) ?? string.Empty;
+
+    private void OnAppMenuFlyoutOpening(object? sender, object e)
+    {
+        _appMenuOpen = true;
+        RefreshUiAutoFollowSuppression();
+        EnableFromRouter(NewWindowMenuItem, BuiltinAction.NewWindow);
+        EnableFromRouter(RenameWindowMenuItem, BuiltinAction.RenameWindow);
+        EnableFromRouter(DeleteWindowMenuItem, BuiltinAction.DeleteWindow);
+        EnableFromRouter(QuitMenuItem, BuiltinAction.Quit);
+        RebuildOpenWindowMenu();
+    }
+
+    private void EnableFromRouter(MenuFlyoutItem item, BuiltinAction action) =>
+        item.IsEnabled = _commandRouter?.CanExecute(action) == true;
+
+    private void RebuildOpenWindowMenu()
+    {
+        OpenWindowMenu.Items.Clear();
+        OpenWindowMenu.IsEnabled = UiActionsEnabled();
+        foreach (var entry in _applicationHost.Windows)
+        {
+            var item = new MenuFlyoutItem { Text = entry.Name, Icon = OpenWindowCheck(entry.IsOpen) };
+            AutomationProperties.SetAutomationId(item, "open-window-row");
+            AutomationProperties.SetItemStatus(item, entry.IsOpen ? "Open" : string.Empty);
+            var windowId = entry.Id;
+            item.Click += (_, _) => RunFromAppMenu(() => SelectWindowFromMenuAsync(windowId), "Open window failed");
+            OpenWindowMenu.Items.Add(item);
+        }
+    }
+
+    private static FontIcon? OpenWindowCheck(bool open) => open ? new FontIcon { Glyph = "\uE73E" } : null;
+
+    // WinUI hands the focus back to the button when a menu is dismissed; an item that moved it elsewhere,
+    // or a dialog it opened, keeps it, and an item still running focuses its own target when it is done
+    private void ReturnFocusOnDismiss(Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase flyout, Control button) =>
+        flyout.Closed += (_, _) => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_bootstrapCancellation.IsCancellationRequested && !_menuItemRuns.AnyRunning(flyout)
+                && ReferenceEquals(FocusedElement(), button))
+                FocusActiveTerminal();
+        });
+
+    private async Task SelectWindowFromMenuAsync(Guid windowId)
+    {
+        if (!UiActionsEnabled())
+            return;
+        EnsureWindowCommandSucceeded(await _applicationHost.SelectWindowAsync(windowId));
+    }
+
+    private void RunAppMenuAction(BuiltinAction action) =>
+        RunFromAppMenu(() => _commandRouter is { } router ? router.ExecuteAsync(action) : Task.CompletedTask,
+            $"App menu {action} failed");
+
+    private void RunFromAppMenu(Func<Task> item, string failure) =>
+        ObserveTaskFault(_menuItemRuns.RunAsync(AppMenuFlyout, () => RunFromAppMenuAsync(item)), failure);
+
+    // a question or the keymap overlay can open over the wire under the open menu, and the chord path
+    // refuses then; a dialog gives the focus back to the menu button, so the item returns it to the
+    // terminal the way the other title-bar menus do
+    private async Task RunFromAppMenuAsync(Func<Task> item)
+    {
+        if (AnyPaletteOpen || AskOverlay.IsOpen || KeybindingsOverlay.IsOpen)
+            return;
+        await item();
+        FocusActiveTerminal();
     }
 
     private static FrameworkElement? FindDescendant(DependencyObject root, string name)
@@ -3881,8 +3988,16 @@ public sealed partial class MainWindow : Window
 
     private void OnQuickTerminalClick(object sender, RoutedEventArgs e) => ExecuteTitleBarAction(BuiltinAction.QuickTerminal);
 
+    private void OnNewWindowClick(object sender, RoutedEventArgs e) => RunAppMenuAction(BuiltinAction.NewWindow);
+
+    private void OnRenameWindowClick(object sender, RoutedEventArgs e) => RunAppMenuAction(BuiltinAction.RenameWindow);
+
+    private void OnDeleteWindowClick(object sender, RoutedEventArgs e) => RunAppMenuAction(BuiltinAction.DeleteWindow);
+
+    private void OnQuitClick(object sender, RoutedEventArgs e) => RunAppMenuAction(BuiltinAction.Quit);
+
     private void OnInstallCommandLineToolClick(object sender, RoutedEventArgs e) =>
-        ObserveTaskFault(RunInstallerAsync(InstallerCommands.InstallCommandLineToolId), "Install command line tool failed");
+        RunFromAppMenu(() => RunInstallerAsync(InstallerCommands.InstallCommandLineToolId), "Install command line tool failed");
 
     private void OnKeyboardShortcutsClick(object sender, RoutedEventArgs e) =>
         ObserveTaskFault(ToggleKeybindingsAsync(), "Keyboard shortcuts failed");
@@ -3945,13 +4060,13 @@ public sealed partial class MainWindow : Window
     }
 
     private void OnInstallAgentSkillClick(object sender, RoutedEventArgs e) =>
-        ObserveTaskFault(RunInstallerAsync(InstallerCommands.InstallAgentSkillId), "Install agent skill failed");
+        RunFromAppMenu(() => RunInstallerAsync(InstallerCommands.InstallAgentSkillId), "Install agent skill failed");
 
     private void OnInstallAgentStatusHooksClick(object sender, RoutedEventArgs e) =>
-        ObserveTaskFault(RunInstallerAsync(InstallerCommands.InstallAgentStatusHooksId), "Install agent status hooks failed");
+        RunFromAppMenu(() => RunInstallerAsync(InstallerCommands.InstallAgentStatusHooksId), "Install agent status hooks failed");
 
     private void OnAboutClick(object sender, RoutedEventArgs e) =>
-        ObserveTaskFault(ShowAboutAsync(), "About failed");
+        RunFromAppMenu(ShowAboutAsync, "About failed");
 
     private Task ShowAboutAsync() => _contentDialogs.RunAsync(async () =>
     {
@@ -4015,7 +4130,7 @@ public sealed partial class MainWindow : Window
             item.SetBinding(Microsoft.UI.Xaml.Automation.AutomationProperties.NameProperty,
                 new Microsoft.UI.Xaml.Data.Binding { Source = row, Path = new PropertyPath(nameof(row.AutomationName)) });
             var sessionId = recent.Id;
-            item.Click += (_, _) => ObserveTaskFault(SelectRecentSessionAsync(sessionId), "Recent session select failed");
+            item.Click += (_, _) => ObserveTaskFault(_menuItemRuns.RunAsync(RecentSessionsFlyout, () => SelectRecentSessionAsync(sessionId)), "Recent session select failed");
             RecentSessionsFlyout.Items.Add(item);
         }
     }
@@ -4041,7 +4156,7 @@ public sealed partial class MainWindow : Window
         var item = new MenuFlyoutItem { Text = command.Name, KeyboardAcceleratorTextOverride = command.Shortcut };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(item, automationId);
         var commandId = command.Id;
-        item.Click += (_, _) => ObserveTaskFault(RunCustomCommandFromMenuAsync(commandId), "Custom command failed");
+        item.Click += (_, _) => ObserveTaskFault(_menuItemRuns.RunAsync(CustomCommandsFlyout, () => RunCustomCommandFromMenuAsync(commandId)), "Custom command failed");
         return item;
     }
 

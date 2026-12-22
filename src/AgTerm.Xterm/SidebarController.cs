@@ -359,7 +359,8 @@ public sealed class SidebarController : IDisposable
 
         if (workspace.SessionIds.Count > 0)
         {
-            var request = DeleteWorkspaceConfirmation(workspace, graceUndo);
+            var request = SidebarConfirmationRequest.Delete(
+                SidebarConfirmationKind.DeleteWorkspace, workspace.Name, workspace.SessionIds.Count, graceUndo);
             if (!await _confirm(request)) return;
         }
 
@@ -532,23 +533,6 @@ public sealed class SidebarController : IDisposable
                 : "The sessions will close immediately and can be reopened from File > Open Recent.")
             + (hidden ? " Their hidden overlays close with them." : ""),
             "Close");
-    }
-
-    private static SidebarConfirmationRequest DeleteWorkspaceConfirmation(
-        WorkspaceDeleteSnapshot workspace, bool graceUndo)
-    {
-        var message = workspace.SessionIds.Count == 1
-            ? graceUndo
-                ? "This closes its session after a short undo window."
-                : "This closes its session immediately. You can reopen it from File > Open Recent."
-            : graceUndo
-                ? $"This closes {workspace.SessionIds.Count} sessions after a short undo window."
-                : $"This closes {workspace.SessionIds.Count} sessions immediately. You can reopen it from File > Open Recent.";
-        return new SidebarConfirmationRequest(
-            SidebarConfirmationKind.DeleteWorkspace,
-            $"Delete “{workspace.Name}”?",
-            message,
-            "Delete");
     }
 
     private sealed record SessionCloseSnapshot(Guid Id, string DisplayName, bool HasHiddenOverlay);
