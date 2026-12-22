@@ -170,11 +170,11 @@ public sealed class HtmlOverlayPage
     private async Task<(string? Result, string? Error)> AnswerAsync(HtmlBridgeMessage message)
     {
         if (!message.MainFrame) return (null, "requests from frames are refused");
-        var session = IsClosed ? null : await _store.SlotSessionAsync(Id);
-        if (session is null) return (null, "page closed");
+        var slot = IsClosed ? null : await _store.SlotAsync(Id);
+        if (slot is not { } place) return (null, "page closed");
         var body = Encoding.UTF8.GetBytes(message.Body);
         if (!IsJsonObject(body)) return (null, "invalid request");
-        var built = HtmlBridge.Request(body, new HtmlBridgePage(_bridge.Window, session.Value));
+        var built = HtmlBridge.Request(body, new HtmlBridgePage(_bridge.Window, place.Session, place.Pane));
         if (built.Request is not { } request) return (null, built.Error);
         if (_bridge.Dispatch is not { } dispatch) return (null, "control is unavailable");
         var response = await dispatch(request);

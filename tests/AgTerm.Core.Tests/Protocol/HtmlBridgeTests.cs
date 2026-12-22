@@ -4,8 +4,8 @@ using AgTerm.Core.Protocol;
 
 namespace AgTerm.Core.Tests.Protocol;
 
-// A page's message turned into the socket's request (upstream HtmlBridgeTests, 8cfd0a54). The port has no
-// zmx commands, no overlay jobs and no pane slots, so the refused commands and the pane cases are not here.
+// A page's message turned into the socket's request (upstream HtmlBridgeTests, 8cfd0a54 and c63e5158). The
+// port has no zmx commands and no overlay jobs, so the refused commands are not here.
 public class HtmlBridgeTests
 {
     private static readonly Guid Session = Guid.NewGuid();
@@ -47,6 +47,25 @@ public class HtmlBridgeTests
         var built = Request(json);
         Assert.Equal(SessionId, built.Target);
         Assert.Null(built.Args?.Window);
+    }
+
+    [Fact]
+    public void The_pane_is_filled_only_for_the_pages_own_overlay_commands()
+    {
+        var panePage = new HtmlBridgePage("W1", Session, AgTerm.Core.Model.OverlayPane.Right);
+        ControlRequest FromPane(string json) => HtmlBridge.Request(Encoding.UTF8.GetBytes(json), panePage).Request!;
+        foreach (var cmd in new[] { "session.overlay.close", "session.overlay.reload", "session.overlay.navigate",
+                                    "session.overlay.submit", "session.overlay.hide", "session.overlay.show",
+                                    "session.overlay.toggle", "session.overlay.resize" })
+        {
+            var built = FromPane($$"""{"cmd":"{{cmd}}"}""");
+            Assert.Equal(SessionId, built.Target);
+            Assert.Equal("right", built.Args?.Pane);
+        }
+        Assert.Null(FromPane("""{"cmd":"session.rename","args":{"name":"x"}}""").Args?.Pane);
+        Assert.Null(FromPane("""{"cmd":"session.overlay.close","target":"9C41"}""").Args?.Pane);
+        Assert.Null(FromPane("""{"cmd":"session.overlay.close","args":{"window":"W2"}}""").Args?.Pane);
+        Assert.Null(Request("""{"cmd":"session.overlay.close"}""").Args?.Pane);
     }
 
     [Fact]

@@ -2062,10 +2062,6 @@ public sealed partial class HeadlessControlActions : IControlActions
             // a hidden overlay still holds the slot; name it so the caller knows to show or close it
             if (store.SessionWithId(id) is { } hidden && hidden.OverlayHiddenOf(options.Pane))
                 return Err(OverlayVisibilityError.Hidden);
-            if (options.Pane is not null && options.Page is not null)
-                return Err(PaneOverlayError.PageUnsupported);
-            if (options.Pane is not null && PaneOverlaysUndrawable)
-                return Err(PaneOverlayError.Undrawable);
             // the control path is synchronous: a file on slow storage stalls the gate while it is read
             if (options.Page is HtmlSource.Image image)
                 return ImageProbe.Load(image.Path, out var failure) is { } probe
@@ -2109,9 +2105,9 @@ public sealed partial class HeadlessControlActions : IControlActions
             Navigation = options.Navigation, Javascript = options.Javascript, Browse = options.Browse,
             Persistent = options.Persistent, Chromeless = options.Chromeless,
         };
-        if (store.OpenHtmlOverlay(id, page, options.SizePercent, options.Points, options.BackgroundColor)
+        if (store.OpenHtmlOverlay(id, page, options.SizePercent, options.Points, options.BackgroundColor, options.Pane)
             is { } failure)
-            return Err(failure.Message());
+            return Err(failure.Message(options.Pane));
         if (options.Follow) store.SelectSession(id);
         return new ControlResponse
         {
@@ -2129,16 +2125,16 @@ public sealed partial class HeadlessControlActions : IControlActions
 
     private double _displayScale = 1;
 
-    /// <summary>Opens a probed picture. A panel the caller gave no size is sized once to the picture,
-    /// inside the session area at the display scale and page zoom; a later resize replaces it
-    /// (upstream openImageOverlay, #844). It reads nothing, so the control path's synchronous probe and
-    /// a click's off-gate one share it.</summary>
+    /// <summary>Opens a probed picture. A session-wide panel the caller gave no size is sized once to the
+    /// picture, inside the session area at the display scale and page zoom; a later resize replaces it
+    /// (upstream openImageOverlay, #844). A pane page fills its pane. It reads nothing, so the control
+    /// path's synchronous probe and a click's off-gate one share it.</summary>
     private ControlResponse OpenImageOverlay(AppStore store, Guid id, string path, ImageProbe probe,
                                              ControlSessionOverlayOpenOptions options)
     {
-        if (store.SessionWithId(id) is { OverlayHidden: true })
+        if (store.SessionWithId(id) is { } session && session.OverlayHiddenOf(options.Pane))
             return Err(OverlayVisibilityError.Hidden);
-        if (options.SizePercent is not null || !options.Points.IsEmpty)
+        if (options.Pane is not null || options.SizePercent is not null || !options.Points.IsEmpty)
             return OpenHtmlPage(store, id, new HtmlSource.Image(path), options);
         var points = ImagePage.Points(probe.Natural(DisplayScale), HtmlZoom, store.SessionWithId(id)?.HudMetrics?.Session);
         return OpenHtmlPage(store, id, new HtmlSource.Image(path),
@@ -2200,7 +2196,7 @@ public sealed partial class HeadlessControlActions : IControlActions
         {
             if (store.HtmlOverlayCommandFailure(id, pane) is { } failure) return Err(failure.Message());
             if (HtmlOverlayNavigator is not { } navigator) return Err(OverlayHtmlError.NotRealized);
-            return navigator(store.SessionWithId(id)!.HtmlOverlay!.Id, navigation) is { } error ? Err(error) : OkId(id);
+            return navigator(store.HtmlOverlayPage(id, pane)!.Id, navigation) is { } error ? Err(error) : OkId(id);
         });
 
     public ControlResponse CloseSessionOverlay(string? target, string? window, OverlayPane? pane)
@@ -2575,10 +2571,6 @@ public sealed partial class HeadlessControlActions : IControlActions
     /// none, which answers that persistent storage is not available. The live host shares one store
     /// across every window's actions.</summary>
     public PersistentBrowserStore? PersistentBrowser { get; set; }
-
-    /// <summary>Port only, for now: true on a host that cannot create pane overlay surfaces, which
-    /// refuses session.overlay.open --pane instead of taking a slot whose program never starts.</summary>
-    public bool PaneOverlaysUndrawable { get; set; }
 
     public ControlResponse ReloadGhosttyConfig() =>
         new() { Ok = true, Result = new ControlResult { Count = _configReload() } };

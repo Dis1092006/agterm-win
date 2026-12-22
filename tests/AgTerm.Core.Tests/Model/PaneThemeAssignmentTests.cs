@@ -36,6 +36,18 @@ public class PaneThemeAssignmentTests
     }
 
     [Fact]
+    public void A_pane_overlay_takes_its_workspace_theme()
+    {
+        var workspace = _store.AddWorkspace("w");
+        var session = Realized(_store.AddSession(workspace.Id, "C:\\")!, "main");
+        session.SetPaneOverlay(new PaneOverlay("top"), OverlayPane.Right);
+        session.SetPaneOverlaySurface(new SpySurface("right-overlay"), OverlayPane.Right);
+        _store.SetWorkspaceTheme(workspace.Id, "Nord");
+
+        Assert.Equal(new PaneThemeEntry(workspace.Id, "Nord"), PaneThemeAssignment.For(_store).Panes["right-overlay"]);
+    }
+
+    [Fact]
     public void A_workspace_without_a_theme_maps_its_panes_to_the_global_theme()
     {
         var workspace = _store.AddWorkspace("w");

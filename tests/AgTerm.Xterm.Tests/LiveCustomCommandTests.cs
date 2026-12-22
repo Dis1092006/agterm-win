@@ -369,6 +369,42 @@ public sealed class CustomCommandInvocationTests
         Assert.Equal("overlay pick", invocation.Environment["AGT_SELECTION"]);
     }
 
+    // upstream #343 CustomCommandRunner.sessionlessPane: a pane overlay names the pane it covers, even
+    // when the other pane has focus, and the scratch when one is up.
+    [Theory]
+    [InlineData(OverlayPane.Left, false, "left", "left-pane")]
+    [InlineData(OverlayPane.Right, false, "right", "right-pane")]
+    [InlineData(OverlayPane.Right, true, "scratch", "scratch-pane")]
+    public void A_hotkey_fired_in_a_pane_overlay_names_the_pane_it_covers(
+        OverlayPane covered, bool scratchActive, string pane, string paneId)
+    {
+        var store = TestStores.Scratch();
+        var workspace = store.AddWorkspace("Workspace");
+        var session = store.AddSession(workspace.Id, @"C:\left")!;
+        store.AddSession(workspace.Id, @"C:\other");
+        session.Surface = new FakeSurface("left-pane", "");
+        session.SplitSurface = new FakeSurface("right-pane", "");
+        session.HasSplit = true;
+        session.SplitFocused = covered == OverlayPane.Left;
+        session.ScratchSurface = new FakeSurface("scratch-pane", "");
+        session.ScratchActive = scratchActive;
+        session.SetPaneOverlay(new PaneOverlay("top"), covered);
+        session.SetPaneOverlaySurface(new FakeSurface("pane-overlay", ""), covered);
+        var (command, keymap, window) = SessionRunSetup();
+
+        var invocation = CustomCommandInvocationResolver.Resolve(
+            store,
+            keymap,
+            new(command.Id, CustomCommandSource.Hotkey, PaneId: "pane-overlay", HotkeyGeneration: 1,
+                Selection: "overlay pick"),
+            window)!;
+
+        Assert.Equal(session.Id, invocation.SessionId);
+        Assert.Equal(pane, invocation.Environment["AGT_PANE"]);
+        Assert.Equal(paneId, invocation.Environment["AGT_PANE_ID"]);
+        Assert.Equal("overlay pick", invocation.Environment["AGT_SELECTION"]);
+    }
+
     [Fact]
     public void A_request_for_a_session_runs_against_it_not_the_active_one()
     {

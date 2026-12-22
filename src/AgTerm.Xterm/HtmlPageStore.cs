@@ -12,8 +12,9 @@ public interface IHtmlPageStore
     /// <summary>Closes the overlay showing the page, as its close button does; nothing when no slot shows it.</summary>
     void Close(Guid id);
 
-    /// <summary>The session whose slot shows the page now, or null when none does.</summary>
-    Task<Guid?> SlotSessionAsync(Guid id);
+    /// <summary>The session and the pane (null for the session-wide slot) whose slot shows the page now, or
+    /// null when none does.</summary>
+    Task<(Guid Session, OverlayPane? Pane)?> SlotAsync(Guid id);
 }
 
 /// <summary>Writes into a store the caller already holds.</summary>
@@ -25,7 +26,10 @@ public sealed class DirectHtmlPageStore(AppStore store) : IHtmlPageStore
 
     public void Close(Guid id) => store.CloseHtmlOverlay(id);
 
-    public Task<Guid?> SlotSessionAsync(Guid id) => Task.FromResult(store.HtmlOverlaySlot(id)?.Id);
+    public Task<(Guid Session, OverlayPane? Pane)?> SlotAsync(Guid id) => Task.FromResult(Slot(store, id));
+
+    internal static (Guid Session, OverlayPane? Pane)? Slot(AppStore store, Guid id) =>
+        store.HtmlOverlaySlot(id) is { } slot ? (slot.Session.Id, slot.Pane) : null;
 }
 
 /// <summary>
@@ -55,10 +59,10 @@ public sealed class LiveHtmlPageStore(ILiveStoreCoordinator coordinator, Action<
     public void Close(Guid id) => Enqueue(store => store.CloseHtmlOverlay(id));
 
     // after the writes made so far, so a page that just moved is read where it went
-    public async Task<Guid?> SlotSessionAsync(Guid id)
+    public async Task<(Guid Session, OverlayPane? Pane)?> SlotAsync(Guid id)
     {
         await Flushed.ConfigureAwait(false);
-        return await coordinator.ReadAsync(store => store.HtmlOverlaySlot(id)?.Id).ConfigureAwait(false);
+        return await coordinator.ReadAsync(store => DirectHtmlPageStore.Slot(store, id)).ConfigureAwait(false);
     }
 
     private void Enqueue(Action<AppStore> mutate)

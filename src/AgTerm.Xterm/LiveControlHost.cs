@@ -265,7 +265,6 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
         Host.Actions.StatusReset = _notificationSettings.EffectiveStatusReset;
         Host.Actions.HtmlOverlayNavigator = NavigateHtmlOverlay;
         Host.Actions.CloseGraceUndoEnabled = _notificationSettings.CloseGraceUndoEnabled ?? true;
-        Host.Actions.PaneOverlaysUndrawable = true;
         _storeCoordinator = new LiveStoreCoordinator(Host, options.IsUiThread, ReconcileSurfacesLocked);
         HtmlPages = new LiveHtmlPageStore(_storeCoordinator, options.Log);
         _coordinator = new LiveSurfaceCoordinator(
@@ -300,6 +299,11 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
                 else if (request.Kind == LiveSurfaceKind.Overlay && request.SessionId is { } overlaySessionId)
                 {
                     BindOverlay(overlaySessionId, paneSurface);
+                }
+                else if (request.Kind is LiveSurfaceKind.OverlayLeft or LiveSurfaceKind.OverlayRight
+                         && request.SessionId is { } paneOverlaySessionId)
+                {
+                    BindPaneOverlay(paneOverlaySessionId, paneSurface);
                 }
                 else if (request.Kind == LiveSurfaceKind.Quick)
                 {
@@ -420,6 +424,9 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
                     session.OverlaySurface = null;
                     overlay?.Teardown();
                 }
+
+                foreach (var pane in session.OpenPaneOverlays)
+                    store.ClosePaneOverlay(session.Id, pane);
             }
 
             if (_options.QuickTerminal is null)
@@ -509,6 +516,8 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
             if (session.SplitSurface?.PaneToken == paneToken) return session.HtmlHidesTerminal(StatusPane.Right);
             if (session.ScratchSurface?.PaneToken == paneToken) return session.HtmlHidesTerminal(StatusPane.Scratch);
             if (session.OverlaySurface?.PaneToken == paneToken) return false;
+            if (session.PaneOverlaySurface(OverlayPane.Left)?.PaneToken == paneToken) return false;
+            if (session.PaneOverlaySurface(OverlayPane.Right)?.PaneToken == paneToken) return false;
         }
         return store.ActiveSession?.TopmostHtmlOverlay is not null;
     }
@@ -519,7 +528,11 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
             return null;
         foreach (var session in store.Workspaces.SelectMany(workspace => workspace.Sessions))
         {
-            foreach (var surface in new[] { session.Surface, session.SplitSurface, session.ScratchSurface, session.OverlaySurface })
+            foreach (var surface in new[]
+                     {
+                         session.Surface, session.SplitSurface, session.ScratchSurface, session.OverlaySurface,
+                         session.PaneOverlaySurface(OverlayPane.Left), session.PaneOverlaySurface(OverlayPane.Right),
+                     })
             {
                 if (surface?.PaneToken == paneToken)
                     return surface;
@@ -801,6 +814,15 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
                     matches++;
                     targetSession = session;
                     targetSplitFocused = true;
+                }
+
+                // a click on a pane overlay focuses the pane it covers (upstream makeOverlaySurface onFocus)
+                foreach (var pane in session.OpenPaneOverlays)
+                {
+                    if (session.PaneOverlaySurface(pane)?.PaneToken != paneId) continue;
+                    matches++;
+                    targetSession = session;
+                    targetSplitFocused = pane == OverlayPane.Right;
                 }
             }
 
@@ -1656,6 +1678,23 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
                 session.OverlaySurface = null;
                 overlaySurface.Teardown();
             }
+
+            foreach (var pane in Enum.GetValues<OverlayPane>())
+            {
+                var paneKind = pane == OverlayPane.Left ? LiveSurfaceKind.OverlayLeft : LiveSurfaceKind.OverlayRight;
+                // a page slot runs no program, so it gets no terminal
+                if (session.PaneOverlay(pane) is { Html: null })
+                {
+                    // a pane no host lays out starts its overlay when it comes back on screen
+                    if (session.PaneOverlayHosted(pane, Host.Store.ZoomClaim))
+                        ReserveIfMissing(coordinator, session, paneKind, session.PaneOverlaySurface(pane));
+                }
+                else if (session.PaneOverlaySurface(pane) is { } paneOverlaySurface)
+                {
+                    session.SetPaneOverlaySurface(null, pane);
+                    paneOverlaySurface.Teardown();
+                }
+            }
         }
 
         if (_options.QuickTerminal is null && Host.Actions.Quick.Visible && Host.Actions.Quick.Surface is null)
@@ -1825,6 +1864,20 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
                 sessionId = session.Id;
                 break;
 
+            case LiveSurfaceKind.OverlayLeft or LiveSurfaceKind.OverlayRight:
+                if (session.PaneOverlay(kind == LiveSurfaceKind.OverlayLeft ? OverlayPane.Left : OverlayPane.Right)
+                    is not { } paneOverlay)
+                {
+                    return null;
+                }
+
+                var paneComspec = Environment.GetEnvironmentVariable("COMSPEC") ?? "cmd.exe";
+                argv = WindowsCommandLine.CmdShellArgv(paneComspec, paneOverlay.Command);
+                commandLine = WindowsCommandLine.ForCmdShell(paneComspec, paneOverlay.Command);
+                cwd = paneOverlay.Cwd ?? session.EffectiveCwd;
+                sessionId = session.Id;
+                break;
+
             default:
                 throw new NotSupportedException($"Unsupported surface kind: {kind}");
         }
@@ -1858,7 +1911,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
         var windowId = Host.WindowId;
         var workspaceId = Host.Store.WorkspaceForSession(sessionId)?.Id;
         var socketPath = AdvertisedSocketPath;
-        // The overlay is a session surface but not a pane: no AGTERM_PANE, no AGTERM_PANE_ID.
+        // An overlay, session or pane, is a session surface but not a pane: no AGTERM_PANE, no AGTERM_PANE_ID.
         StatusPane? pane = kind switch
         {
             LiveSurfaceKind.Main => StatusPane.Left,
@@ -2256,6 +2309,61 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
             ReconcileSurfacesLocked();
         });
 
+    private void BindPaneOverlay(Guid sessionId, XtermPaneSurface surface)
+    {
+        void NoteActivity() => _ = _options.UserKeystrokeScheduler(() => Host.RunLocked(() =>
+        {
+            if (Volatile.Read(ref _shutdownStarted) == 0
+                && Store.SessionWithId(sessionId)?.PaneOverlayRole(surface) is not null)
+                Store.NoteUserActivity();
+        }));
+        surface.Pane.Terminal.UserKeystroke += _ => NoteActivity();
+        surface.Pane.Terminal.LayoutStepRequested += (_, _) => NoteActivity();
+        _ = ClosePaneOverlayOnExitAsync(sessionId, surface);
+    }
+
+    /// <summary>Records a pane overlay's exit status and closes it, or holds it on the exit prompt
+    /// with --wait. Each step reads the pane from the slot the surface sits in now: a promote moves
+    /// a right pane overlay into the left slot (upstream makeOverlaySurface livePane).</summary>
+    private async Task ClosePaneOverlayOnExitAsync(Guid sessionId, XtermPaneSurface surface)
+    {
+        int exitCode;
+        try
+        {
+            exitCode = await surface.Pane.Exited.ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            return;
+        }
+
+        if (Volatile.Read(ref _shutdownStarted) != 0) return;
+
+        var holds = false;
+        Host.RunLocked(() =>
+        {
+            if (Volatile.Read(ref _shutdownStarted) != 0) return;
+            var live = Host.Store.SessionWithId(sessionId);
+            if (live?.PaneOverlayRole(surface) is not { } pane) return;
+            Host.Store.RecordPaneOverlayExit(live.Id, pane, exitCode);
+            holds = live.PaneOverlay(pane)!.Wait;
+            if (!holds) Host.Store.ClosePaneOverlay(live.Id, pane);
+            ReconcileSurfacesLocked();
+        });
+
+        if (holds && await OverlayReleasedByKeystrokeAsync(surface, exitCode).ConfigureAwait(false))
+        {
+            Host.RunLocked(() =>
+            {
+                if (Volatile.Read(ref _shutdownStarted) != 0) return;
+                var live = Host.Store.SessionWithId(sessionId);
+                if (live?.PaneOverlayRole(surface) is not { } pane) return;
+                Host.Store.ClosePaneOverlay(live.Id, pane);
+                ReconcileSurfacesLocked();
+            });
+        }
+    }
+
     private async Task CloseQuickOnExitAsync(XtermPaneSurface surface)
     {
         try
@@ -2381,6 +2489,8 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
                 AddSurface(session.SplitSurface);
                 AddSurface(session.ScratchSurface);
                 AddSurface(session.OverlaySurface);
+                AddSurface(session.PaneOverlaySurface(OverlayPane.Left));
+                AddSurface(session.PaneOverlaySurface(OverlayPane.Right));
 
                 if (session.Surface is IScrollbackSurface main)
                     scrollbackTargets.Add((session.Id, StatusPane.Left, main));

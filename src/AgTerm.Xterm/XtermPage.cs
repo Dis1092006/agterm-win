@@ -362,6 +362,10 @@ public sealed class XtermPage
     /// the rect of a single shown pane, whose role only the caller can tell from the token.</summary>
     public event Action<string, Core.Model.HudSessionMetrics, Core.Model.HudRect?>? HudMetricsReceived;
 
+    /// <summary>Where the page draws each pane of the layout it shows, so the window can lay a pane's page
+    /// over that pane. Empty when it shows no panes: the dashboard, or nothing. Posted when they move.</summary>
+    public event Action<IReadOnlyList<PaneRect>>? PaneRectsReceived;
+
     public event Action<string>? DashboardHighlighted;
 
     public event Action<string>? DashboardActivated;
@@ -609,6 +613,21 @@ public sealed class XtermPage
         return rect is null || value is not null;
     }
 
+    // the whole report or nothing: a pane left out would read as a pane the page does not show
+    private static IReadOnlyList<PaneRect>? PaneRectsFrom(IReadOnlyList<PaneRectMessage>? panes)
+    {
+        if (panes is null) return null;
+        var rects = new List<PaneRect>(panes.Count);
+        foreach (var pane in panes)
+        {
+            if (pane is not { PaneId: { Length: > 0 } id, X: { } x, Y: { } y }
+                || !double.IsFinite(x) || !double.IsFinite(y) || !IsExtent(pane.Width) || !IsExtent(pane.Height))
+                return null;
+            rects.Add(new PaneRect(id, x, y, pane.Width!.Value, pane.Height!.Value));
+        }
+        return rects;
+    }
+
     private void OnMessage(string json)
     {
         BridgeMessage? msg;
@@ -696,6 +715,12 @@ public sealed class XtermPage
             // no _terminals check: the window maps the token to a session and drops one it does not know
             if (msg.PaneId is { Length: > 0 } hudPaneId && HudMetricsFrom(msg) is { } measured)
                 HudMetricsReceived?.Invoke(hudPaneId, measured.Metrics, measured.SinglePane);
+            return;
+        }
+        if (msg?.Type == "paneRects")
+        {
+            if (PaneRectsFrom(msg.Panes) is { } rects)
+                PaneRectsReceived?.Invoke(rects);
             return;
         }
         if (msg?.Type == "pasteRequested")
@@ -874,6 +899,17 @@ internal sealed record BridgeMessage
     [JsonPropertyName("left")] public HudRectMessage? Left { get; init; }
     [JsonPropertyName("right")] public HudRectMessage? Right { get; init; }
     [JsonPropertyName("pane")] public HudRectMessage? Pane { get; init; }
+    [JsonPropertyName("panes")] public IReadOnlyList<PaneRectMessage>? Panes { get; init; }
+}
+
+/// <summary>One pane's place in the page's paneRects message, in CSS pixels.</summary>
+internal sealed record PaneRectMessage
+{
+    [JsonPropertyName("paneId")] public string? PaneId { get; init; }
+    [JsonPropertyName("x")] public double? X { get; init; }
+    [JsonPropertyName("y")] public double? Y { get; init; }
+    [JsonPropertyName("width")] public double? Width { get; init; }
+    [JsonPropertyName("height")] public double? Height { get; init; }
 }
 
 /// <summary>A width and height in CSS pixels from the page's hudMetrics message.</summary>

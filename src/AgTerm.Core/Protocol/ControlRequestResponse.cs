@@ -256,12 +256,6 @@ public static class PaneOverlayError
     public const string SizePercentConflict = "session.overlay.open: --pane is mutually exclusive with --size-percent";
     public const string ResizeUnsupported = "session.overlay.resize: --pane is not supported (pane overlays are always full)";
     public const string PointsConflict = "session.overlay.open: --pane is mutually exclusive with --width/--height";
-
-    /// <summary>Port only, for now: a pane takes a program, not yet a page.</summary>
-    public const string PageUnsupported = "session.overlay.open: --pane takes a program only, not a page";
-
-    /// <summary>Port only, for now: the live app does not draw a pane overlay yet.</summary>
-    public const string Undrawable = "session.overlay.open: --pane is not supported by agterm-win yet";
 }
 
 /// <summary>Error strings for a page in the overlay slot (upstream OverlayHtmlError, 11fe64eb).

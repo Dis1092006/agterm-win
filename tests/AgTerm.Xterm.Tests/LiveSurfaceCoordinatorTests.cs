@@ -415,6 +415,72 @@ public sealed class LiveSurfaceCoordinatorTests : IDisposable
         Assert.Same(fake, ready);
     }
 
+    [Theory]
+    [InlineData(LiveSurfaceKind.OverlayLeft, OverlayPane.Left)]
+    [InlineData(LiveSurfaceKind.OverlayRight, OverlayPane.Right)]
+    public async Task Coordinator_commits_a_pane_overlay_surface_into_its_pane_slot(
+        LiveSurfaceKind kind, OverlayPane pane)
+    {
+        using var host = BuildHost();
+        var scopes = new LiveDispatchScopeFactory();
+        var sessionId = host.Store.ActiveSession!.Id;
+        var openerTcs = new TaskCompletionSource<IHeadlessSurface>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        using var coordinator = BuildCoordinator(host, scopes, (_, _) => openerTcs.Task);
+
+        PendingTerminalSurface? pending = null;
+        using var scope = scopes.Begin();
+        host.RunLocked(() =>
+        {
+            pending = coordinator.Reserve(new SurfaceOpenRequest(sessionId, kind, DefaultOptions(_stateDir)));
+            Assert.Same(pending, host.Store.SessionWithId(sessionId)!.PaneOverlaySurface(pane));
+        });
+        var completeTask = scope.CompleteAsync(CancellationToken.None);
+        var fake = new FakeSurface { PaneToken = "pane-overlay" };
+        openerTcs.TrySetResult(fake);
+        await completeTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+        ITerminalSurface? slotAfter = null;
+        host.RunLocked(() => slotAfter = host.Store.SessionWithId(sessionId)!.PaneOverlaySurface(pane));
+        Assert.Same(fake, slotAfter);
+    }
+
+    // A promote moves the pane overlay with its starting terminal; the terminal lands in the new slot.
+    [Fact]
+    public async Task Coordinator_commits_a_pane_overlay_into_the_slot_a_promote_moved_it_to()
+    {
+        using var host = BuildHost();
+        var scopes = new LiveDispatchScopeFactory();
+        var sessionId = host.Store.ActiveSession!.Id;
+        var openerTcs = new TaskCompletionSource<IHeadlessSurface>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        using var coordinator = BuildCoordinator(host, scopes, (_, _) => openerTcs.Task);
+
+        using var scope = scopes.Begin();
+        host.RunLocked(() =>
+        {
+            var session = host.Store.SessionWithId(sessionId)!;
+            session.SetPaneOverlay(new PaneOverlay("top"), OverlayPane.Right);
+            coordinator.Reserve(new SurfaceOpenRequest(sessionId, LiveSurfaceKind.OverlayRight, DefaultOptions(_stateDir)));
+            session.PromotePaneOverlay();
+        });
+        var completeTask = scope.CompleteAsync(CancellationToken.None);
+        var fake = new FakeSurface { PaneToken = "moved-overlay" };
+        openerTcs.TrySetResult(fake);
+        await completeTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+        ITerminalSurface? left = null, right = null;
+        host.RunLocked(() =>
+        {
+            var session = host.Store.SessionWithId(sessionId)!;
+            left = session.PaneOverlaySurface(OverlayPane.Left);
+            right = session.PaneOverlaySurface(OverlayPane.Right);
+        });
+        Assert.Same(fake, left);
+        Assert.Null(right);
+        Assert.Equal(0, fake.TeardownCount);
+    }
+
     [Fact]
     public async Task Coordinator_successful_commit_notifies_sidebar_after_surface_transition()
     {

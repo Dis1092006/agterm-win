@@ -299,17 +299,30 @@ public sealed partial class Session
     /// <summary>Whether a program or a page occupies the overlay slot.</summary>
     public bool CoverOverlayActive => ProgramOverlayActive || HtmlOverlayActive;
 
-    /// <summary>Whether the slot pane scopes holds a page. The port has only the session-wide slot.</summary>
-    public bool HtmlCovers(OverlayPane? pane) => pane is null && HtmlOverlayActive;
+    /// <summary>Whether the slot pane scopes holds a page: the session-wide slot for null, else that pane's.</summary>
+    public bool HtmlCovers(OverlayPane? pane) => pane is { } p ? PaneOverlayIsHtml(p) : HtmlOverlayActive;
 
     /// <summary>Whether a page covers the terminal a --pane font command addresses: the session-wide
-    /// page covers both split panes and a shown scratch. The port has no pane pages.</summary>
-    public bool HtmlHidesTerminal(StatusPane? pane) =>
-        pane == StatusPane.Scratch ? HtmlOverlayVisible && ScratchActive : HtmlOverlayVisible;
+    /// page covers both split panes and a shown scratch; a pane page covers its own pane only.</summary>
+    public bool HtmlHidesTerminal(StatusPane? pane) => pane switch
+    {
+        StatusPane.Scratch => HtmlOverlayVisible && ScratchActive,
+        StatusPane.Right => HtmlOverlayVisible || PaneOverlayVisible(OverlayPane.Right) && PaneOverlayIsHtml(OverlayPane.Right),
+        _ => HtmlOverlayVisible || PaneOverlayVisible(OverlayPane.Left) && PaneOverlayIsHtml(OverlayPane.Left),
+    };
 
     /// <summary>The page that takes the keyboard when focus returns to this session; null when a
-    /// terminal is on top. The port has only the session-wide page, which sits above everything.</summary>
-    public HtmlOverlay? TopmostHtmlOverlay => HtmlOverlayVisible ? HtmlOverlay : null;
+    /// terminal is on top: the session-wide page, else the page over the focused pane unless a program
+    /// overlay or the scratch sits above it.</summary>
+    public HtmlOverlay? TopmostHtmlOverlay
+    {
+        get
+        {
+            if (HtmlOverlayVisible) return HtmlOverlay;
+            if (ProgramOverlayVisible || ScratchActive) return null;
+            return FocusedOverlayPane is { } pane ? PaneOverlay(pane)?.Html : null;
+        }
+    }
 
     /// <summary>Whether the scratch terminal is shown on top of this session. Never persisted.</summary>
     public bool ScratchActive { get; set; }
