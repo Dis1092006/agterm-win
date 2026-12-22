@@ -572,7 +572,18 @@ public sealed class AgentResumeInstallerTests : IDisposable
     // The wrapper as an agent runs it.
 
     private (int Code, string Output, string Error) InvokeWrapper(string payload, bool inside,
-        string verb = "start", string? temporary = null)
+        string verb = "start", string? temporary = null, string? capture = null, string? random = null)
+    {
+        using var child = StartWrapper(payload, inside, verb, temporary, capture, random: random);
+        var output = child.StandardOutput.ReadToEnd();
+        var error = child.StandardError.ReadToEnd();
+        child.WaitForExit();
+        return (child.ExitCode, output, error);
+    }
+
+    // an empty temporary removes TEMP from the hook's environment
+    private Process StartWrapper(string payload, bool inside, string verb = "start", string? temporary = null,
+        string? capture = null, string? hold = null, string? random = null)
     {
         var process = new ProcessStartInfo("cmd.exe")
         {
@@ -583,11 +594,14 @@ public sealed class AgentResumeInstallerTests : IDisposable
         };
         foreach (var arg in new[] { "/d", "/c", "call", Wrapper, "claude", verb })
             process.ArgumentList.Add(arg);
-        process.Environment["AGTERM_CAPTURE"] = Path.Join(_root, "capture.txt");
+        process.Environment["AGTERM_CAPTURE"] = capture ?? Path.Join(_root, "capture.txt");
         process.Environment["AGTERM_SESSION_ID"] = inside ? "ABC" : "";
         process.Environment.Remove("AGTERMCTL");
-        if (temporary is not null) process.Environment["TEMP"] = temporary;
-        using var child = Process.Start(process)!;
+        if (temporary == "") process.Environment.Remove("TEMP");
+        else if (temporary is not null) process.Environment["TEMP"] = temporary;
+        if (hold is not null) process.Environment["AGTERM_HOLD"] = hold;
+        if (random is not null) process.Environment["RANDOM"] = random;
+        var child = Process.Start(process)!;
         try
         {
             child.StandardInput.Write(payload);
@@ -598,10 +612,76 @@ public sealed class AgentResumeInstallerTests : IDisposable
             // the wrapper does not read stdin itself, so with a tool that does not read it either cmd
             // can exit before the write and the pipe is already closed
         }
-        var output = child.StandardOutput.ReadToEnd();
-        var error = child.StandardError.ReadToEnd();
-        child.WaitForExit();
-        return (child.ExitCode, output, error);
+        return child;
+    }
+
+    private static string NoisyHoldingTool => SameSecondHooks.HoldingTool.Replace("@echo off\r\n", "", StringComparison.Ordinal);
+
+    [Fact]
+    public void AHookThatDrawsTheNameOfARunningHookCapturesUnderItsNextName()
+    {
+        FakeTool(NoisyHoldingTool);
+        var temporary = Directory.CreateDirectory(Path.Join(_root, "temp")).FullName;
+        var firstCapture = Path.Join(_root, "first.txt");
+        var secondCapture = Path.Join(_root, "second.txt");
+        var release = Path.Join(_root, "release");
+
+        using var first = StartWrapper("{}", inside: true, temporary: temporary, capture: firstCapture, hold: release,
+            random: SameSecondHooks.SameRandom);
+        try
+        {
+            SameSecondHooks.WaitUntilExists(firstCapture);
+            Assert.Equal((0, "", ""), InvokeWrapper("{}", inside: true, temporary: temporary, capture: secondCapture,
+                random: SameSecondHooks.SameRandom));
+            Assert.Contains("agent-hook resume \"claude\" \"start\"", File.ReadAllText(secondCapture));
+            Assert.Contains("tool stderr", File.ReadAllText(Log));
+        }
+        finally
+        {
+            File.WriteAllText(release, "");
+            first.WaitForExit();
+        }
+        Assert.Empty(Directory.EnumerateFileSystemEntries(temporary));
+    }
+
+    [Fact]
+    public void AHookThatFindsEveryNameTakenRunsTheToolWithoutCapture()
+    {
+        FakeTool(NoisyHoldingTool);
+        var temporary = Directory.CreateDirectory(Path.Join(_root, "temp")).FullName;
+        foreach (var name in SameSecondHooks.AllNames("agterm-resume"))
+            Directory.CreateDirectory(Path.Join(temporary, name));
+
+        Assert.Equal((0, "", ""), InvokeWrapper("{}", inside: true, temporary: temporary,
+            random: SameSecondHooks.SameRandom));
+
+        Assert.Contains("agent-hook resume \"claude\" \"start\"", File.ReadAllText(Path.Join(_root, "capture.txt")));
+        Assert.False(File.Exists(Log));
+        Assert.Equal(20, Directory.EnumerateFileSystemEntries(temporary).Count());
+    }
+
+    [Fact]
+    public void WithoutATemporaryDirectoryTheToolRunsWithoutCapture()
+    {
+        FakeTool(NoisyHoldingTool);
+
+        Assert.Equal((0, "", ""), InvokeWrapper("{}", inside: true, temporary: ""));
+
+        Assert.Contains("agent-hook resume \"claude\" \"start\"", File.ReadAllText(Path.Join(_root, "capture.txt")));
+        Assert.False(File.Exists(Log));
+    }
+
+    [TemporaryAclFact]
+    public void ATemporaryDirectoryThatTakesNoFilesRunsTheToolWithoutCapture()
+    {
+        FakeTool(NoisyHoldingTool);
+        var temporary = SameSecondHooks.WithoutFileCreation(Path.Join(_root, "no files"));
+
+        Assert.Equal((0, "", ""), InvokeWrapper("{}", inside: true, temporary: temporary));
+
+        Assert.Contains("agent-hook resume \"claude\" \"start\"", File.ReadAllText(Path.Join(_root, "capture.txt")));
+        Assert.False(File.Exists(Log));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(temporary));
     }
 
     private string FakeTool(string body)
