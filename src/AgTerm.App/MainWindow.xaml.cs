@@ -1572,9 +1572,15 @@ public sealed partial class MainWindow : Window
         if (_acceptedPaneId != paneId)
         {
             SetAcceptedPane(paneId);
-            FocusActiveTerminal();
+            // a click on a pane page focuses its pane; the page keeps the keys it took
+            if (!PanePageHoldsFocus(paneId))
+                FocusActiveTerminal();
         }
     }
+
+    private bool PanePageHoldsFocus(string paneId) =>
+        HtmlOverlayPanel.FocusedPage(FocusedElement()) is { } id
+        && _shownPanePages.TryGetValue(id, out var placed) && placed.Page.PaneId == paneId;
 
     private void SetAcceptedPane(string? paneId)
     {
@@ -2013,7 +2019,14 @@ public sealed partial class MainWindow : Window
         HtmlOverlayPanel.StripPressed += FocusActiveTerminal;
         _pageKeyboard = new HtmlPageKeyboardHook(WinRT.Interop.WindowNative.GetWindowHandle(this), IsPageAppChord,
             () => _switcher.IsActive, OnPageKey);
-        HtmlOverlayPanel.PageFocusChanged += () => DispatcherQueue.TryEnqueue(RefreshPageKeyboard);
+        HtmlOverlayPanel.PageFocusChanged += () => DispatcherQueue.TryEnqueue(() =>
+        {
+            RefreshPageKeyboard();
+            // upstream HtmlOverlayPage webView.onFocus: a page on a pane focuses the pane it covers
+            if (HtmlOverlayPanel.FocusedPage(FocusedElement()) is { } id && _shownPanePages.ContainsKey(id))
+                ObserveTaskFault(host.StoreCoordinator.MutateAsync(store => store.FocusHtmlOverlayPane(id)),
+                                 "Pane page focus failed");
+        });
     }
 
     /// <summary>The page's keys reach the window only through the hook, and only while a page has them.</summary>

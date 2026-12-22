@@ -48,6 +48,6 @@ The part is split in two PRs, as P1b was: P1c-1 is the part the headless host ca
 
 ### P1c-2: pages on a pane in the live app (done)
 
-- The window draws the page over its pane only, in a web view of its own. The terminal page reports the rectangle of each pane it lays out, and the page's frame follows it.
+- The window draws the page over its pane only, in a web view of its own. The terminal page reports the rectangle of each pane it lays out, and the page's frame follows it. A click on the page focuses its pane.
 - The page hides while a program over the session, a full session page, the scratch terminal or the dashboard is up. While a pane is zoomed, only the page on the zoomed pane shows.
 - The live app stops refusing a page on a pane.

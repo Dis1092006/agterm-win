@@ -776,7 +776,8 @@ All are read-only projections of GUI state.
   `--navigation`. There is no Close button then: Alt+W, while the page or its session has the keyboard,
   a `data-agterm="session.overlay.close"` button of its own, or `overlay close` closes it.
   A page takes no `COMMAND` or `--wait`. `--pane left|right` puts the page over that split pane only and
-  leaves the sibling pane live, as with a program; it takes no `--size-percent` or `--width`/`--height`.
+  leaves the sibling pane live, as with a program; a click on the page focuses that pane. It takes no
+  `--size-percent` or `--width`/`--height`.
   The page on a pane hides while a program over the session, a full session page, the scratch terminal
   or the dashboard is up. Returns the session id and `result.pageID`, the page's
   own id. With `--block` the command waits for the page to answer and prints its outcome as JSON:
