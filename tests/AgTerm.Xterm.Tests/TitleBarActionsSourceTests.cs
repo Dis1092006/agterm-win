@@ -52,6 +52,17 @@ public sealed class TitleBarActionsSourceTests
         Assert.Contains("Opening=\"OnAppMenuFlyoutOpening\"", button, StringComparison.Ordinal);
     }
 
+    // as upstream's title bar and Windows Terminal: Settings is in the menu and on its chords only
+    [Fact]
+    public void Title_bar_has_no_settings_button()
+    {
+        var xaml = Source("MainWindow.xaml");
+
+        Assert.DoesNotContain("settings-button", xaml, StringComparison.Ordinal);
+        Assert.Equal(1, Count(xaml, "Click=\"OnSettingsClick\""));
+        Assert.Contains("Click=\"OnSettingsClick\"", AppMenuFlyout(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void App_menu_holds_the_window_group_settings_help_and_quit_in_order()
     {

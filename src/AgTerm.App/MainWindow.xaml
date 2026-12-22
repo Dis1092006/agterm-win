@@ -265,14 +265,6 @@
                                             Opening="OnCustomCommandsFlyoutOpening" />
                             </Button.Flyout>
                         </Button>
-
-                        <Button Style="{StaticResource TitleBarActionButtonStyle}"
-                                AutomationProperties.Name="Settings"
-                                AutomationProperties.AutomationId="settings-button"
-                                ToolTipService.ToolTip="Settings (Alt+, or Ctrl+,)"
-                                Click="OnSettingsClick">
-                            <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE713;" FontSize="14" />
-                        </Button>
                         <!-- stands in for upstream's macOS menu bar. MainWindow sets the installer item texts
                              from InstallerCommands, which the palette and the skill text also use -->
                         <Button x:Name="AppMenuButton"
