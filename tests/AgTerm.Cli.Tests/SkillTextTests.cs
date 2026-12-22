@@ -75,6 +75,16 @@ public class SkillTextTests
     }
 
     [Fact]
+    public void Skill_names_the_quit_action_and_what_it_keeps()
+    {
+        var reference = ReadSkill("reference.md");
+        var names = reference[reference.IndexOf("Built-in action names for `map`", StringComparison.Ordinal)..];
+        names = names[..names.IndexOf("## config", StringComparison.Ordinal)];
+        Assert.Contains("`quit` (no default chord)", names);
+        Assert.Contains("`quit`", ReadSkill("SKILL.md"));
+    }
+
+    [Fact]
     public void Ask_documents_the_choice_list_and_its_answer()
     {
         var skill = ReadSkill("SKILL.md");

@@ -63,7 +63,7 @@ public sealed class SkillInstallReport
                 lines.Add($"  • {entry.Agent}: {entry.Detail}");
             lines.Add("");
             lines.Add("The agent uses it automatically when you ask it to control agterm. It drives the "
-                + "app via the agtermctl CLI, so install that too if you haven't: Help ▸ "
+                + "app via the agtermctl CLI, so install that too if you haven't: Menu (⌄) ▸ Help ▸ "
                 + InstallerCommands.InstallCommandLineTool);
             lines.Add("");
             lines.Add("Use this install or the agterm plugin, not both. With both, the agent loads two copies of "

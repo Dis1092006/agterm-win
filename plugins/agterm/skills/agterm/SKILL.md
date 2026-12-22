@@ -69,7 +69,7 @@ daemon that already holds the wrong values.
 ## Running agtermctl
 
 `agtermctl.exe` ships next to `agterm-win.exe` in the published app folder. agtermctl must be on PATH
-(install it from agterm-win's Help ▸ Install Command Line Tool… in the title bar, or the same item in the
+(install it from agterm-win's Menu (⌄) ▸ Help ▸ Install Command Line Tool… in the title bar, or the same item in the
 command palette). To do it by hand, add the folder of `agtermctl.exe` to PATH. If it is not on PATH,
 invoke it by absolute path.
 
@@ -623,6 +623,8 @@ Main and split panes also accept terminal OSC 9 text and OSC 777 `notify;title;b
 file moved), the custom commands and the diagnostics ·
 `keymap run NAME [--target T] [--window W]` — start the custom command named NAME against a session, as the custom command palette
 does. The reply means the process started; its exit status and output are not reported.
+
+The built-in action `quit` (no default chord; also in the command palette) exits agterm-win and keeps every window open for the next launch. It has no wire command or CLI flag. [Details](reference.md#keymapconf-format).
 
 Two built-in actions convert typed text between keyboard layouts and have no wire command or CLI flag: `convert_layout` (default chord Pause) turns the last typed word of the focused pane into the same keys typed in the other layout, and each press takes one more word to the left. In a word typed in both layouts the first press can convert only its end, typed in the layout of the last key. The next press finishes that word only when the first press split it; otherwise it takes the word to the left. `revert_layout` (Shift+Pause) takes the last step back. They work on text typed in the pane, in a program that receives plain characters such as the Claude Code prompt. Pasted text, and text typed before a paste or a cursor move, is not converted. They do nothing on a shell line or on the alternate screen, and any typed key ends the series, so `revert_layout` after further typing does nothing. `keymap run` does not run them. [Details](reference.md#keymapconf-format).
 

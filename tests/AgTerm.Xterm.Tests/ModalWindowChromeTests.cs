@@ -16,6 +16,7 @@ public sealed class ModalActionGateTests
         BuiltinAction.IncreaseFontSize,
         BuiltinAction.DecreaseFontSize,
         BuiltinAction.ResetFontSize,
+        BuiltinAction.Quit,
     ];
 
     // a step runs in the focused terminal, which zoom leaves in place and the dashboard covers

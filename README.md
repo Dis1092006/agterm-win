@@ -27,7 +27,7 @@ Nothing needs to be set up in `~\.agterm-win`. The app creates it on first start
 
 Set up your agents (Claude Code, Codex, Copilot CLI) before the next steps. Some installers skip an agent whose configuration folder is not there yet.
 
-Then open the Help button (?) in the title bar and run:
+Then open Menu (⌄) ▸ Help in the title bar and run:
 
 - Install Command Line Tool: adds `agtermctl` to your user PATH. New panes in agterm-win and shells started from the Start menu see it. A shell started from one that was already open keeps the old PATH.
 - Install Agent Skill: lets Claude Code, Codex and Copilot CLI drive the terminal (see [Agent skill](#agent-skill)).
@@ -127,7 +127,7 @@ dotnet test AgTerm.slnx -m:1
 
 `-m:1` runs test projects one at a time so the live ConPTY and WebView2 suites do not contend for CPU.
 
-**Settings.** Open the title-bar Settings button, Help > Settings, **Alt+,**, or **Ctrl+,**. An explicit user keymap binding on either chord takes priority, including a leader prefix. One app-owned window contains General, Appearance, Interface, Notifications, Agent Status, and Key Mapping. Opening it again raises the same window and selects General. Changes save automatically to `settings.json` and apply to every open window and existing or future pane without restarting shells. `restoreRunningCommand` still requires an app restart, as its control notes.
+**Settings.** Open Menu (⌄) ▸ Settings in the title bar, or press **Alt+,** or **Ctrl+,**. An explicit user keymap binding on either chord takes priority, including a leader prefix. One app-owned window contains General, Appearance, Interface, Notifications, Agent Status, and Key Mapping. Opening it again raises the same window and selects General. Changes save automatically to `settings.json` and apply to every open window and existing or future pane without restarting shells. `restoreRunningCommand` still requires an app restart, as its control notes.
 
 The window merges unrelated external file edits and preserves unknown or deferred settings. A conflicting edit keeps the draft unsaved and shows an error; Reload from file discards it, while Retry unsaved changes tries saving it again. Malformed or unreadable files are never replaced with defaults. A saved change that fails to apply is reported separately; reload retries application. You can still edit the file directly and run `agtermctl config reload`. Key Mapping reuses the searchable shortcut catalog and supports choosing a different keymap directory. Settings uses the global agterm theme's light/dark chrome, not workspace colors or the Windows app theme.
 
@@ -184,7 +184,7 @@ The agent skill in `plugins/agterm/skills/agterm` teaches a coding agent to driv
 
 Install it in one of two ways:
 
-- From the app: Help ▸ Install Agent Skill… in the title bar. It copies the skill to `~\.claude\skills\agterm` and `~\.codex\skills\agterm`, and to `~\.copilot\skills\agterm` when Copilot CLI is installed.
+- From the app: Menu (⌄) ▸ Help ▸ Install Agent Skill… in the title bar. It copies the skill to `~\.claude\skills\agterm` and `~\.codex\skills\agterm`, and to `~\.copilot\skills\agterm` when Copilot CLI is installed.
 - As a plugin from the marketplace in this repository:
   - Claude Code: `/plugin marketplace add Dis1092006/agterm-win`, then `/plugin install agterm@agterm-win`.
   - Codex: `codex plugin marketplace add Dis1092006/agterm-win`, then `codex plugin add agterm@agterm-win`.

@@ -73,6 +73,136 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         Assert.Single(application.Windows);
     }
 
+    [Fact]
+    public async Task A_quit_refuses_to_open_a_window_and_leaves_the_index_as_it_was()
+    {
+        var controller = new FakeWindowController();
+        using var application = CreateApplication(controller);
+        var openId = Assert.Single(application.Windows).Id;
+        var sessionId = Guid.NewGuid();
+        var created = await application.CreateWindowAsync("closed");
+        var closedId = Guid.Parse(created.Result!.Id!);
+        await application.CloseWindowAsync(closedId);
+        application.Start();
+        var client = new ControlPipeClient(application.PipeName);
+        application.BeginQuit();
+        var index = File.ReadAllText(Path.Combine(_stateDir, "windows.json"));
+        controller.Opened.Clear();
+
+        foreach (var request in new[]
+        {
+            new ControlRequest { Cmd = Command.WindowNew },
+            new ControlRequest { Cmd = Command.WindowSelect, Target = closedId.ToString("D") },
+        })
+        {
+            var response = client.Send(request);
+            Assert.False(response.Ok);
+            Assert.Equal("app is quitting", response.Error);
+        }
+        Assert.False(await application.RevealNotificationAsync(new(closedId, sessionId, NotificationPane.Main)));
+        var raised = client.Send(new ControlRequest { Cmd = Command.WindowSelect, Target = openId.ToString("D") });
+
+        Assert.True(raised.Ok, raised.Error);
+        Assert.Empty(controller.Opened);
+        Assert.Equal(2, application.Windows.Count);
+        Assert.Equal(openId, Assert.Single(application.Windows, window => window.IsOpen).Id);
+        Assert.Equal(index, File.ReadAllText(Path.Combine(_stateDir, "windows.json")));
+    }
+
+    [Fact]
+    public async Task A_quit_refuses_to_rename_or_delete_a_window_and_keeps_its_files()
+    {
+        var controller = new FakeWindowController();
+        using var application = CreateApplication(controller);
+        var openId = Assert.Single(application.Windows).Id;
+        var closedId = Guid.Parse((await application.CreateWindowAsync("closed")).Result!.Id!);
+        await application.CloseWindowAsync(closedId);
+        application.Start();
+        var client = new ControlPipeClient(application.PipeName);
+        var snapshot = Path.Combine(_stateDir, "windows", $"{closedId:D}.json");
+        Assert.True(File.Exists(snapshot));
+        application.BeginQuit();
+        var index = File.ReadAllText(Path.Combine(_stateDir, "windows.json"));
+
+        foreach (var request in new[]
+        {
+            new ControlRequest { Cmd = Command.WindowRename, Target = openId.ToString("D"), Args = new ControlArgs { Name = "renamed" } },
+            new ControlRequest { Cmd = Command.WindowDelete, Target = closedId.ToString("D") },
+        })
+        {
+            var response = client.Send(request);
+            Assert.False(response.Ok);
+            Assert.Equal("app is quitting", response.Error);
+        }
+
+        Assert.Equal(2, application.Windows.Count);
+        Assert.DoesNotContain(application.Windows, window => window.Name == "renamed");
+        Assert.True(File.Exists(snapshot));
+        Assert.Equal(index, File.ReadAllText(Path.Combine(_stateDir, "windows.json")));
+    }
+
+    [Fact]
+    public async Task A_delete_still_closing_its_window_when_the_quit_starts_keeps_the_window()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var controller = new FakeWindowController();
+        using var application = CreateApplication(controller);
+        var otherId = Guid.Parse((await application.CreateWindowAsync("other")).Result!.Id!);
+        var snapshot = Path.Combine(_stateDir, "windows", $"{otherId:D}.json");
+        Assert.True(File.Exists(snapshot));
+        controller.Closed = async _ =>
+        {
+            closing.TrySetResult();
+            await release.Task;
+        };
+
+        var delete = application.DeleteWindowAsync(otherId);
+        try
+        {
+            // a delete that answers before it closes the window must fail the test, not hang it
+            Assert.Same(closing.Task, await Task.WhenAny(closing.Task, delete));
+            application.BeginQuit();
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        var response = await delete;
+
+        Assert.False(response.Ok);
+        Assert.Equal("app is quitting", response.Error);
+        Assert.Contains(application.Windows, window => window.Id == otherId);
+        Assert.True(File.Exists(snapshot));
+    }
+
+    [Fact]
+    public async Task Open_counts_report_the_open_windows_and_their_sessions()
+    {
+        using var application = CreateApplication(new FakeWindowController());
+        var first = application.GetOpenWindow(Assert.Single(application.Windows).Id);
+        first.RunLocked(() => first.Store.AddSession(first.Store.Workspaces[0].Id, _stateDir));
+        var closed = Guid.Parse((await application.CreateWindowAsync("closed")).Result!.Id!);
+        await application.CreateWindowAsync("open");
+        await application.CloseWindowAsync(closed);
+
+        Assert.Equal((2, 3), application.OpenCounts());
+    }
+
+    [Fact]
+    public async Task Session_count_covers_an_open_window_and_a_closed_one()
+    {
+        using var application = CreateApplication(new FakeWindowController());
+        var firstId = Assert.Single(application.Windows).Id;
+        var closedId = Guid.Parse((await application.CreateWindowAsync("closed")).Result!.Id!);
+        var closed = application.GetOpenWindow(closedId);
+        closed.RunLocked(() => closed.Store.AddSession(closed.Store.Workspaces[0].Id, _stateDir));
+        await application.CloseWindowAsync(closedId);
+
+        Assert.Equal(1, application.SessionCount(firstId));
+        Assert.Equal(2, application.SessionCount(closedId));
+    }
+
     private static void SetStatus(LiveWindowHost window, Guid sessionId, AgentIndicator indicator) =>
         window.RunLocked(() => window.Store.SetAgentIndicator(indicator, sessionId));
 

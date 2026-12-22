@@ -127,6 +127,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     [InlineData("\x1b]8;;C:\\Program Files\\x status\x1b\\C:\\Program Files\\x status\x1b]8;;\x1b\\", false)]
     [InlineData(@"inbox\x status", true)]
     [InlineData("\"inbox\\x status\"", false)]
+    [InlineData(@"~\notes\x status", true)]
     public async Task Only_detected_unquoted_paths_request_prefix_fallback(string text, bool expectedFallback)
     {
         var (page, view) = await BootAsync(text);
@@ -165,8 +166,26 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     [InlineData("\"docs\\, draft\\notes.md\" extra", @"docs\, draft\notes.md")]
     [InlineData("\"docs\\Release notes, draft\\\" extra", @"docs\Release notes, draft\")]
     [InlineData(@"don't open inbox\x.md, it's old", @"inbox\x.md")]
+    [InlineData(@"archive-~\readme.md", @"archive-~\readme.md")]
     public async Task The_matcher_detects_relative_paths(string text, string expected) =>
         Assert.Equal(new[] { expected }, await MatchedTextsAsync(text));
+
+    [Theory]
+    [InlineData(@"cat ~\.agterm-win\windows.json", @"~\.agterm-win\windows.json")]
+    [InlineData("see ~/notes/a.md here", "~/notes/a.md")]
+    [InlineData("\"~\\My Docs\\a.md\" extra", @"~\My Docs\a.md")]
+    [InlineData(@"(~\x.md)", @"~\x.md")]
+    [InlineData("cd ~/", "~/")]
+    [InlineData("cd \"~\\\"", @"~\")]
+    public async Task The_matcher_detects_home_paths(string text, string expected) =>
+        Assert.Equal(new[] { expected }, await MatchedTextsAsync(text));
+
+    [Theory]
+    [InlineData("cp ~/one.txt ~/two.txt", "~/one.txt", "~/two.txt")]
+    [InlineData(@"copy C:\a.txt ~\b.txt", @"C:\a.txt", @"~\b.txt")]
+    [InlineData("Compare ~/one.txt (~/two.txt)", "~/one.txt", "~/two.txt")]
+    public async Task An_unquoted_path_ends_before_a_home_path(string text, string first, string second) =>
+        Assert.Equal(new[] { first, second }, await MatchedTextsAsync(text));
 
     [Theory]
     [InlineData("https://example.com/a/b")]
@@ -191,8 +210,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
 
     [Theory]
     [InlineData("README.md")]
-    [InlineData(@"~\x.md")]
-    [InlineData("~/x.md")]
+    [InlineData(@"~me\x.md")]
     [InlineData(@"\\server\share\x.md")]
     [InlineData("localhost:3000/x")]
     [InlineData("packages(v2)/readme.md")]

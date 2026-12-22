@@ -22,6 +22,7 @@ public partial class App : Application, ILiveWindowController
     private readonly TaskbarNotificationAttention _taskbarAttention =
         new(WindowsTaskbarFlash.IsApplicationForeground, WindowsTaskbarFlash.Apply);
     private IDisposable? _taskbarSettingsSubscription;
+    private readonly QuitConfirmation _quitConfirmation = new();
     private readonly TaskCompletionSource _launchReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private WindowsAppNotificationPresenter? _notificationPresenter;
 
@@ -183,6 +184,8 @@ public partial class App : Application, ILiveWindowController
         {
             await RunOnUiAsync(async () =>
             {
+                // the quit may start after the host accepted this window: it would outlive the quit
+                if (_applicationHost?.IsQuitting == true) return;
                 window = CreateWindow(windowId);
                 window.ActivateWindow();
                 await window.Ready;
@@ -216,6 +219,22 @@ public partial class App : Application, ILiveWindowController
             else if (_applicationHost is { } applicationHost)
                 await applicationHost.CloseWindowAsync(windowId, cancellationToken);
         }, cancellationToken);
+
+    internal Task QuitAsync(Func<string, Task<QuitAnswer>> ask) =>
+        RunOnUiAsync(async () =>
+        {
+            if (_applicationHost is not { } host) return;
+            var counts = host.OpenCounts();
+            var confirmed = await _quitConfirmation.ConfirmAsync(
+                host.Settings.State.Snapshot.Settings.ConfirmQuit,
+                counts.Windows,
+                () => ask(QuitPrompt.Message(counts.Windows, counts.Sessions)),
+                () => host.Settings.UpdateCurrentAsync(
+                    settings => settings with { ConfirmQuit = false }, SettingsApplyKind.Command));
+            if (!confirmed) return;
+            host.BeginQuit();
+            await Task.WhenAll(_windows.Values.ToArray().Select(window => window.RequestManagedCloseAsync()));
+        }, CancellationToken.None);
 
     public Task<LiveWindowPresentation?> CaptureWindowAsync(
         Guid windowId,

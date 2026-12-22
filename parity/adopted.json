@@ -119,6 +119,9 @@
     { "name": "pageID", "upstream": "11fe64eb" },
     { "name": "pageOutcome", "upstream": "8cfd0a54" }
   ],
+  "settings": [
+    { "name": "confirmQuit", "upstream": "b4460858" }
+  ],
   "tree": [
     { "name": "pickPending", "upstream": "6b6323ed" },
     { "name": "askPending", "upstream": "32ec288d" },

@@ -58,7 +58,7 @@ public class BuiltinActionTests
         var expected = SurfaceActions().Select(a => a.Wire).OrderBy(w => w, StringComparer.Ordinal);
         var actual = BuiltinActions.All.Select(a => a.WireName()).OrderBy(w => w, StringComparer.Ordinal);
         Assert.Equal(expected, actual);
-        Assert.Equal(48, BuiltinActions.All.Count);
+        Assert.Equal(49, BuiltinActions.All.Count);
     }
 
     [Fact]
@@ -124,6 +124,21 @@ public class BuiltinActionTests
         Assert.Empty(diagnostics);
         Assert.Equal(new Chord(Modifiers.Option, "l"), keymap.EquivalentFor(BuiltinAction.ConvertLayout));
         Assert.Equal(new Chord(Modifiers.Shift, "pause"), keymap.EquivalentFor(BuiltinAction.RevertLayout));
+    }
+
+    // an accidental quit ends every running program, so the user binds it
+    [Fact]
+    public void Quit_ships_without_a_chord_and_a_map_line_binds_it()
+    {
+        Assert.True(BuiltinActions.TryParse("quit", out var quit));
+        Assert.Equal(BuiltinAction.Quit, quit);
+        Assert.Equal("quit", BuiltinAction.Quit.WireName());
+        Assert.Null(WindowsDefaultChords.ShippedFor(BuiltinAction.Quit));
+
+        var (keymap, diagnostics) = KeymapParser.Parse("map ctrl+shift+q quit");
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(new Chord(Modifiers.Control | Modifiers.Shift, "q"), keymap.EquivalentFor(BuiltinAction.Quit));
     }
 
     [Fact]
