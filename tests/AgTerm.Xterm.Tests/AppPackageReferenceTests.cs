@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace AgTerm.Xterm.Tests;
 
-// The Microsoft.WindowsAppSDK metapackage also brings Windows ML, Windows AI and Widgets. A
+// The Microsoft.WindowsAppSDK metapackage also brings Windows ML, Windows AI, Widgets and, since 2.x, Search. A
 // self-contained publish copies their files beside the exe (onnxruntime.dll, DirectML.dll and others,
 // over 40 MB), the app calls none of them, and each one ships under its own license terms. The check
 // reads what NuGet restored for the app, for every runtime, so a reference that comes back directly or
@@ -18,6 +18,7 @@ public sealed class AppPackageReferenceTests
         "Microsoft.WindowsAppSDK.ML",
         "Microsoft.WindowsAppSDK.AI",
         "Microsoft.WindowsAppSDK.Widgets",
+        "Microsoft.WindowsAppSDK.Search",
     ];
 
     [Fact]
