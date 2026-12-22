@@ -2,9 +2,8 @@ using AgTerm.Core.Model;
 
 namespace AgTerm.Core.Tests.Ported;
 
-/// <summary>Ported from the pane overlay section of agtermCore AppStorePaneTests.swift (#343). The
-/// cases that need a live surface host (dropping an unrealized slot when the split hides, terminal
-/// zoom hosting) come with the live host.</summary>
+/// <summary>Ported from the pane overlay section of agtermCore AppStorePaneTests.swift (#343) and the
+/// undo cases of AppStoreTests.swift. AppStore.ZoomClaim stands in for the terminal zoom registry.</summary>
 public class AppStorePaneOverlayTests
 {
     private static (AppStore Store, Session Session) MakeSession()
@@ -318,5 +317,160 @@ public class AppStorePaneOverlayTests
         session.SetPaneOverlaySurface(right, OverlayPane.Right);
         store.RecordPaneOverlayExit(session.Id, OverlayPane.Left, 1);
         return (left, right);
+    }
+
+    // the open guard only proves the pane renders at request time; the host realizes the surface later,
+    // so a hide in between would leave the slot open with no surface and no program
+    [Fact]
+    public void HidingTheSplitRetiresAPaneOverlayThatNeverRealized()
+    {
+        var (store, session) = MakeSession();
+        ShowSplit(session);
+        Assert.Null(store.OpenPaneOverlay(session.Id, OverlayPane.Left, "revdiff"));
+        Assert.Null(store.OpenPaneOverlay(session.Id, OverlayPane.Right, "htop"));
+
+        store.ToggleSplit(session.Id); // hidden with the left pane focused: the right pane stops rendering
+
+        Assert.Null(session.PaneOverlay(OverlayPane.Right));
+        Assert.Equal([OverlayPane.Left], session.OpenPaneOverlays);
+        Assert.Null(session.PaneOverlayExitCode(OverlayPane.Right));
+    }
+
+    [Fact]
+    public void HidingTheSplitKeepsARealizedPaneOverlayRunning()
+    {
+        var (store, session) = MakeSession();
+        ShowSplit(session);
+        Assert.Null(store.OpenPaneOverlay(session.Id, OverlayPane.Right, "htop"));
+        var right = new SpySurface();
+        session.SetPaneOverlaySurface(right, OverlayPane.Right);
+
+        store.ToggleSplit(session.Id);
+        Assert.Equal("htop", session.PaneOverlay(OverlayPane.Right)?.Command);
+        Assert.Same(right, session.PaneOverlaySurface(OverlayPane.Right));
+        Assert.Equal(0, right.TeardownCount);
+
+        store.ToggleSplit(session.Id);
+        Assert.Equal([OverlayPane.Right], session.OpenPaneOverlays);
+    }
+
+    [Fact]
+    public void HidingTheSplitKeepsAPaneOverlayTerminalZoomIsHosting()
+    {
+        var (store, session) = MakeSession();
+        ShowSplit(session);
+        Assert.Null(store.OpenPaneOverlay(session.Id, OverlayPane.Right, "htop"));
+        store.ZoomClaim = (id, surface) => id == session.Id && surface == TerminalZoomSurface.OverlayRight;
+
+        store.ToggleSplit(session.Id);
+
+        Assert.Equal("htop", session.PaneOverlay(OverlayPane.Right)?.Command);
+        Assert.True(TerminalZoomSurface.OverlayRight.IsAvailable(session));
+    }
+
+    // the zoom that spared a stillborn slot can end while the session sits outside the tree
+    [Fact]
+    public void UndoingASessionCloseRetiresAPaneOverlayLeftWithoutAHost()
+    {
+        var (store, session) = MakeSession();
+        var parked = HideSplitOverAZoomedStillbornOverlay(store, session, out var zoomed);
+
+        Assert.True(store.SoftCloseSession(session.Id, grace: 60));
+        zoomed[0] = false;
+        Assert.True(store.UndoPendingClose());
+
+        Assert.Null(session.PaneOverlay(OverlayPane.Right));
+        Assert.Null(session.PaneOverlaySurface(OverlayPane.Right));
+        Assert.Equal(1, parked.TeardownCount);
+    }
+
+    [Fact]
+    public void UndoingASessionCloseKeepsARealizedPaneOverlayRunning()
+    {
+        var (store, session) = MakeSession();
+        ShowSplit(session);
+        Assert.Null(store.OpenPaneOverlay(session.Id, OverlayPane.Right, "htop"));
+        var right = new SpySurface();
+        session.SetPaneOverlaySurface(right, OverlayPane.Right);
+        store.ToggleSplit(session.Id);
+
+        Assert.True(store.SoftCloseSession(session.Id, grace: 60));
+        Assert.True(store.UndoPendingClose());
+
+        Assert.Equal("htop", session.PaneOverlay(OverlayPane.Right)?.Command);
+        Assert.Same(right, session.PaneOverlaySurface(OverlayPane.Right));
+        Assert.Equal(0, right.TeardownCount);
+    }
+
+    [Fact]
+    public void UndoingAWorkspaceCloseRetiresAPaneOverlayLeftWithoutAHost()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        store.AddWorkspace("keep");
+        var doomed = store.AddWorkspace("doomed");
+        var session = store.AddSession(doomed.Id, "/a")!;
+        var parked = HideSplitOverAZoomedStillbornOverlay(store, session, out var zoomed);
+
+        Assert.True(store.SoftRemoveWorkspace(doomed.Id, grace: 60));
+        zoomed[0] = false;
+        Assert.True(store.UndoPendingClose());
+
+        Assert.Same(session, store.Workspaces[^1].Sessions[0]);
+        Assert.Null(session.PaneOverlay(OverlayPane.Right));
+        Assert.Null(session.PaneOverlaySurface(OverlayPane.Right));
+        Assert.Equal(1, parked.TeardownCount);
+    }
+
+    // ⌘F over the focused pane's own overlay has no searchable target (upstream AppActions.searchTarget)
+    [Fact]
+    public void OpenSearchRefusesTheFocusedPanesOwnOverlay()
+    {
+        var (store, session) = MakeSession();
+        ShowSplit(session);
+        session.SplitFocused = true;
+        Assert.Null(store.OpenPaneOverlay(session.Id, OverlayPane.Right, "htop"));
+
+        Assert.False(store.OpenSearch(session.Id));
+        Assert.False(session.SearchActive);
+    }
+
+    [Fact]
+    public void OpenSearchKeepsTheFocusedPaneWhenTheOtherPaneHoldsTheOverlay()
+    {
+        var (store, session) = MakeSession();
+        ShowSplit(session);
+        session.SplitFocused = true;
+        Assert.Null(store.OpenPaneOverlay(session.Id, OverlayPane.Left, "htop"));
+
+        Assert.True(store.OpenSearch(session.Id));
+        Assert.Same(session.SplitSurface, session.SearchSurface);
+    }
+
+    [Fact]
+    public void OpenSearchOverAScratchCoveringThePaneOverlayOpensOnTheScratch()
+    {
+        var (store, session) = MakeSession();
+        Assert.Null(store.OpenPaneOverlay(session.Id, OverlayPane.Left, "htop"));
+        var scratch = new SpySurface();
+        session.ScratchSurface = scratch;
+        session.ScratchActive = true;
+
+        Assert.True(store.OpenSearch(session.Id));
+        Assert.Same(scratch, session.SearchSurface);
+    }
+
+    private static SpySurface HideSplitOverAZoomedStillbornOverlay(AppStore store, Session session, out bool[] zoomed)
+    {
+        ShowSplit(session);
+        Assert.Null(store.OpenPaneOverlay(session.Id, OverlayPane.Right, "htop"));
+        var parked = new SpySurface { IsRealized = false };
+        session.SetPaneOverlaySurface(parked, OverlayPane.Right);
+        var claim = new[] { true };
+        store.ZoomClaim = (id, surface) =>
+            claim[0] && id == session.Id && surface == TerminalZoomSurface.OverlayRight;
+        store.ToggleSplit(session.Id);
+        Assert.Equal("htop", session.PaneOverlay(OverlayPane.Right)?.Command);
+        zoomed = claim;
+        return parked;
     }
 }

@@ -1,8 +1,8 @@
 # P1: pane overlays
 
-Upstream v0.36.0 can scope an overlay to one split pane and leave the sibling pane live (`docs/upstream/delta-7df70fe-to-v0.36.0.md`, upstream #343, `4b161c90`). Upstream v0.40.0 draws a pane overlay above the session-wide overlay it opened over (`docs/upstream/delta-ed831ab-to-v0.40.0.md`, #831, `c871d8ca`). The port takes both in three PRs: the core first, then the live app, then pages on a pane.
+Upstream v0.36.0 can scope an overlay to one split pane and leave the sibling pane live (`docs/upstream/delta-7df70fe-to-v0.36.0.md`, upstream #343, `4b161c90`). Upstream v0.40.0 draws a pane overlay above the session-wide overlay it opened over (`docs/upstream/delta-ed831ab-to-v0.40.0.md`, #831, `c871d8ca`). The port takes both in three PRs: the core first, then the live app, then pages on a pane. The live app part is split in two PRs: P1b-1 is the part the headless host can test, P1b-2 draws the overlay.
 
-## P1a: core, wire, CLI and headless host
+## P1a: core, wire, CLI and headless host (done, #133)
 
 - The session has a left and a right pane overlay slot, each with its command, `cwd`, `wait`, background color, surface and exit code, and a `holdsSessionCover` flag. The slots are never saved.
 - `session.overlay.open` with `pane` opens a program on that pane. Errors, upstream's strings: `session.overlay: --pane must be left or right`, `session.overlay.open: --pane is mutually exclusive with --size-percent`, `session.overlay.open: --pane is mutually exclusive with --width/--height`, `pane overlay already open`, `pane not visible`, `overlay hidden`. `--follow` selects the session.
@@ -14,14 +14,22 @@ Upstream v0.36.0 can scope an overlay to one split pane and leave the sibling pa
 - #831: a pane overlay opened over a session-wide program or page keeps it out of sight while the pane overlay is shown on a laid-out pane. `hiddenOverlays` lists `session` meanwhile.
 - CLI `--pane left|right` on `session overlay open`, `close` and `result`. `open --pane` with `--size-percent` or `--width`/`--height` and `result --pane` with `--page` are usage errors. `open --pane --block` polls the same pane.
 - A pane takes a program only: `--pane` with a page answers `session.overlay.open: --pane takes a program only, not a page`.
-- The live app refuses `open --pane` with `session.overlay.open: --pane is not supported by agterm-win yet` until P1b.
+- The live app refuses `open --pane` with `session.overlay.open: --pane is not supported by agterm-win yet` until P1b-2.
 
-## P1b: pane overlays in the live app
+## P1b-1: zoom, focus, keys and drops (done)
+
+- `surface zoom` takes `overlay-left` and `overlay-right`; `tree` lists them in `surfaces[]` while the pane overlay is shown. `surface cursor` reads them.
+- The topmost surface and the focus target of a session go to the focused pane's overlay.
+- Alt+F over the focused pane's own overlay does nothing. Alt+W closes that overlay before the session.
+- An overlay whose terminal was never created is dropped when its pane leaves the screen, unless a zoom holds it: on hiding the split, on undoing a session or workspace close, and, in the headless host, when the zoom target changes or the focus moves to the other pane of a hidden split. `AppStore.ZoomClaim` tells the store which overlay a zoom holds.
+
+## P1b-2: pane overlays in the live app
 
 - The live host creates, sizes and tears down a pane overlay's terminal, and records its exit code when the program ends.
 - The window draws the pane overlay over its pane only. The sibling pane stays live and takes the keys when it is focused.
-- Focus, Alt+W (the focused pane's overlay before the session), the theme and the pane background color work as upstream.
+- The theme and the pane background color work as upstream.
 - A pane overlay on a pane that stops being laid out keeps running and is drawn again when the pane is shown.
+- The live host drops an overlay whose terminal was never created when the rendered panes or the zoom target change, as the headless host does in P1b-1.
 - The live app stops refusing `open --pane`.
 
 ## P1c: pages on a pane

@@ -144,7 +144,7 @@ Inspect the live tree any time with `agtermctl tree --json` (workspaces → sess
 `id`, `name`, `cwd`, `title`, `active`, `split`, `overlay`, `scratch`, `context`, `info`, `status`, `background`, `surfaces`, `realized`). `title` is the raw OSC
 terminal title (e.g. a remote host over SSH), omitted when none was reported — read it when a
 session's local `cwd` is stale because it's connected to a remote. `surfaces[].id` is the
-control address for `surface zoom` (`left`, `right`, `scratch`, or `overlay`), including
+control address for `surface zoom` (`left`, `right`, `scratch`, `overlay`, `overlay-left`, or `overlay-right`), including
 hidden-but-alive split/scratch surfaces. `surfaces[].paneID` is the same surface's stable token (the
 shell's `$AGTERM_PANE_ID`), the value `session type`/`session text --pane-id` takes; it is omitted when the
 surface has none. The tree object also carries these

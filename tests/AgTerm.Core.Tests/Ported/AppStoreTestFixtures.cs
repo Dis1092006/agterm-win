@@ -30,9 +30,11 @@ internal static class AppStoreFixtures
         Path.Combine(Path.GetTempPath(), "agterm-tests-" + Guid.NewGuid().ToString("D"));
 }
 
-internal sealed class SpySurface : ITerminalSurface, ICompletedExitCodeSurface, IPaneRoleMutableSurface
+internal sealed class SpySurface : ITerminalSurface, ICompletedExitCodeSurface, IPaneRoleMutableSurface, IRealizableSurface
 {
     public int TeardownCount;
+
+    public bool IsRealized { get; set; } = true;
     public int PromotedCount;
     public List<SwappablePaneRole> Roles { get; } = [];
 

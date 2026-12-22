@@ -515,6 +515,8 @@ public sealed class LiveStoreCoordinator : ILiveStoreCoordinator
             TerminalZoomSurface.Split => session?.SplitSurface?.PaneToken,
             TerminalZoomSurface.Scratch => session?.ScratchSurface?.PaneToken,
             TerminalZoomSurface.Overlay => session?.OverlaySurface?.PaneToken,
+            TerminalZoomSurface.OverlayLeft => session?.PaneOverlaySurface(OverlayPane.Left)?.PaneToken,
+            TerminalZoomSurface.OverlayRight => session?.PaneOverlaySurface(OverlayPane.Right)?.PaneToken,
             _ => throw new ArgumentOutOfRangeException(nameof(target)),
         };
     }

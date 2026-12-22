@@ -471,6 +471,9 @@ public sealed partial class AppStore
         }
         var insertAt = Math.Max(0, Math.Min(close.SessionIndex, Workspaces[workspaceIndex].Sessions.Count));
         Workspaces[workspaceIndex].Sessions.Insert(insertAt, close.Session);
+        // the live host does not watch a session outside the tree, so the zoom that spared a stillborn
+        // pane overlay slot can end unobserved. Reconcile the same object being reinserted.
+        close.Session.DropUnrealizedPaneOverlays(ZoomClaim);
         EmitSessionCreated(close.Session, close.WorkspaceId);
     }
 
@@ -503,13 +506,21 @@ public sealed partial class AppStore
             var live = Workspaces.SelectMany(w => w.Sessions).Select(s => s.Id).ToHashSet();
             var restored = close.Workspace.Sessions.Where(s => !live.Contains(s.Id)).ToList();
             Workspaces[existing].Sessions.AddRange(restored);
-            foreach (var session in restored) EmitSessionCreated(session, Workspaces[existing].Id);
+            foreach (var session in restored)
+            {
+                session.DropUnrealizedPaneOverlays(ZoomClaim); // reinserted live objects, as in RestorePendingSession
+                EmitSessionCreated(session, Workspaces[existing].Id);
+            }
         }
         else
         {
             var insertAt = Math.Max(0, Math.Min(close.WorkspaceIndex, Workspaces.Count));
             Workspaces.Insert(insertAt, close.Workspace);
-            foreach (var session in close.Workspace.Sessions) EmitSessionCreated(session, close.Workspace.Id);
+            foreach (var session in close.Workspace.Sessions)
+            {
+                session.DropUnrealizedPaneOverlays(ZoomClaim);
+                EmitSessionCreated(session, close.Workspace.Id);
+            }
             if (close.Workspace.Sessions.Count == 0) ScheduleTreeChanged();
         }
         // re-mark BEFORE the reselect, so a restored member is inside the set when the disable runs, and

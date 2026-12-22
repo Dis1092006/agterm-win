@@ -1045,6 +1045,8 @@ New commands and fields taken from upstream `ed831ab` (v0.36.0) beyond the pin `
   - A pane overlay opened while a session-wide program or page is open keeps that overlay out of sight while the pane overlay is shown on a laid-out pane, and `hiddenOverlays` lists `session` meanwhile, as upstream `c871d8ca`.
   - `session.swap` exchanges the two pane overlays, and closing the primary pane moves the split pane's overlay to the left slot, as upstream. Closing a pane tears down that pane's overlay, and closing the session tears down both.
   - `session overlay open --pane P --block` polls `session.overlay.result` with the same pane. Without it the poll would read the session-wide slot and never end.
+  - `surface zoom` takes `overlay-left` and `overlay-right`, and `tree` lists them in `surfaces[]` while the pane overlay is shown, as upstream. Alt+F over the focused pane's own overlay does nothing, and Alt+W closes that overlay before it closes the session, as upstream. An overlay on the other pane does not change either key.
+  - Upstream drops a pane overlay whose terminal was never created when its pane leaves the screen, unless a terminal zoom holds it: on hiding the split, on undoing a session or workspace close, and when its view stops rendering the pane. Upstream asks a global zoom registry whether a zoom holds the overlay. In the port every window's host sets `AppStore.ZoomClaim` instead, because each window has its own zoom. Upstream's view drops the overlay when the rendered panes or the zoom target change. The headless host does the same at the two moments it has: when the zoom target changes, and when the focus moves to the other pane of a hidden split.
 
 ## Windows-only extensions
 
