@@ -5,11 +5,12 @@ setlocal EnableExtensions EnableDelayedExpansion
 if defined AGTERMCTL (set "tool=!AGTERMCTL!") else set "tool=__AGTERMCTL_PATH__"
 rem agent-hook always exits 0, so a problem shows only on stderr.
 rem cmd seeds RANDOM once a second, so hooks started together draw the same names; mkdir is atomic,
-rem and a hook that loses the race draws again. No mkdir without TEMP: it would create the missing path,
+rem and a hook that loses the race draws again, and the attempt number keeps the next name apart from the
+rem one it lost. No mkdir without TEMP: it would create the missing path,
 rem or a folder at the drive root when TEMP is not set.
 set "errorDir="
 if defined TEMP if exist "!TEMP!\" for /l %%N in (1,1,20) do if not defined errorDir (
-    set "candidate=!TEMP!\agterm-resume-!RANDOM!-!RANDOM!-!RANDOM!"
+    set "candidate=!TEMP!\agterm-resume-!RANDOM!-!RANDOM!-%%N"
     mkdir "!candidate!" 2>nul && set "errorDir=!candidate!"
 )
 rem a folder that takes no files would make cmd skip the call along with its redirect

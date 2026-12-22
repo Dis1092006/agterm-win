@@ -13,11 +13,12 @@ set "statusFlag="
 if "%~2"=="--blink" set "statusFlag=--blink"
 if "%~2"=="--auto-reset" set "statusFlag=--auto-reset"
 rem cmd seeds RANDOM once a second, so hooks started together draw the same names; mkdir is atomic,
-rem and a hook that loses the race draws again. No mkdir without TEMP: it would create the missing path,
+rem and a hook that loses the race draws again, and the attempt number keeps the next name apart from the
+rem one it lost. No mkdir without TEMP: it would create the missing path,
 rem or a folder at the drive root when TEMP is not set.
 set "errorDir="
 if defined TEMP if exist "!TEMP!\" for /l %%N in (1,1,20) do if not defined errorDir (
-    set "candidate=!TEMP!\agterm-status-!RANDOM!-!RANDOM!-!RANDOM!"
+    set "candidate=!TEMP!\agterm-status-!RANDOM!-!RANDOM!-%%N"
     mkdir "!candidate!" 2>nul && set "errorDir=!candidate!"
 )
 rem a folder that takes no files would make cmd skip the call along with its redirect

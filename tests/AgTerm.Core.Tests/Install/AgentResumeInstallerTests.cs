@@ -615,15 +615,12 @@ public sealed class AgentResumeInstallerTests : IDisposable
         return child;
     }
 
-    // the tool writes to stderr, so a captured run leaves agent-resume.log and an uncaptured one does not
-    private const string NoisyHoldingTool = "echo %*>> \"%AGTERM_CAPTURE%\"\r\necho noise 1>&2\r\n"
-        + "if not defined AGTERM_HOLD exit /b 0\r\n:wait\r\nif exist \"%AGTERM_HOLD%\" exit /b 0\r\n"
-        + "ping -n 2 127.0.0.1 >nul\r\ngoto wait\r\n";
+    private static string NoisyHoldingTool => SameSecondHooks.HoldingTool.Replace("@echo off\r\n", "", StringComparison.Ordinal);
 
     [Fact]
-    public void AHookThatDrawsTheNamesOfARunningHookStillReachesTheTool()
+    public void AHookThatDrawsTheNameOfARunningHookCapturesUnderItsNextName()
     {
-        FakeTool(SameSecondHooks.HoldingTool.Replace("@echo off\r\n", "", StringComparison.Ordinal));
+        FakeTool(NoisyHoldingTool);
         var temporary = Directory.CreateDirectory(Path.Join(_root, "temp")).FullName;
         var firstCapture = Path.Join(_root, "first.txt");
         var secondCapture = Path.Join(_root, "second.txt");
@@ -637,14 +634,30 @@ public sealed class AgentResumeInstallerTests : IDisposable
             Assert.Equal((0, "", ""), InvokeWrapper("{}", inside: true, temporary: temporary, capture: secondCapture,
                 random: SameSecondHooks.SameRandom));
             Assert.Contains("agent-hook resume \"claude\" \"start\"", File.ReadAllText(secondCapture));
+            Assert.Contains("tool stderr", File.ReadAllText(Log));
         }
         finally
         {
             File.WriteAllText(release, "");
             first.WaitForExit();
         }
-        Assert.False(File.Exists(Log));
         Assert.Empty(Directory.EnumerateFileSystemEntries(temporary));
+    }
+
+    [Fact]
+    public void AHookThatFindsEveryNameTakenRunsTheToolWithoutCapture()
+    {
+        FakeTool(NoisyHoldingTool);
+        var temporary = Directory.CreateDirectory(Path.Join(_root, "temp")).FullName;
+        foreach (var name in SameSecondHooks.AllNames("agterm-resume"))
+            Directory.CreateDirectory(Path.Join(temporary, name));
+
+        Assert.Equal((0, "", ""), InvokeWrapper("{}", inside: true, temporary: temporary,
+            random: SameSecondHooks.SameRandom));
+
+        Assert.Contains("agent-hook resume \"claude\" \"start\"", File.ReadAllText(Path.Join(_root, "capture.txt")));
+        Assert.False(File.Exists(Log));
+        Assert.Equal(20, Directory.EnumerateFileSystemEntries(temporary).Count());
     }
 
     [Fact]

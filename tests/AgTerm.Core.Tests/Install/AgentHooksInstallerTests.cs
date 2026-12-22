@@ -253,8 +253,10 @@ public sealed class AgentHooksInstallerTests : IDisposable
         return Path.Join(_home, ".config", "agterm", "agent-status", AgentHooksInstaller.WrapperName);
     }
 
+    private string StatusLog => Path.Join(_home, ".config", "agterm", "agent-status", "agent-status.log");
+
     [Fact]
-    public void AHookThatDrawsTheNamesOfARunningHookStillDeliversItsStatus()
+    public void AHookThatDrawsTheNameOfARunningHookCapturesUnderItsNextName()
     {
         var wrapper = InstallStatusWrapper(SameSecondHooks.HoldingTool);
         var temporary = Directory.CreateDirectory(Path.Join(_home, "temp")).FullName;
@@ -267,10 +269,10 @@ public sealed class AgentHooksInstallerTests : IDisposable
         try
         {
             SameSecondHooks.WaitUntilExists(firstCapture);
-            var second = InvokeStatus(wrapper, secondCapture, inside: true, temporary, random: SameSecondHooks.SameRandom);
-            Assert.Equal(0, second.Code);
+            Assert.Equal((0, "", ""), InvokeStatus(wrapper, secondCapture, inside: true, temporary,
+                random: SameSecondHooks.SameRandom));
             Assert.Contains("session status \"active\"", File.ReadAllText(secondCapture));
-            Assert.Contains("Could not capture agent-status stderr", second.Error);
+            Assert.Contains("tool stderr", File.ReadAllText(StatusLog));
         }
         finally
         {
@@ -279,6 +281,23 @@ public sealed class AgentHooksInstallerTests : IDisposable
         }
         Assert.Equal("", first.StandardError.ReadToEnd());
         Assert.Empty(Directory.EnumerateFileSystemEntries(temporary));
+    }
+
+    [Fact]
+    public void AHookThatFindsEveryNameTakenSendsItsStatusWithoutCapture()
+    {
+        var capture = Path.Join(_home, "capture.txt");
+        var wrapper = InstallStatusWrapper(SameSecondHooks.HoldingTool);
+        var temporary = Directory.CreateDirectory(Path.Join(_home, "temp")).FullName;
+        foreach (var name in SameSecondHooks.AllNames("agterm-status"))
+            Directory.CreateDirectory(Path.Join(temporary, name));
+
+        var result = InvokeStatus(wrapper, capture, inside: true, temporary, random: SameSecondHooks.SameRandom);
+
+        Assert.Equal(0, result.Code);
+        Assert.Contains("session status \"active\"", File.ReadAllText(capture));
+        Assert.Contains("Could not capture agent-status stderr", result.Error);
+        Assert.Equal(20, Directory.EnumerateFileSystemEntries(temporary).Count());
     }
 
     [Fact]
