@@ -4058,17 +4058,18 @@ public sealed partial class MainWindow : Window
         {
             var dashboard = TitleBarText.Dashboard(_customWindowName);
             Title = ProductIdentity.WindowTitle(dashboard);
-            AppTitleBar.Title = dashboard;
-            ApplyToolbarMode(settings);
+            ApplyToolbarMode(settings, dashboard);
             return;
         }
         Title = TitleBarText.OsTitle(_sessionTitle, _customWindowName);
-        AppTitleBar.Title = TitleBarText.Visible(_titleBarState.WorkspaceName,
-            _sessionTitle ?? ProductIdentity.Name, _customWindowName, _titleBarState.Context, settings);
-        ApplyToolbarMode(settings);
+        ApplyToolbarMode(settings, TitleBarText.Visible(_titleBarState.WorkspaceName,
+            _sessionTitle ?? ProductIdentity.Name, _customWindowName, _titleBarState.Context, settings));
     }
 
-    private void ApplyToolbarMode(AppSettings settings)
+    // The caption goes into ToolbarTitle and AppTitleBar.Title stays empty: since Windows App SDK 2.x the
+    // TitleBar control copies a non-empty Title into AppWindow.Title, on every change and again when its
+    // template applies or the window widens, which replaced the OS title that Alt+Tab and the taskbar show.
+    private void ApplyToolbarMode(AppSettings settings, string caption)
     {
         var normal = settings.EffectiveToolbarMode() == ToolbarMode.Normal;
         var height = TitleBarText.ToolbarHeight(settings);
@@ -4078,14 +4079,16 @@ public sealed partial class MainWindow : Window
         // The template's expanded height may already have been resolved before a live settings edit.
         if (FindDescendant(AppTitleBar, "PART_LayoutRoot") is { } layoutRoot)
             layoutRoot.Height = height;
-        ToolbarTitle.Text = AppTitleBar.Title;
+        ToolbarTitle.Text = caption;
+        // Title used to name the bar for screen readers; AutomationProperties.Name does not reach AppWindow.Title
+        AutomationProperties.SetName(AppTitleBar, caption);
+        // the compact bar used the TitleBar's own caption style before, so it keeps that look
+        ToolbarTitle.FontSize = normal ? 13 : 12;
+        ToolbarTitle.FontWeight = normal ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
         ToolbarSubtitle.Text = TitleBarText.Subtitle(
             _dashboardTitle ? null : _titleBarState.SubtitleDetail,
             _dashboardTitle ? null : _titleBarState.Context, settings);
         ToolbarSubtitle.Visibility = string.IsNullOrEmpty(ToolbarSubtitle.Text) ? Visibility.Collapsed : Visibility.Visible;
-        ToolbarLabels.Visibility = normal ? Visibility.Visible : Visibility.Collapsed;
-        if (normal)
-            AppTitleBar.Title = string.Empty;
     }
 
     private async Task ApplyThemePresentationAsync(

@@ -30,7 +30,7 @@
     <!-- WinUI alone, not the Microsoft.WindowsAppSDK metapackage: that one also brings Windows ML, AI and
          Widgets, whose files a self-contained publish copies beside the exe although the app uses none of
          them. WinUI brings Foundation (app notifications, lifecycle), InteractiveExperiences and WebView2. -->
-    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="1.8.260415005" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4654" />
   </ItemGroup>
 
