@@ -140,6 +140,7 @@ public sealed partial class MainWindow : Window
     private bool _recentSessionsOpen;
     private bool _customCommandsOpen;
     private bool _appMenuOpen;
+    private int _menuItemsRunning;
     private bool _editingText;
     private int _nativeDialogs;
     private readonly DeferredTerminalFocus _terminalFocus = new();
@@ -3901,13 +3902,27 @@ public sealed partial class MainWindow : Window
     private static FontIcon? OpenWindowCheck(bool open) => open ? new FontIcon { Glyph = "\uE73E" } : null;
 
     // WinUI hands the focus back to the button when a menu is dismissed; an item that moved it elsewhere,
-    // or a dialog it opened, keeps it
+    // or a dialog it opened, keeps it, and an item still running focuses its own target when it is done
     private void ReturnFocusOnDismiss(Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase flyout, Control button) =>
         flyout.Closed += (_, _) => DispatcherQueue.TryEnqueue(() =>
         {
-            if (ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Content.XamlRoot), button))
+            if (!_bootstrapCancellation.IsCancellationRequested && _menuItemsRunning == 0
+                && ReferenceEquals(FocusedElement(), button))
                 FocusActiveTerminal();
         });
+
+    private async Task RunMenuItemAsync(Func<Task> item)
+    {
+        _menuItemsRunning++;
+        try
+        {
+            await item();
+        }
+        finally
+        {
+            _menuItemsRunning--;
+        }
+    }
 
     private async Task SelectWindowFromMenuAsync(Guid windowId)
     {
@@ -3920,7 +3935,8 @@ public sealed partial class MainWindow : Window
         RunFromAppMenu(() => _commandRouter is { } router ? router.ExecuteAsync(action) : Task.CompletedTask,
             $"App menu {action} failed");
 
-    private void RunFromAppMenu(Func<Task> item, string failure) => ObserveTaskFault(RunFromAppMenuAsync(item), failure);
+    private void RunFromAppMenu(Func<Task> item, string failure) =>
+        ObserveTaskFault(RunMenuItemAsync(() => RunFromAppMenuAsync(item)), failure);
 
     // a question or the keymap overlay can open over the wire under the open menu, and the chord path
     // refuses then; a dialog gives the focus back to the menu button, so the item returns it to the
@@ -4127,7 +4143,7 @@ public sealed partial class MainWindow : Window
             item.SetBinding(Microsoft.UI.Xaml.Automation.AutomationProperties.NameProperty,
                 new Microsoft.UI.Xaml.Data.Binding { Source = row, Path = new PropertyPath(nameof(row.AutomationName)) });
             var sessionId = recent.Id;
-            item.Click += (_, _) => ObserveTaskFault(SelectRecentSessionAsync(sessionId), "Recent session select failed");
+            item.Click += (_, _) => ObserveTaskFault(RunMenuItemAsync(() => SelectRecentSessionAsync(sessionId)), "Recent session select failed");
             RecentSessionsFlyout.Items.Add(item);
         }
     }
@@ -4153,7 +4169,7 @@ public sealed partial class MainWindow : Window
         var item = new MenuFlyoutItem { Text = command.Name, KeyboardAcceleratorTextOverride = command.Shortcut };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(item, automationId);
         var commandId = command.Id;
-        item.Click += (_, _) => ObserveTaskFault(RunCustomCommandFromMenuAsync(commandId), "Custom command failed");
+        item.Click += (_, _) => ObserveTaskFault(RunMenuItemAsync(() => RunCustomCommandFromMenuAsync(commandId)), "Custom command failed");
         return item;
     }
 
