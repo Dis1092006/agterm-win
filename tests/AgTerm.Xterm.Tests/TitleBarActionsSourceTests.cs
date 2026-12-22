@@ -98,9 +98,11 @@ public sealed class TitleBarActionsSourceTests
     {
         Assert.Matches($"x:Name=\"{item}\"[^>]*Click=\"{handler}\"", AppMenuFlyout());
         var window = Source("MainWindow.xaml.cs");
-        Assert.Contains($"ExecuteTitleBarAction(BuiltinAction.{action});",
+        Assert.Contains($"RunAppMenuAction(BuiltinAction.{action});",
             window[window.IndexOf($"void {handler}(", StringComparison.Ordinal)..].Split(';')[0] + ";",
             StringComparison.Ordinal);
+        Assert.Contains("router.ExecuteAsync(action)", MethodBody(window, "private void RunAppMenuAction("), StringComparison.Ordinal);
+        Assert.Contains("RunFromAppMenu(", MethodBody(window, "private void RunAppMenuAction("), StringComparison.Ordinal);
         Assert.Contains($"EnableFromRouter({item}, BuiltinAction.{action});",
             MethodBody(window, "private void OnAppMenuFlyoutOpening("), StringComparison.Ordinal);
         Assert.Contains($"ShowChord({item}, BuiltinAction.{action});",
@@ -140,9 +142,36 @@ public sealed class TitleBarActionsSourceTests
         Assert.Contains("_applicationHost.Windows", rebuild, StringComparison.Ordinal);
         Assert.Contains("IsChecked = entry.IsOpen", rebuild, StringComparison.Ordinal);
         Assert.Contains("OpenWindowMenu.IsEnabled = UiActionsEnabled();", rebuild, StringComparison.Ordinal);
-        Assert.Contains("SelectWindowFromMenuAsync(windowId)", rebuild, StringComparison.Ordinal);
-        Assert.Contains("EnsureWindowCommandSucceeded(await _applicationHost.SelectWindowAsync(windowId))",
-            MethodBody(window, "private async Task SelectWindowFromMenuAsync("), StringComparison.Ordinal);
+        Assert.Contains("RunFromAppMenu(() => SelectWindowFromMenuAsync(windowId)", rebuild, StringComparison.Ordinal);
+        var select = MethodBody(window, "private async Task SelectWindowFromMenuAsync(");
+        Assert.Contains("EnsureWindowCommandSucceeded(await _applicationHost.SelectWindowAsync(windowId))", select, StringComparison.Ordinal);
+        // upstream disables the rows in zoom and on the dashboard; either can start while the menu is open
+        Assert.Contains("if (!UiActionsEnabled())", select, StringComparison.Ordinal);
+    }
+
+    // a question or the keymap overlay can open under the open menu; the chord path refuses then
+    [Fact]
+    public void App_menu_items_take_the_chord_guard_and_give_the_keys_back_to_the_terminal()
+    {
+        var window = Source("MainWindow.xaml.cs");
+        var run = MethodBody(window, "private async Task RunFromAppMenuAsync(");
+        var guard = run.IndexOf("if (AnyPaletteOpen || AskOverlay.IsOpen || KeybindingsOverlay.IsOpen)", StringComparison.Ordinal);
+        var item = run.IndexOf("await item();", StringComparison.Ordinal);
+        var focus = run.IndexOf("FocusActiveTerminal();", StringComparison.Ordinal);
+        Assert.True(guard >= 0 && item > guard && focus > item, "guard, item, focus are not in order");
+
+        Assert.Contains("RunFromAppMenu(ShowAboutAsync", MethodBody(window, "private void OnAboutClick("), StringComparison.Ordinal);
+        foreach (var id in new[] { "InstallCommandLineToolId", "InstallAgentSkillId", "InstallAgentStatusHooksId" })
+            Assert.Contains($"RunFromAppMenu(() => RunInstallerAsync(InstallerCommands.{id})", window, StringComparison.Ordinal);
+    }
+
+    // zoom and the dashboard hide the title-bar actions; the menu hanging from one of them closes too
+    [Fact]
+    public void Modal_chrome_closes_the_app_menu_with_the_title_bar_actions()
+    {
+        var chrome = MethodBody(Source("MainWindow.xaml.cs"), "private void ApplyModalChrome(");
+        Assert.Contains("if (!chrome.TitleBarActionsVisible)", chrome, StringComparison.Ordinal);
+        Assert.Contains("AppMenuFlyout.Hide();", chrome, StringComparison.Ordinal);
     }
 
     [Fact]

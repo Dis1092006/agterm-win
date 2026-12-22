@@ -3724,6 +3724,8 @@ public sealed partial class MainWindow : Window
         TerminalZoomExitButton.Visibility = VisibleIf(chrome.ZoomExitVisible);
         DashboardExitButton.Visibility = VisibleIf(chrome.DashboardExitVisible);
         ShellSplitView.IsPaneOpen = chrome.SidebarPaneOpen;
+        if (!chrome.TitleBarActionsVisible)
+            AppMenuFlyout.Hide();
     }
 
     private void OnTerminalZoomExitClick(object sender, RoutedEventArgs e)
@@ -3877,13 +3879,34 @@ public sealed partial class MainWindow : Window
             var item = new ToggleMenuFlyoutItem { Text = entry.Name, IsChecked = entry.IsOpen };
             AutomationProperties.SetAutomationId(item, "open-window-row");
             var windowId = entry.Id;
-            item.Click += (_, _) => ObserveTaskFault(SelectWindowFromMenuAsync(windowId), "Open window failed");
+            item.Click += (_, _) => RunFromAppMenu(() => SelectWindowFromMenuAsync(windowId), "Open window failed");
             OpenWindowMenu.Items.Add(item);
         }
     }
 
-    private async Task SelectWindowFromMenuAsync(Guid windowId) =>
+    private async Task SelectWindowFromMenuAsync(Guid windowId)
+    {
+        if (!UiActionsEnabled())
+            return;
         EnsureWindowCommandSucceeded(await _applicationHost.SelectWindowAsync(windowId));
+    }
+
+    private void RunAppMenuAction(BuiltinAction action) =>
+        RunFromAppMenu(() => _commandRouter is { } router ? router.ExecuteAsync(action) : Task.CompletedTask,
+            $"App menu {action} failed");
+
+    private void RunFromAppMenu(Func<Task> item, string failure) => ObserveTaskFault(RunFromAppMenuAsync(item), failure);
+
+    // a question or the keymap overlay can open over the wire under the open menu, and the chord path
+    // refuses then; a dialog gives the focus back to the menu button, so the item returns it to the
+    // terminal the way the other title-bar menus do
+    private async Task RunFromAppMenuAsync(Func<Task> item)
+    {
+        if (AnyPaletteOpen || AskOverlay.IsOpen || KeybindingsOverlay.IsOpen)
+            return;
+        await item();
+        FocusActiveTerminal();
+    }
 
     private static FrameworkElement? FindDescendant(DependencyObject root, string name)
     {
@@ -3937,16 +3960,16 @@ public sealed partial class MainWindow : Window
 
     private void OnQuickTerminalClick(object sender, RoutedEventArgs e) => ExecuteTitleBarAction(BuiltinAction.QuickTerminal);
 
-    private void OnNewWindowClick(object sender, RoutedEventArgs e) => ExecuteTitleBarAction(BuiltinAction.NewWindow);
+    private void OnNewWindowClick(object sender, RoutedEventArgs e) => RunAppMenuAction(BuiltinAction.NewWindow);
 
-    private void OnRenameWindowClick(object sender, RoutedEventArgs e) => ExecuteTitleBarAction(BuiltinAction.RenameWindow);
+    private void OnRenameWindowClick(object sender, RoutedEventArgs e) => RunAppMenuAction(BuiltinAction.RenameWindow);
 
-    private void OnDeleteWindowClick(object sender, RoutedEventArgs e) => ExecuteTitleBarAction(BuiltinAction.DeleteWindow);
+    private void OnDeleteWindowClick(object sender, RoutedEventArgs e) => RunAppMenuAction(BuiltinAction.DeleteWindow);
 
-    private void OnQuitClick(object sender, RoutedEventArgs e) => ExecuteTitleBarAction(BuiltinAction.Quit);
+    private void OnQuitClick(object sender, RoutedEventArgs e) => RunAppMenuAction(BuiltinAction.Quit);
 
     private void OnInstallCommandLineToolClick(object sender, RoutedEventArgs e) =>
-        ObserveTaskFault(RunInstallerAsync(InstallerCommands.InstallCommandLineToolId), "Install command line tool failed");
+        RunFromAppMenu(() => RunInstallerAsync(InstallerCommands.InstallCommandLineToolId), "Install command line tool failed");
 
     private void OnKeyboardShortcutsClick(object sender, RoutedEventArgs e) =>
         ObserveTaskFault(ToggleKeybindingsAsync(), "Keyboard shortcuts failed");
@@ -4009,13 +4032,13 @@ public sealed partial class MainWindow : Window
     }
 
     private void OnInstallAgentSkillClick(object sender, RoutedEventArgs e) =>
-        ObserveTaskFault(RunInstallerAsync(InstallerCommands.InstallAgentSkillId), "Install agent skill failed");
+        RunFromAppMenu(() => RunInstallerAsync(InstallerCommands.InstallAgentSkillId), "Install agent skill failed");
 
     private void OnInstallAgentStatusHooksClick(object sender, RoutedEventArgs e) =>
-        ObserveTaskFault(RunInstallerAsync(InstallerCommands.InstallAgentStatusHooksId), "Install agent status hooks failed");
+        RunFromAppMenu(() => RunInstallerAsync(InstallerCommands.InstallAgentStatusHooksId), "Install agent status hooks failed");
 
     private void OnAboutClick(object sender, RoutedEventArgs e) =>
-        ObserveTaskFault(ShowAboutAsync(), "About failed");
+        RunFromAppMenu(ShowAboutAsync, "About failed");
 
     private Task ShowAboutAsync() => _contentDialogs.RunAsync(async () =>
     {
