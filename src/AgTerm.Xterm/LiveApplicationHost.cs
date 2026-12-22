@@ -1173,6 +1173,24 @@ public sealed partial class LiveApplicationHost : IDisposable
         }
 
         if (string.IsNullOrEmpty(target)
+            && TakesSurfaceTarget(request)
+            && request.Target?.Trim() is { Length: > 0 } surfaceTarget
+            && surfaceTarget != "active")
+        {
+            // A surface id routes by its session, as upstream resolveSurfaceOwner does; a malformed
+            // one falls through to the active window's "invalid surface" answer.
+            if (TerminalSurfaceId.FromRawValue(surfaceTarget) is { } surfaceId)
+            {
+                var owner = entries
+                    .Where(entry => entry.IsOpen)
+                    .Select(entry => openWindows[entry.Id])
+                    .FirstOrDefault(host => host.CaptureSessionIds().Contains(surfaceId.SessionId));
+                if (owner is null)
+                    return new ControlResponse { Ok = false, Error = $"no such surface: {surfaceId.RawValue}" };
+                windowId = owner.WindowId;
+            }
+        }
+        else if (string.IsNullOrEmpty(target)
             && UsesSingleSessionTarget(request.Cmd)
             && request.Target is { } sessionTarget
             && sessionTarget != "active")
@@ -2098,6 +2116,10 @@ public sealed partial class LiveApplicationHost : IDisposable
         or Command.WindowFullscreen
         or Command.WindowMinimize
         or Command.WindowGo;
+
+    private static bool TakesSurfaceTarget(ControlRequest request) =>
+        request.Cmd == Command.SurfaceZoom
+        || request.Cmd == Command.SurfaceCursor && request.Args?.PaneId is not { Length: > 0 };
 
     internal static bool UsesSingleSessionTarget(Command command) => command is
         Command.SessionDuplicate
