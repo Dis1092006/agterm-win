@@ -4080,6 +4080,8 @@ public sealed partial class MainWindow : Window
         if (FindDescendant(AppTitleBar, "PART_LayoutRoot") is { } layoutRoot)
             layoutRoot.Height = height;
         ToolbarTitle.Text = caption;
+        // Title used to name the bar for screen readers; AutomationProperties.Name does not reach AppWindow.Title
+        AutomationProperties.SetName(AppTitleBar, caption);
         // the compact bar used the TitleBar's own caption style before, so it keeps that look
         ToolbarTitle.FontSize = normal ? 13 : 12;
         ToolbarTitle.FontWeight = normal ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;

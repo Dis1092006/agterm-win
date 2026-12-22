@@ -17,8 +17,27 @@ public sealed class ToolbarModeWiringTests
         Assert.Contains("TitleBarText.Subtitle(", window);
         Assert.Contains("_titleBarState.SubtitleDetail", window);
         Assert.Contains("_titleBarState.Context", window);
-        Assert.Contains("ToolbarLabels.Visibility = normal ? Visibility.Visible : Visibility.Collapsed;", window);
         Assert.DoesNotContain("SetBorderAndTitleBar(", window);
+    }
+
+    // Since Windows App SDK 2.x a non-empty TitleBar.Title is copied into AppWindow.Title, which replaced the
+    // "<session> — agterm-win" title that Alt+Tab and the taskbar show.
+    [Fact]
+    public void Caption_goes_to_the_label_and_the_TitleBar_Title_stays_empty()
+    {
+        var xaml = Source("MainWindow.xaml");
+        var titleBarStart = xaml.IndexOf("<TitleBar x:Name=\"AppTitleBar\"", StringComparison.Ordinal);
+        Assert.True(titleBarStart >= 0);
+        var titleBarTag = xaml[titleBarStart..xaml.IndexOf('>', titleBarStart)];
+        Assert.DoesNotContain(" Title=", titleBarTag);
+        var labelsStart = xaml.IndexOf("x:Name=\"ToolbarLabels\"", StringComparison.Ordinal);
+        Assert.DoesNotContain("Visibility=", xaml[labelsStart..xaml.IndexOf('>', labelsStart)]);
+
+        var window = Source("MainWindow.xaml.cs");
+        Assert.Contains("ToolbarTitle.Text = caption;", window);
+        Assert.Contains("AutomationProperties.SetName(AppTitleBar, caption);", window);
+        Assert.DoesNotContain("AppTitleBar.Title =", window);
+        Assert.DoesNotContain("ToolbarLabels.Visibility", window);
     }
 
     [Fact]
