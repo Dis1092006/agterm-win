@@ -121,7 +121,6 @@
 
         <TitleBar x:Name="AppTitleBar"
                   Grid.Row="0"
-                  Title="agterm-win"
                   IsPaneToggleButtonVisible="True"
                   Background="{StaticResource ChromeBackgroundBrush}">
             <!-- TitleBar grows to TitleBarExpandedHeight (48) once it has header content, which left
@@ -142,7 +141,6 @@
             </TitleBar.Resources>
             <TitleBar.Content>
                 <StackPanel x:Name="ToolbarLabels"
-                            Visibility="Collapsed"
                             VerticalAlignment="Center"
                             IsHitTestVisible="False"
                             Spacing="1">
