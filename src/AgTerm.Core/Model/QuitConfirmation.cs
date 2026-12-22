@@ -4,7 +4,7 @@ namespace AgTerm.Core.Model;
 /// Live restore mode).</summary>
 public static class QuitPrompt
 {
-    public const string Title = "Quit Agterm?";
+    public const string Title = "Quit agterm-win?";
     public const string DontAskAgain = "Don't ask again";
 
     public static string Message(int windows, int sessions)

@@ -23,7 +23,7 @@ public sealed class QuitConfirmationTests : IDisposable
     [InlineData(2, 0, "This closes 2 windows and 0 sessions, ending all running shells.")]
     public void The_message_counts_what_the_quit_ends(int windows, int sessions, string first)
     {
-        Assert.Equal("Quit Agterm?", QuitPrompt.Title);
+        Assert.Equal("Quit agterm-win?", QuitPrompt.Title);
         Assert.Equal(first + "\n\nYou can turn this confirmation back on in Settings ▸ General.",
             QuitPrompt.Message(windows, sessions));
     }
