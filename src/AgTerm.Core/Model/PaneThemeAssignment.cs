@@ -94,7 +94,12 @@ public static class PaneThemeAssignment
     }
 
     private static IEnumerable<string> PaneTokens(Session session) =>
-        new[] { session.Surface, session.SplitSurface, session.ScratchSurface, session.OverlaySurface, session.SearchSurface }
+        new[]
+            {
+                session.Surface, session.SplitSurface, session.ScratchSurface, session.OverlaySurface,
+                session.SearchSurface, session.PaneOverlaySurface(OverlayPane.Left),
+                session.PaneOverlaySurface(OverlayPane.Right),
+            }
             .Select(surface => surface?.PaneToken)
             .OfType<string>()
             .Where(token => token.Length > 0);

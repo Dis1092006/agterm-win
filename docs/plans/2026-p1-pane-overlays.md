@@ -14,22 +14,23 @@ Upstream v0.36.0 can scope an overlay to one split pane and leave the sibling pa
 - #831: a pane overlay opened over a session-wide program or page keeps it out of sight while the pane overlay is shown on a laid-out pane. `hiddenOverlays` lists `session` meanwhile.
 - CLI `--pane left|right` on `session overlay open`, `close` and `result`. `open --pane` with `--size-percent` or `--width`/`--height` and `result --pane` with `--page` are usage errors. `open --pane --block` polls the same pane.
 - A pane takes a program only: `--pane` with a page answers `session.overlay.open: --pane takes a program only, not a page`.
-- The live app refuses `open --pane` with `session.overlay.open: --pane is not supported by agterm-win yet` until P1b-2.
+- The live app refused `open --pane` with `session.overlay.open: --pane is not supported by agterm-win yet` until P1b-2.
 
-## P1b-1: zoom, focus, keys and drops (done)
+## P1b-1: zoom, focus, keys and drops (done, #134)
 
 - `surface zoom` takes `overlay-left` and `overlay-right`; `tree` lists them in `surfaces[]` while the pane overlay is shown. `surface cursor` reads them.
 - The topmost surface and the focus target of a session go to the focused pane's overlay.
 - Alt+F over the focused pane's own overlay does nothing. Alt+W closes that overlay before the session.
 - An overlay whose terminal was never created is dropped when its pane leaves the screen, unless a zoom holds it: on hiding the split, on undoing a session or workspace close, and, in the headless host, when the zoom target changes or the focus moves to the other pane of a hidden split. `AppStore.ZoomClaim` tells the store which overlay a zoom holds.
 
-## P1b-2: pane overlays in the live app
+## P1b-2: pane overlays in the live app (done)
 
-- The live host creates, sizes and tears down a pane overlay's terminal, and records its exit code when the program ends.
-- The window draws the pane overlay over its pane only. The sibling pane stays live and takes the keys when it is focused.
-- The theme and the pane background color work as upstream.
+- The live host creates and tears down a pane overlay's terminal, and records its exit code when the program ends. `--wait` holds the overlay on the exit line until a key.
+- The window draws the pane overlay over its pane only. The sibling pane stays live and takes the keys when it is focused. A click on the overlay focuses its pane.
+- The theme and the pane background color work as upstream. The port does not dim a pane overlay on an unfocused pane.
 - A pane overlay on a pane that stops being laid out keeps running and is drawn again when the pane is shown.
-- The live host drops an overlay whose terminal was never created when the rendered panes or the zoom target change, as the headless host does in P1b-1.
+- A terminal that is still starting when a promote moves its overlay lands in the new slot.
+- A chord fired in a pane overlay names the pane it covers in `AGT_PANE`.
 - The live app stops refusing `open --pane`.
 
 ## P1c: pages on a pane

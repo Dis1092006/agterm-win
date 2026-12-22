@@ -1,4 +1,5 @@
 using AgTerm.Cli;
+using AgTerm.Core.Model;
 using AgTerm.Xterm;
 using System.Text.Json;
 
@@ -221,19 +222,58 @@ public sealed class LiveOverlayE2ETests : IDisposable
         CloseOverlayOk(sessionId);
     }
 
-    // Until the live host creates pane overlay surfaces, open --pane is refused instead of taking a
-    // slot whose program never starts.
-    [Fact]
-    public void Overlay_open_on_a_pane_is_refused_by_the_live_host()
+    private Task<XtermPaneSurface> OpenPaneOverlayAsync(Guid sessionId, string pane, string command, bool wait = false)
     {
+        var kind = pane == "left" ? LiveSurfaceKind.OverlayLeft : LiveSurfaceKind.OverlayRight;
+        var tcs = new TaskCompletionSource<XtermPaneSurface>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _host.SurfaceRealized += (request, surface) =>
+        {
+            if (request.Kind == kind && request.SessionId == sessionId) tcs.TrySetResult(surface);
+        };
+        var argv = new List<string> { "session", "overlay", "open", "--pane", pane, command, "--target", sessionId.ToString() };
+        if (wait) argv.Add("--wait");
+        CtlOk(argv.ToArray());
+        return tcs.Task.WaitAsync(TimeSpan.FromSeconds(15));
+    }
+
+    // upstream 4b161c90 (#343): a pane overlay runs its command over one pane; a natural exit
+    // records the status for result --pane and closes only that pane's overlay
+    [Fact]
+    public async Task Pane_overlay_natural_exit_records_the_code_and_closes_only_that_pane()
+    {
+        WaitForText(">");
+        var sessionId = ReadLocked(() => _host.Host.Store.SelectedSessionId!.Value);
+        CtlOk("session", "split", "on", "--target", sessionId.ToString());
+        WaitForText(">", pane: "right");
+
+        var surface = await OpenPaneOverlayAsync(sessionId, "right", "exit 37");
+        Assert.Equal(37, await surface.Pane.Exited.WaitAsync(TimeSpan.FromSeconds(15)));
+
+        WaitUntilLocked(() => _host.Host.Store.SessionWithId(sessionId)!.PaneOverlay(OverlayPane.Right) is null,
+            "the pane overlay stayed open after its command exited");
+        await surface.ShutdownStarted.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(37, ReadLocked(() => _host.Host.Store.SessionWithId(sessionId)!.PaneOverlayExitCode(OverlayPane.Right)));
+        Assert.Contains("37", CtlOk("session", "overlay", "result", "--pane", "right", "--target", sessionId.ToString()));
+        Assert.True(ReadLocked(() => _host.Host.Store.SessionWithId(sessionId)!.HasSplit));
+    }
+
+    [Fact]
+    public async Task Pane_overlay_wait_shows_the_exit_prompt_and_a_keystroke_closes_it()
+    {
+        WaitForText(">");
         var sessionId = ReadLocked(() => _host.Host.Store.SelectedSessionId!.Value);
 
-        var (exit, _, error) = Ctl("session", "overlay", "open", "--pane", "left", "pause",
-            "--target", sessionId.ToString());
+        var surface = await OpenPaneOverlayAsync(sessionId, "left", "exit 42", wait: true);
+        WaitForOverlayText(surface, TerminalPane.ExitedBannerText(42));
+        Assert.NotNull(ReadLocked(() => _host.Host.Store.SessionWithId(sessionId)!.PaneOverlay(OverlayPane.Left)));
 
-        Assert.Equal(1, exit);
-        Assert.Contains("session.overlay.open: --pane is not supported by agterm-win yet", error);
-        Assert.Null(ReadLocked(() => _host.Host.Store.SessionWithId(sessionId)!.PaneOverlay(AgTerm.Core.Model.OverlayPane.Left)));
+        var page = await _page.Value;
+        await _webView.RunAsync(_ => page.ExecuteScriptAsync(
+            $"agterm.dispatchKey({JsonSerializer.Serialize(surface.PaneToken)}, {{key:\"a\"}})"));
+
+        await surface.ShutdownStarted.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Null(ReadLocked(() => _host.Host.Store.SessionWithId(sessionId)!.PaneOverlay(OverlayPane.Left)));
+        Assert.Contains("42", CtlOk("session", "overlay", "result", "--pane", "left", "--target", sessionId.ToString()));
     }
 
     // Q3.1: --follow selects a background target; opening with no --follow on the same target

@@ -13,6 +13,8 @@ public enum LiveSurfaceKind
     Scratch,
     Overlay,
     Quick,
+    OverlayLeft,
+    OverlayRight,
 }
 
 public sealed record SurfaceOpenRequest(Guid? SessionId, LiveSurfaceKind Kind, XtermSurfaceOptions Options);
@@ -596,12 +598,16 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
             var reportTimeout = false;
             if (budgetCts.IsCancellationRequested)
             {
-                _host.RunLocked(() => reportTimeout =
-                    !operationToken.IsCancellationRequested &&
-                    !_shutdown.IsCancellationRequested &&
-                    !pending.ReservationToken.IsCancellationRequested &&
-                    TryGetSlotSurface(slot, out var current) &&
-                    ReferenceEquals(current, pending));
+                _host.RunLocked(() =>
+                {
+                    var currentSlot = CurrentSlot(slot, pending);
+                    reportTimeout =
+                        !operationToken.IsCancellationRequested &&
+                        !_shutdown.IsCancellationRequested &&
+                        !pending.ReservationToken.IsCancellationRequested &&
+                        TryGetSlotSurface(currentSlot, out var current) &&
+                        ReferenceEquals(current, pending);
+                });
             }
             if (reportTimeout)
             {
@@ -668,6 +674,8 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
         var committed = false;
         _host.RunLocked(() =>
         {
+            // a pane overlay may have moved to the other pane slot while it was pending
+            slot = CurrentSlot(slot, pending);
             if (!TryGetSlotSurface(slot, out var current))
             {
                 return;
@@ -762,6 +770,8 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
             case LiveSurfaceKind.Split:
             case LiveSurfaceKind.Scratch:
             case LiveSurfaceKind.Overlay:
+            case LiveSurfaceKind.OverlayLeft:
+            case LiveSurfaceKind.OverlayRight:
             {
                 if (request.SessionId is not { } sessionId)
                 {
@@ -794,7 +804,28 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
     }
 
     private bool ShouldNotifySidebar(SurfaceSlot slot) =>
-        slot.Kind is LiveSurfaceKind.Main or LiveSurfaceKind.Split or LiveSurfaceKind.Scratch or LiveSurfaceKind.Overlay;
+        slot.Kind is LiveSurfaceKind.Main or LiveSurfaceKind.Split or LiveSurfaceKind.Scratch or LiveSurfaceKind.Overlay
+            or LiveSurfaceKind.OverlayLeft or LiveSurfaceKind.OverlayRight;
+
+    private static OverlayPane? PaneOf(LiveSurfaceKind kind) => kind switch
+    {
+        LiveSurfaceKind.OverlayLeft => OverlayPane.Left,
+        LiveSurfaceKind.OverlayRight => OverlayPane.Right,
+        _ => null,
+    };
+
+    /// <summary>The slot the pending surface sits in now. A swap or a promote moves a pane overlay
+    /// to the other pane slot while it is still pending; every other slot is fixed.</summary>
+    private SurfaceSlot CurrentSlot(SurfaceSlot slot, PendingTerminalSurface pending)
+    {
+        if (PaneOf(slot.Kind) is null || slot.SessionId is not { } sessionId) return slot;
+        return _host.Store.SessionWithId(sessionId)?.PaneOverlayRole(pending) switch
+        {
+            OverlayPane.Left => slot with { Kind = LiveSurfaceKind.OverlayLeft },
+            OverlayPane.Right => slot with { Kind = LiveSurfaceKind.OverlayRight },
+            _ => slot,
+        };
+    }
 
     private bool TryGetSlotSurface(SurfaceSlot slot, out ITerminalSurface? surface)
     {
@@ -804,6 +835,8 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
             case LiveSurfaceKind.Split:
             case LiveSurfaceKind.Scratch:
             case LiveSurfaceKind.Overlay:
+            case LiveSurfaceKind.OverlayLeft:
+            case LiveSurfaceKind.OverlayRight:
             {
                 if (slot.SessionId is not { } sessionId)
                 {
@@ -824,6 +857,8 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
                     LiveSurfaceKind.Split => session.SplitSurface,
                     LiveSurfaceKind.Scratch => session.ScratchSurface,
                     LiveSurfaceKind.Overlay => session.OverlaySurface,
+                    LiveSurfaceKind.OverlayLeft => session.PaneOverlaySurface(OverlayPane.Left),
+                    LiveSurfaceKind.OverlayRight => session.PaneOverlaySurface(OverlayPane.Right),
                     _ => null,
                 };
 
@@ -848,6 +883,8 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
             case LiveSurfaceKind.Split:
             case LiveSurfaceKind.Scratch:
             case LiveSurfaceKind.Overlay:
+            case LiveSurfaceKind.OverlayLeft:
+            case LiveSurfaceKind.OverlayRight:
             {
                 if (slot.SessionId is not { } sessionId)
                 {
@@ -874,6 +911,10 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
                     case LiveSurfaceKind.Overlay:
                         session.OverlaySurface = surface;
                         break;
+                    case LiveSurfaceKind.OverlayLeft:
+                    case LiveSurfaceKind.OverlayRight:
+                        session.SetPaneOverlaySurface(surface, PaneOf(slot.Kind)!.Value);
+                        break;
                 }
 
                 return;
@@ -896,6 +937,7 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
     {
         _host.RunLocked(() =>
         {
+            slot = CurrentSlot(slot, pending);
             if (!TryGetSlotSurface(slot, out var current))
             {
                 return;

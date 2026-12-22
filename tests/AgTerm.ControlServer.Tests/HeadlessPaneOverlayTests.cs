@@ -82,19 +82,6 @@ public sealed class HeadlessPaneOverlayTests : IDisposable
     }
 
     [Fact]
-    public async Task AHostThatCannotDrawPaneOverlaysRefusesTheOpen()
-    {
-        var id = await SplitSession();
-        _host.Actions.PaneOverlaysUndrawable = true;
-
-        var response = await Open(id, "right");
-
-        Assert.Equal("""{"ok":false,"error":"session.overlay.open: --pane is not supported by agterm-win yet"}""",
-            ControlJson.Serialize(response));
-        Assert.Null(StoreSession(id).PaneOverlay(OverlayPane.Right));
-    }
-
-    [Fact]
     public async Task ASecondOpenOnTheSamePaneIsRefused()
     {
         var id = await SplitSession();

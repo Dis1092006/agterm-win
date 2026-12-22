@@ -978,7 +978,8 @@ public sealed partial class MainWindow : Window
 
         host.SurfaceRealized += (request, surface) =>
         {
-            if (request.Kind is LiveSurfaceKind.Main or LiveSurfaceKind.Split or LiveSurfaceKind.Scratch or LiveSurfaceKind.Overlay)
+            if (request.Kind is LiveSurfaceKind.Main or LiveSurfaceKind.Split or LiveSurfaceKind.Scratch
+                or LiveSurfaceKind.Overlay or LiveSurfaceKind.OverlayLeft or LiveSurfaceKind.OverlayRight)
             {
                 DispatcherQueue.TryEnqueue(() => MountSurface(surface));
             }
@@ -3138,7 +3139,9 @@ public sealed partial class MainWindow : Window
     {
         if (cancellationToken.IsCancellationRequested)
             return Task.FromCanceled<IHeadlessSurface>(cancellationToken);
-        if (request.Kind is LiveSurfaceKind.Main or LiveSurfaceKind.Split or LiveSurfaceKind.Scratch or LiveSurfaceKind.Overlay && request.SessionId is null)
+        if (request.Kind is LiveSurfaceKind.Main or LiveSurfaceKind.Split or LiveSurfaceKind.Scratch
+                or LiveSurfaceKind.Overlay or LiveSurfaceKind.OverlayLeft or LiveSurfaceKind.OverlayRight
+            && request.SessionId is null)
             return Task.FromException<IHeadlessSurface>(
             new InvalidOperationException("Main, split, scratch, and overlay surfaces require a session id."));
 

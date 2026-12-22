@@ -40,7 +40,9 @@ public sealed record LiveSelectionSnapshot(
     int? OverlayWidth = null,
     int? OverlayHeight = null,
     HtmlOverlay? HtmlOverlay = null,
-    PaneBackgroundTable? PaneBackgrounds = null)
+    PaneBackgroundTable? PaneBackgrounds = null,
+    string? LeftOverlayPaneId = null,
+    string? RightOverlayPaneId = null)
 {
     public TerminalLayout ToTerminalLayout(long generation)
     {
@@ -52,13 +54,15 @@ public sealed record LiveSelectionSnapshot(
         else if (IsSplit && !string.IsNullOrWhiteSpace(SplitPaneId))
         {
             var ratio = SplitRatio ?? AppStore.SplitRatioDefault;
-            var focusedPaneId = SplitFocused ? SplitPaneId : MainPaneId;
+            // a pane overlay covers its pane alone, in the pane's own frame (upstream #343)
+            var left = Covered(MainPaneId, LeftOverlayPaneId);
+            var right = Covered(SplitPaneId, RightOverlayPaneId);
             baseLayout = new TerminalLayout.Split(
                 generation,
-                MainPaneId,
-                SplitPaneId,
+                left,
+                right,
                 ratio,
-                focusedPaneId,
+                SplitFocused ? right : left,
                 DisplayName,
                 WorkspaceName,
                 SplitAxis ?? Core.Model.SplitAxis.LeftRight);
@@ -66,8 +70,8 @@ public sealed record LiveSelectionSnapshot(
         else
         {
             var paneId = !IsSplit && SplitFocused && !string.IsNullOrWhiteSpace(SplitPaneId)
-                ? SplitPaneId
-                : MainPaneId;
+                ? Covered(SplitPaneId, RightOverlayPaneId)
+                : Covered(MainPaneId, LeftOverlayPaneId);
             baseLayout = new TerminalLayout.Single(generation, paneId, DisplayName, WorkspaceName);
         }
 
@@ -112,6 +116,9 @@ public sealed record LiveSelectionSnapshot(
 
         return baseLayout;
     }
+
+    private static string Covered(string paneId, string? overlayPaneId) =>
+        string.IsNullOrWhiteSpace(overlayPaneId) ? paneId : overlayPaneId;
 }
 
 public interface ILiveStoreCoordinator : IDisposable
@@ -452,8 +459,15 @@ public sealed class LiveStoreCoordinator : ILiveStoreCoordinator
             OverlayHeight: selectedSession?.OverlayPoints.Height,
             // a copy: the store changes its own page off the UI thread
             HtmlOverlay: selectedSession?.HtmlOverlayActive == true ? selectedSession.HtmlOverlay!.Copy() : null,
-            PaneBackgrounds: PaneBackgroundAssignment.For(_host.Store));
+            PaneBackgrounds: PaneBackgroundAssignment.For(_host.Store),
+            LeftOverlayPaneId: ShownPaneOverlayToken(selectedSession, OverlayPane.Left),
+            RightOverlayPaneId: ShownPaneOverlayToken(selectedSession, OverlayPane.Right));
     }
+
+    private static string? ShownPaneOverlayToken(Session? session, OverlayPane pane) =>
+        session is not null && session.PaneOverlayVisible(pane)
+            ? session.PaneOverlaySurface(pane)?.PaneToken
+            : null;
 
     private bool QuickTerminalShown() =>
         _host.Actions.Quick.Visible && !string.IsNullOrWhiteSpace(_host.Actions.Quick.Surface?.PaneToken);
