@@ -183,6 +183,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     [Theory]
     [InlineData("cp ~/one.txt ~/two.txt", "~/one.txt", "~/two.txt")]
     [InlineData(@"copy C:\a.txt ~\b.txt", @"C:\a.txt", @"~\b.txt")]
+    [InlineData("Compare ~/one.txt (~/two.txt)", "~/one.txt", "~/two.txt")]
     public async Task An_unquoted_path_ends_before_a_home_path(string text, string first, string second) =>
         Assert.Equal(new[] { first, second }, await MatchedTextsAsync(text));
 
