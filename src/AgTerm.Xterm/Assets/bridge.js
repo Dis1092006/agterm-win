@@ -114,6 +114,7 @@ let hudSpinnerFrame = 0;
 let hudProbeEl = null;
 let hudRefreshQueued = false;
 let lastHudMetricsKey = null;
+let lastPaneRectsKey = null;
 
 function searchDecorations() {
   return {
@@ -422,6 +423,8 @@ function setVisibleLayout(nextLayout) {
   visibleLayout = nextLayout;
   const paneIds = getVisiblePaneIds();
   visiblePaneId = paneIds.length > 0 ? paneIds[0] : null;
+  // the empty page and the dashboard fit no session pane, so no HUD refresh reports their rects
+  queueMicrotask(reportPaneRects);
 }
 
 function visibleFocusedPaneId() {
@@ -2630,7 +2633,43 @@ function scheduleHudRefresh() {
     hudRefreshQueued = false;
     if (hudState) renderHud();
     reportHudMetrics();
+    reportPaneRects();
   });
+}
+
+// The window draws a page on a pane natively, over the rect this reports for the pane it covers. The
+// panes are those of the base layout the page shows, or the zoomed one; the dashboard and an empty
+// page show none. A pane not laid out yet has no size and is left out.
+function paneRectsMessage() {
+  const layout = visibleLayout?.type === "layered" ? visibleLayout.base : visibleLayout;
+  const shown =
+    layout && (layout.type === "single" || layout.type === "split" || layout.type === "zoomed")
+      ? layout.paneIds
+      : [];
+  const origin = container.getBoundingClientRect();
+  const rects = [];
+  for (const paneId of shown) {
+    const pane = panes.get(paneId);
+    if (!pane) continue;
+    const rect = pane.el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    rects.push({
+      paneId,
+      x: rect.left - origin.left,
+      y: rect.top - origin.top,
+      width: rect.width,
+      height: rect.height,
+    });
+  }
+  return { type: "paneRects", panes: rects };
+}
+
+function reportPaneRects() {
+  const message = paneRectsMessage();
+  const key = JSON.stringify(message);
+  if (key === lastPaneRectsKey) return;
+  lastPaneRectsKey = key;
+  post(message);
 }
 
 function hudBands(position) {

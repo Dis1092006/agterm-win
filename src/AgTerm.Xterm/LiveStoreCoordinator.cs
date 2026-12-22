@@ -42,7 +42,8 @@ public sealed record LiveSelectionSnapshot(
     HtmlOverlay? HtmlOverlay = null,
     PaneBackgroundTable? PaneBackgrounds = null,
     string? LeftOverlayPaneId = null,
-    string? RightOverlayPaneId = null)
+    string? RightOverlayPaneId = null,
+    IReadOnlyList<PanePage>? PanePages = null)
 {
     public TerminalLayout ToTerminalLayout(long generation)
     {
@@ -461,7 +462,24 @@ public sealed class LiveStoreCoordinator : ILiveStoreCoordinator
             HtmlOverlay: selectedSession?.HtmlOverlayActive == true ? selectedSession.HtmlOverlay!.Copy() : null,
             PaneBackgrounds: PaneBackgroundAssignment.For(_host.Store),
             LeftOverlayPaneId: ShownPaneOverlayToken(selectedSession, OverlayPane.Left),
-            RightOverlayPaneId: ShownPaneOverlayToken(selectedSession, OverlayPane.Right));
+            RightOverlayPaneId: ShownPaneOverlayToken(selectedSession, OverlayPane.Right),
+            PanePages: ShownPanePages(selectedSession));
+    }
+
+    // the token is the pane terminal's: a page has no terminal, so the layout keeps the pane's own
+    private static IReadOnlyList<PanePage> ShownPanePages(Session? session)
+    {
+        if (session is null) return [];
+        var pages = new List<PanePage>(2);
+        foreach (var pane in Enum.GetValues<OverlayPane>())
+        {
+            var token = pane == OverlayPane.Left ? session.Surface?.PaneToken : session.SplitSurface?.PaneToken;
+            if (session.PaneOverlayVisible(pane) && session.PaneOverlay(pane) is { Html: { } page } overlay
+                && !string.IsNullOrWhiteSpace(token))
+                pages.Add(new PanePage(pane, token, page.Copy(), overlay.BackgroundColor));
+        }
+        // the empty list is shared, so two snapshots without pages stay equal
+        return pages.Count == 0 ? [] : pages;
     }
 
     private static string? ShownPaneOverlayToken(Session? session, OverlayPane pane) =>

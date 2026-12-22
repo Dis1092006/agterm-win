@@ -264,8 +264,6 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
         Host.Actions.LinkOpenModeChangeRequested += mode => LinkOpenModeChangeRequested?.Invoke(mode);
         Host.Actions.StatusReset = _notificationSettings.EffectiveStatusReset;
         Host.Actions.HtmlOverlayNavigator = NavigateHtmlOverlay;
-        // a page over one pane is not drawn yet, so the live app keeps refusing it
-        Host.Actions.PanePagesUndrawable = true;
         Host.Actions.CloseGraceUndoEnabled = _notificationSettings.CloseGraceUndoEnabled ?? true;
         _storeCoordinator = new LiveStoreCoordinator(Host, options.IsUiThread, ReconcileSurfacesLocked);
         HtmlPages = new LiveHtmlPageStore(_storeCoordinator, options.Log);

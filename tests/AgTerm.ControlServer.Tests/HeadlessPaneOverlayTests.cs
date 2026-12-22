@@ -225,19 +225,6 @@ public sealed class HeadlessPaneOverlayTests : IDisposable
     }
 
     [Fact]
-    public async Task AnAppThatCannotDrawAPanePageRefusesIt()
-    {
-        var id = await SplitSession();
-        _host.Actions.PanePagesUndrawable = true;
-
-        var response = await OpenPage(id, "left");
-
-        Assert.Equal(PaneOverlayError.PageUnsupported, response.Error);
-        Assert.Null(StoreSession(id).PaneOverlay(OverlayPane.Left));
-        Assert.True((await Open(id, "left")).Ok);
-    }
-
-    [Fact]
     public async Task SubmitWithAPaneAnswersThatPanesPageOnly()
     {
         var id = await SplitSession();

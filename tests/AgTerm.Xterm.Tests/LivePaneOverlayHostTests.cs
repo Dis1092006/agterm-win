@@ -79,12 +79,31 @@ public sealed class LivePaneOverlayHostTests : IDisposable
     }
 
     [Fact]
-    public void The_live_app_refuses_a_page_on_a_pane_it_cannot_draw()
+    public async Task A_page_on_a_pane_is_published_with_the_token_of_the_pane_it_covers()
     {
-        var response = Send(Command.SessionOverlayOpen, new ControlArgs { Url = "https://example.com", Pane = "left" });
+        var published = WaitForSnapshot(snapshot => snapshot.PanePages is { Count: 1 });
 
-        Assert.Equal(PaneOverlayError.PageUnsupported, response.Error);
-        Assert.Null(ReadLocked(s => s.PaneOverlay(OverlayPane.Left)));
+        var response = Send(Command.SessionOverlayOpen,
+            new ControlArgs { Url = "https://example.com", Pane = "right", Color = "#102030" });
+
+        Assert.True(response.Ok, response.Error);
+        var page = Assert.Single((await published).PanePages!);
+        Assert.Equal(OverlayPane.Right, page.Pane);
+        Assert.Equal(Opened(LiveSurfaceKind.Split)!.Value.Surface.PaneToken, page.PaneId);
+        Assert.Equal(new Uri("https://example.com"), Assert.IsType<HtmlSource.Url>(page.Page.Source).Address);
+        Assert.Equal("#102030", page.BackgroundColor);
+        Assert.Null(Opened(LiveSurfaceKind.OverlayRight));
+    }
+
+    [Fact]
+    public async Task A_hidden_page_on_a_pane_is_not_published()
+    {
+        Assert.True(Send(Command.SessionOverlayOpen, new ControlArgs { Url = "https://example.com", Pane = "left" }).Ok);
+        var hidden = WaitForSnapshot(snapshot => snapshot.PanePages is { Count: 0 });
+
+        Assert.True(Send(Command.SessionOverlayHide, new ControlArgs { Pane = "left" }).Ok);
+
+        Assert.Empty((await hidden).PanePages!);
     }
 
     [Fact]
@@ -179,6 +198,16 @@ public sealed class LivePaneOverlayHostTests : IDisposable
 
         Assert.Single(_opened, item => item.Request.Kind == LiveSurfaceKind.OverlayLeft);
         Assert.Same(surface, ReadLocked(s => s.PaneOverlaySurface(OverlayPane.Left)));
+    }
+
+    private Task<LiveSelectionSnapshot> WaitForSnapshot(Func<LiveSelectionSnapshot, bool> predicate)
+    {
+        var published = new TaskCompletionSource<LiveSelectionSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _host.StoreCoordinator.SelectionSnapshotChanged += snapshot =>
+        {
+            if (predicate(snapshot)) published.TrySetResult(snapshot);
+        };
+        return published.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     private Task<TerminalLayout> WaitForLayout(Func<TerminalLayout, bool> predicate)
