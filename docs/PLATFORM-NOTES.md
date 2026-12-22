@@ -940,7 +940,7 @@ New commands and fields taken from upstream `ed831ab` (v0.36.0) beyond the pin `
 - Hiding overlays: `session.overlay.hide`, `session.overlay.show` and `session.overlay.toggle`, the session node field `hiddenOverlays`, and the action `toggle_overlay` on `cmd+shift+j`, which is Ctrl+Shift+J on Windows (upstream `7f450d17`, #790). The names are in `parity/adopted.json`.
   - A hidden overlay keeps its program running and its surface mounted. Only the layer leaves the layout, so the terminal under it, or the scratch terminal, takes the keys. Show puts the same surface back.
   - The slot stays taken while hidden: `session overlay open` and `session hud` answer `overlay hidden`. A HUD cannot be hidden and answers `no overlay`.
-  - The app does not open pane overlays yet (see "Pane overlays" below), so `--pane left|right` always answers `no overlay`, and `hiddenOverlays` is `["session"]` or absent.
+  - `--pane left|right` hides and shows that pane's overlay, and `hiddenOverlays` lists `left` and `right` beside `session`.
   - A keymap that already binds Ctrl+Shift+J (`cmd+shift+j`) to another action or a custom command keeps it, and `toggle_overlay` then has no chord, as upstream does for `toggle_horizontal_split` and `dashboard`.
   - The command palette lists Toggle Overlays only while the selected session has an overlay, shown or hidden. Upstream lists it always and disables it.
   - Close Session (Alt+W) skips a hidden overlay and closes the next thing in front of the user. The close confirmation adds that the hidden overlays close with the session.

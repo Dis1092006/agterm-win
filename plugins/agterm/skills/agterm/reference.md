@@ -728,13 +728,13 @@ All are read-only projections of GUI state.
   `hidden` or `shown`. A hidden program keeps running, `--block` keeps waiting and `session overlay
   result` still answers. The slot stays taken until the overlay closes: `session overlay open`, or
   `session hud` on the session-wide slot, fails with `overlay hidden` while it is hidden. A HUD cannot be
-  hidden (`no overlay`). agterm-win has no pane overlays, so `--pane` always answers `no overlay`. The
+  hidden (`no overlay`). The
   user's chord is `toggle_overlay` (Ctrl+Shift+J). Read it back as `hiddenOverlays` on `tree`.
 - `session overlay result [--pane left|right] [--target] [--window W]` — returns `result.exitCode` once
-  the overlay has closed. Wire: `session.overlay.result`. Errors `overlay still running` while up,
-  `no overlay result` if none ran, `no overlay result: the slot holds an html page` over a page.
-  `--pane` reads that split pane's overlay; omit it for the session-wide one. agterm-win has no pane
-  overlays yet, so `--pane` always answers `no overlay result`. `--page` and `--pane` cannot be combined.
+  the overlay has closed. Wire: `session.overlay.result`. Errors `overlay still running` while up (a
+  `--wait` overlay is up until its key), `no overlay result` if none ran, `no overlay result: the slot
+  holds an html page` over a page. `--pane` reads that split pane's overlay; omit it for the session-wide
+  one. `--page` and `--pane` cannot be combined.
 - `session overlay result --page ID` — the outcome of the page `open --html` named (`result.pageID`),
   readable after the page and its session are gone, up to the 32 most recent finished outcomes (a page still
   open is never evicted; an aged-out id answers `no such page`): `result.pageOutcome` `{pageID, outcome, value?}` with
@@ -744,16 +744,15 @@ All are read-only projections of GUI state.
 - `session overlay submit --value TEXT [--pane left|right] [--target] [--window W]` — answer an HTML page
   with TEXT (empty is a real answer) and close it; a `--block` caller prints it. Wire:
   `session.overlay.submit` with `value`. Errors `no overlay`, `the overlay is not an html page`,
-  `session.overlay.submit requires a value`. agterm-win has no pane overlays, so `--pane` always answers
-  `no overlay`.
+  `session.overlay.submit requires a value`. agterm-win has no pages on a pane yet, so `--pane` always
+  answers `no overlay`.
 - `session overlay copy [--pane left|right] [--target] [--window W]` — returns `result.text` with the
   selection made INSIDE the overlay. Wire: `session.overlay.copy`. `session copy` cannot reach it: that one
   addresses the pane the overlay covers, so a selection the user made in the overlay reads as
   `no selection` there. Does NOT touch the system clipboard. Errors `no overlay` with nothing in the slot,
   `overlay not realized` in the moment after `open` before its terminal is up, `no selection` when nothing
   is selected, `no overlay to read: the slot holds a hud` for a HUD, whose text is agterm's own, and
-  `no overlay to read: the slot holds an html page` for a page. agterm-win has no pane overlays, so
-  `--pane` always answers `no overlay`.
+  `no overlay to read: the slot holds an html page` for a page. `--pane` reads that split pane's overlay.
 - `session overlay text [--all] [--lines N] [--pane left|right] [--target] [--window W]` — returns
   `result.text` with the overlay's terminal buffer. Wire: `session.overlay.text`. `session text` reads the
   surface UNDERNEATH — its `--pane right` returns the shell, not the program drawn over it. `--all` and
@@ -889,7 +888,7 @@ All are read-only projections of GUI state.
 - `session overlay reload [--current] [--pane left|right] [--target] [--window W]` — reload the page in the
   overlay slot: the file it opened with, or with `--current` the page shown now. Wire:
   `session.overlay.reload` (`current`). Returns the session id. Errors `no overlay` when the slot is empty
-  (and always with `--pane`, since agterm-win has no pane overlays), `the overlay is not an html page`
+  (and always with `--pane`, since agterm-win has no pages on a pane yet), `the overlay is not an html page`
   over a program or a HUD.
 - `session overlay navigate back|forward|browser|finder [--pane left|right] [--target] [--window W]` — step
   the page's history, open it in the default browser, or reveal its current file in Explorer (`finder`,
