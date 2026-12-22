@@ -3825,9 +3825,50 @@ public sealed partial class MainWindow : Window
     {
         Sidebar.ApplyKeymap(_keymap);
         RefreshTitleBarActions(_settings);
+        ApplyAppMenuChords();
         if (FindDescendant(AppTitleBar, "PART_PaneToggleButton") is { } paneToggle)
             ToolTipService.SetToolTip(paneToggle, WindowsShortcutText.Hint("Toggle Sidebar", _keymap, BuiltinAction.ToggleSidebar));
     }
+
+    private void ApplyAppMenuChords()
+    {
+        ShowChord(NewWindowMenuItem, BuiltinAction.NewWindow);
+        ShowChord(RenameWindowMenuItem, BuiltinAction.RenameWindow);
+        ShowChord(DeleteWindowMenuItem, BuiltinAction.DeleteWindow);
+        ShowChord(QuitMenuItem, BuiltinAction.Quit);
+    }
+
+    private void ShowChord(MenuFlyoutItem item, BuiltinAction action) =>
+        item.KeyboardAcceleratorTextOverride = WindowsShortcutText.For(_keymap, action) ?? string.Empty;
+
+    private void OnAppMenuFlyoutOpening(object? sender, object e)
+    {
+        EnableFromRouter(NewWindowMenuItem, BuiltinAction.NewWindow);
+        EnableFromRouter(RenameWindowMenuItem, BuiltinAction.RenameWindow);
+        EnableFromRouter(DeleteWindowMenuItem, BuiltinAction.DeleteWindow);
+        EnableFromRouter(QuitMenuItem, BuiltinAction.Quit);
+        RebuildOpenWindowMenu();
+    }
+
+    private void EnableFromRouter(MenuFlyoutItem item, BuiltinAction action) =>
+        item.IsEnabled = _commandRouter?.CanExecute(action) == true;
+
+    private void RebuildOpenWindowMenu()
+    {
+        OpenWindowMenu.Items.Clear();
+        OpenWindowMenu.IsEnabled = UiActionsEnabled();
+        foreach (var entry in _applicationHost.Windows)
+        {
+            var item = new ToggleMenuFlyoutItem { Text = entry.Name, IsChecked = entry.IsOpen };
+            AutomationProperties.SetAutomationId(item, "open-window-row");
+            var windowId = entry.Id;
+            item.Click += (_, _) => ObserveTaskFault(SelectWindowFromMenuAsync(windowId), "Open window failed");
+            OpenWindowMenu.Items.Add(item);
+        }
+    }
+
+    private async Task SelectWindowFromMenuAsync(Guid windowId) =>
+        EnsureWindowCommandSucceeded(await _applicationHost.SelectWindowAsync(windowId));
 
     private static FrameworkElement? FindDescendant(DependencyObject root, string name)
     {
@@ -3880,6 +3921,14 @@ public sealed partial class MainWindow : Window
     private void OnDashboardClick(object sender, RoutedEventArgs e) => ExecuteTitleBarAction(BuiltinAction.Dashboard);
 
     private void OnQuickTerminalClick(object sender, RoutedEventArgs e) => ExecuteTitleBarAction(BuiltinAction.QuickTerminal);
+
+    private void OnNewWindowClick(object sender, RoutedEventArgs e) => ExecuteTitleBarAction(BuiltinAction.NewWindow);
+
+    private void OnRenameWindowClick(object sender, RoutedEventArgs e) => ExecuteTitleBarAction(BuiltinAction.RenameWindow);
+
+    private void OnDeleteWindowClick(object sender, RoutedEventArgs e) => ExecuteTitleBarAction(BuiltinAction.DeleteWindow);
+
+    private void OnQuitClick(object sender, RoutedEventArgs e) => ExecuteTitleBarAction(BuiltinAction.Quit);
 
     private void OnInstallCommandLineToolClick(object sender, RoutedEventArgs e) =>
         ObserveTaskFault(RunInstallerAsync(InstallerCommands.InstallCommandLineToolId), "Install command line tool failed");

@@ -14,7 +14,7 @@ public sealed class ModalChromeSourceTests
         Assert.Contains("<StackPanel x:Name=\"TitleBarActions\"", xaml, StringComparison.Ordinal);
         var actions = Element(xaml, "<StackPanel x:Name=\"TitleBarActions\"", "</StackPanel>\n                    <Button x:Name=\"TerminalZoomExitButton\"");
         Assert.Contains("settings-button", actions, StringComparison.Ordinal);
-        Assert.Contains("help-button", actions, StringComparison.Ordinal);
+        Assert.Contains("app-menu-button", actions, StringComparison.Ordinal);
         Assert.Contains("recent-sessions-button", actions, StringComparison.Ordinal);
     }
 
