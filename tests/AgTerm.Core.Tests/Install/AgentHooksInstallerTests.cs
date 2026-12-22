@@ -313,7 +313,7 @@ public sealed class AgentHooksInstallerTests : IDisposable
         Assert.Contains("Could not capture agent-status stderr", result.Error);
     }
 
-    [Fact]
+    [TemporaryAclFact]
     public void ATemporaryDirectoryThatTakesNoFilesSendsTheStatusWithoutCapture()
     {
         var capture = Path.Join(_home, "capture.txt");

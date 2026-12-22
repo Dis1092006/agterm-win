@@ -56,3 +56,22 @@ internal static class SameSecondHooks
         return directory.FullName;
     }
 }
+
+// WithoutFileCreation sets a deny rule, which only a volume that keeps ACLs (NTFS, ReFS) can hold
+public sealed class TemporaryAclFactAttribute : FactAttribute
+{
+    public TemporaryAclFactAttribute()
+    {
+        string format;
+        try
+        {
+            format = new DriveInfo(Path.GetPathRoot(Path.GetTempPath())!).DriveFormat;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            format = "an unknown volume";
+        }
+        if (format is not ("NTFS" or "ReFS"))
+            Skip = $"The temporary directory is on {format}, which keeps no ACLs.";
+    }
+}

@@ -671,7 +671,7 @@ public sealed class AgentResumeInstallerTests : IDisposable
         Assert.False(File.Exists(Log));
     }
 
-    [Fact]
+    [TemporaryAclFact]
     public void ATemporaryDirectoryThatTakesNoFilesRunsTheToolWithoutCapture()
     {
         FakeTool(NoisyHoldingTool);
