@@ -958,6 +958,17 @@ public sealed partial class LiveApplicationHost : IDisposable
     /// <summary>Windows-only quit. The windows then close as usual, but windows.json stays as it is now,
     /// so the next launch opens all of them again: neither the closes nor the activations Windows raises
     /// between them may reach it.</summary>
+    /// <summary>The open windows and their sessions: what a quit ends (upstream openCounts).</summary>
+    public (int Windows, int Sessions) OpenCounts()
+    {
+        LiveWindowHost[] windows;
+        lock (_gate) windows = _openWindows.Values.ToArray();
+        var sessions = 0;
+        foreach (var window in windows)
+            window.RunLocked(() => sessions += window.Store.Workspaces.Sum(workspace => workspace.Sessions.Count));
+        return (windows.Length, sessions);
+    }
+
     public bool IsQuitting
     {
         get { lock (_gate) return _quitting; }

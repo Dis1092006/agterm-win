@@ -8,19 +8,33 @@ public sealed class QuitActionWiringSourceTests
     [Fact]
     public void The_main_window_runs_quit_through_the_app()
     {
-        Assert.Contains("[BuiltinAction.Quit] = Async(() => true, ((App)Application.Current).QuitAsync),",
-            App("MainWindow.xaml.cs"), StringComparison.Ordinal);
+        var source = App("MainWindow.xaml.cs");
+
+        Assert.Contains("((App)Application.Current).QuitAsync(AskQuitAsync)", source, StringComparison.Ordinal);
+        // another dialog is up: no quit question over it
+        Assert.Contains("() => !_contentDialogs.IsBusy,", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_window_closed_under_the_quit_question_cancels_it()
+    {
+        var source = App("MainWindow.xaml.cs");
+
+        Assert.Contains("Closed += CancelWithTheWindow;", source, StringComparison.Ordinal);
+        Assert.Contains("Closed -= CancelWithTheWindow;", source, StringComparison.Ordinal);
     }
 
     [Fact]
     public void The_app_marks_the_quit_before_it_closes_the_windows()
     {
         var source = App("App.xaml.cs");
-        var quit = source.IndexOf("internal Task QuitAsync()", StringComparison.Ordinal);
+        var quit = source.IndexOf("internal Task QuitAsync(", StringComparison.Ordinal);
         Assert.True(quit >= 0, "App has no QuitAsync");
 
         var mark = source.IndexOf(".BeginQuit();", quit, StringComparison.Ordinal);
         var close = source.IndexOf("RequestManagedCloseAsync()", quit, StringComparison.Ordinal);
+        var ask = source.IndexOf("_quitConfirmation.ConfirmAsync(", quit, StringComparison.Ordinal);
+        Assert.True(ask >= 0 && mark > ask, "the question comes before the quit");
 
         Assert.True(mark >= 0 && close > mark, "BeginQuit must run before the windows close");
     }

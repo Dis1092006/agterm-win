@@ -22,6 +22,7 @@ public partial class App : Application, ILiveWindowController
     private readonly TaskbarNotificationAttention _taskbarAttention =
         new(WindowsTaskbarFlash.IsApplicationForeground, WindowsTaskbarFlash.Apply);
     private IDisposable? _taskbarSettingsSubscription;
+    private readonly QuitConfirmation _quitConfirmation = new();
     private readonly TaskCompletionSource _launchReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private WindowsAppNotificationPresenter? _notificationPresenter;
 
@@ -219,11 +220,19 @@ public partial class App : Application, ILiveWindowController
                 await applicationHost.CloseWindowAsync(windowId, cancellationToken);
         }, cancellationToken);
 
-    internal Task QuitAsync() =>
-        RunOnUiAsync(() =>
+    internal Task QuitAsync(Func<string, Task<QuitAnswer>> ask) =>
+        RunOnUiAsync(async () =>
         {
-            _applicationHost?.BeginQuit();
-            return Task.WhenAll(_windows.Values.ToArray().Select(window => window.RequestManagedCloseAsync()));
+            if (_applicationHost is not { } host) return;
+            var counts = host.OpenCounts();
+            var confirmed = await _quitConfirmation.ConfirmAsync(
+                host.Settings.State.Snapshot.Settings.ConfirmQuit,
+                counts.Windows,
+                () => ask(QuitPrompt.Message(counts.Windows, counts.Sessions)),
+                () => host.Settings.UpdateCurrentAsync(settings => settings with { ConfirmQuit = false }));
+            if (!confirmed) return;
+            host.BeginQuit();
+            await Task.WhenAll(_windows.Values.ToArray().Select(window => window.RequestManagedCloseAsync()));
         }, CancellationToken.None);
 
     public Task<LiveWindowPresentation?> CaptureWindowAsync(

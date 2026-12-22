@@ -109,6 +109,19 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         Assert.Equal(index, File.ReadAllText(Path.Combine(_stateDir, "windows.json")));
     }
 
+    [Fact]
+    public async Task Open_counts_report_the_open_windows_and_their_sessions()
+    {
+        using var application = CreateApplication(new FakeWindowController());
+        var first = application.GetOpenWindow(Assert.Single(application.Windows).Id);
+        first.RunLocked(() => first.Store.AddSession(first.Store.Workspaces[0].Id, _stateDir));
+        var closed = Guid.Parse((await application.CreateWindowAsync("closed")).Result!.Id!);
+        await application.CreateWindowAsync("open");
+        await application.CloseWindowAsync(closed);
+
+        Assert.Equal((2, 3), application.OpenCounts());
+    }
+
     private static void SetStatus(LiveWindowHost window, Guid sessionId, AgentIndicator indicator) =>
         window.RunLocked(() => window.Store.SetAgentIndicator(indicator, sessionId));
 

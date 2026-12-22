@@ -1256,7 +1256,10 @@ public sealed partial class MainWindow : Window
             // a step needs the screen text of the key press, which only the page's layoutStep carries
             [BuiltinAction.ConvertLayout] = WindowCommandHandler.Handled,
             [BuiltinAction.RevertLayout] = WindowCommandHandler.Handled,
-            [BuiltinAction.Quit] = Async(() => true, ((App)Application.Current).QuitAsync),
+            // no quit question over another dialog
+            [BuiltinAction.Quit] = Async(
+                () => !_contentDialogs.IsBusy,
+                () => ((App)Application.Current).QuitAsync(AskQuitAsync)),
             [BuiltinAction.ToggleFullscreen] = Sync(
                 () => true,
                 _fullscreen.Toggle),
@@ -1424,6 +1427,34 @@ public sealed partial class MainWindow : Window
     private SidebarCloseOptions CurrentSidebarCloseOptions() => new(
         _settings.ConfirmCloseSession == true,
         _settings.CloseGraceUndoEnabled ?? true);
+
+    private Task<QuitAnswer> AskQuitAsync(string message) => _contentDialogs.RunAsync(async () =>
+    {
+        // the quit chord can come from the quick terminal while this window is behind other windows
+        ActivateWindow();
+        var dontAskAgain = new CheckBox { Content = QuitPrompt.DontAskAgain };
+        var content = new StackPanel { Spacing = 12 };
+        content.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(dontAskAgain);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = QuitPrompt.Title,
+            Content = content,
+            PrimaryButtonText = "Quit",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        // a window closed under its dialog must still answer, or no later quit would ask or quit
+        void CancelWithTheWindow(object sender, WindowEventArgs args) => dialog.Hide();
+        Closed += CancelWithTheWindow;
+        try
+        {
+            var quit = await ShowDialogAsync(dialog) == ContentDialogResult.Primary;
+            return new QuitAnswer(quit, dontAskAgain.IsChecked == true);
+        }
+        finally { Closed -= CancelWithTheWindow; }
+    });
 
     private async Task<bool> ConfirmSidebarActionAsync(SidebarConfirmationRequest request)
     {
