@@ -142,7 +142,7 @@ inherited copy). Prevent it: start daemons and session managers with the variabl
 
 ### "Copilot status stays active after an error, or does not update"
 
-Run **Menu (⌄) ▸ Help ▸ Install Agent Status Hooks…** again to update the owned Copilot hooks, then restart Copilot CLI so it loads the updated configuration. Both the hooks and skill installers use `COPILOT_HOME` from agterm-win's environment, or `~\.copilot` when it is unset or empty. Set the same value before starting agterm-win and Copilot CLI. An override that points to a missing directory is skipped; it does not install to `~\.copilot` instead.
+Run **Menu (⌄) ▸ Help ▸ Install Agent Status Hooks** again to update the owned Copilot hooks, then restart Copilot CLI so it loads the updated configuration. Both the hooks and skill installers use `COPILOT_HOME` from agterm-win's environment, or `~\.copilot` when it is unset or empty. Set the same value before starting agterm-win and Copilot CLI. An override that points to a missing directory is skipped; it does not install to `~\.copilot` instead.
 
 An unrecoverable Copilot error clears the unfinished status. A recoverable error leaves it active, and an ordinary completed turn keeps its completed indication. Session-end cleanup tracks the Copilot session identity, so detached `/clear` handlers cannot erase a replacement prompt's status. A background subagent's prompt, stop, notification, error or session end does not change the parent's glyph. Its tool calls set the glyph active, as they do for Claude Code.
 
