@@ -79,6 +79,27 @@ public sealed class LivePaneOverlayHostTests : IDisposable
     }
 
     [Fact]
+    public void The_live_app_refuses_a_page_on_a_pane_it_cannot_draw()
+    {
+        var response = Send(Command.SessionOverlayOpen, new ControlArgs { Url = "https://example.com", Pane = "left" });
+
+        Assert.Equal(PaneOverlayError.PageUnsupported, response.Error);
+        Assert.Null(ReadLocked(s => s.PaneOverlay(OverlayPane.Left)));
+    }
+
+    [Fact]
+    public void A_page_in_a_pane_slot_starts_no_terminal()
+    {
+        _host.Host.RunLocked(() => Assert.Null(_host.Host.Store.OpenHtmlOverlay(Guid.Parse(_sessionId),
+            new HtmlOverlay(new HtmlSource.Url(new Uri("https://example.com"))), null, default, null, OverlayPane.Left)));
+
+        OpenOn("right", LiveSurfaceKind.OverlayRight);
+
+        Assert.Null(Opened(LiveSurfaceKind.OverlayLeft));
+        Assert.Null(ReadLocked(s => s.PaneOverlaySurface(OverlayPane.Left)));
+    }
+
+    [Fact]
     public void Open_on_a_pane_runs_its_command_through_cmd_in_the_overlay_cwd()
     {
         var cwd = Directory.CreateDirectory(Path.Combine(_stateDir, "overlay cwd")).FullName;

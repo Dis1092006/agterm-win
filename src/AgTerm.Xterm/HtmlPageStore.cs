@@ -25,7 +25,7 @@ public sealed class DirectHtmlPageStore(AppStore store) : IHtmlPageStore
 
     public void Close(Guid id) => store.CloseHtmlOverlay(id);
 
-    public Task<Guid?> SlotSessionAsync(Guid id) => Task.FromResult(store.HtmlOverlaySlot(id)?.Id);
+    public Task<Guid?> SlotSessionAsync(Guid id) => Task.FromResult(store.HtmlOverlaySlot(id)?.Session.Id);
 }
 
 /// <summary>
@@ -58,7 +58,7 @@ public sealed class LiveHtmlPageStore(ILiveStoreCoordinator coordinator, Action<
     public async Task<Guid?> SlotSessionAsync(Guid id)
     {
         await Flushed.ConfigureAwait(false);
-        return await coordinator.ReadAsync(store => store.HtmlOverlaySlot(id)?.Id).ConfigureAwait(false);
+        return await coordinator.ReadAsync(store => store.HtmlOverlaySlot(id)?.Session.Id).ConfigureAwait(false);
     }
 
     private void Enqueue(Action<AppStore> mutate)

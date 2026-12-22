@@ -62,8 +62,10 @@ public static class TerminalZoomSurfaces
         TerminalZoomSurface.Split => session.HasSplit || session.SplitSurface is not null,
         TerminalZoomSurface.Scratch => session.ScratchActive || session.ScratchSurface is not null,
         TerminalZoomSurface.Overlay => session.ProgramOverlayVisible,
-        TerminalZoomSurface.OverlayLeft => session.PaneOverlayVisible(OverlayPane.Left),
-        TerminalZoomSurface.OverlayRight => session.PaneOverlayVisible(OverlayPane.Right),
+        TerminalZoomSurface.OverlayLeft =>
+            session.PaneOverlayVisible(OverlayPane.Left) && !session.PaneOverlayIsHtml(OverlayPane.Left),
+        TerminalZoomSurface.OverlayRight =>
+            session.PaneOverlayVisible(OverlayPane.Right) && !session.PaneOverlayIsHtml(OverlayPane.Right),
         _ => throw new ArgumentOutOfRangeException(nameof(surface)),
     };
 
@@ -81,9 +83,11 @@ public static class TerminalZoomSurfaces
             TerminalZoomSurface.Scratch => !session.CoverOverlayVisible && session.ScratchActive,
             TerminalZoomSurface.Overlay => session.ProgramOverlayVisible,
             TerminalZoomSurface.OverlayLeft =>
-                uncovered && session.FocusedPane == OverlayPane.Left && session.PaneOverlayVisible(OverlayPane.Left),
+                uncovered && session.FocusedPane == OverlayPane.Left && session.PaneOverlayVisible(OverlayPane.Left)
+                && !session.PaneOverlayIsHtml(OverlayPane.Left),
             TerminalZoomSurface.OverlayRight =>
-                uncovered && session.FocusedPane == OverlayPane.Right && session.PaneOverlayVisible(OverlayPane.Right),
+                uncovered && session.FocusedPane == OverlayPane.Right && session.PaneOverlayVisible(OverlayPane.Right)
+                && !session.PaneOverlayIsHtml(OverlayPane.Right),
             _ => throw new ArgumentOutOfRangeException(nameof(surface)),
         };
     }
@@ -98,9 +102,11 @@ public static class TerminalZoomSurfaces
         TerminalZoomSurface.Scratch => !session.CoverOverlayVisible && session.ScratchActive,
         TerminalZoomSurface.Overlay => session.ProgramOverlayVisible,
         TerminalZoomSurface.OverlayLeft =>
-            PaneVisible(OverlayPane.Left, session) && session.PaneOverlayVisible(OverlayPane.Left),
+            PaneVisible(OverlayPane.Left, session) && session.PaneOverlayVisible(OverlayPane.Left)
+            && !session.PaneOverlayIsHtml(OverlayPane.Left),
         TerminalZoomSurface.OverlayRight =>
-            PaneVisible(OverlayPane.Right, session) && session.PaneOverlayVisible(OverlayPane.Right),
+            PaneVisible(OverlayPane.Right, session) && session.PaneOverlayVisible(OverlayPane.Right)
+            && !session.PaneOverlayIsHtml(OverlayPane.Right),
         _ => throw new ArgumentOutOfRangeException(nameof(surface)),
     };
 

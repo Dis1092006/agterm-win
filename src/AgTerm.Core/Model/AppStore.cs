@@ -687,6 +687,7 @@ public sealed partial class AppStore
         removed.Surface?.Teardown();
         removed.SplitSurface?.Teardown();
         removed.OverlaySurface?.Teardown();
+        ReleasePanePagesOf(removed);
         removed.TeardownPaneOverlays();
         ReleaseHtmlOverlayOf(removed);
         removed.ScratchSurface?.Teardown();
@@ -740,6 +741,7 @@ public sealed partial class AppStore
             session.Surface?.Teardown();
             session.SplitSurface?.Teardown();
             session.OverlaySurface?.Teardown();
+            ReleasePanePagesOf(session);
             session.TeardownPaneOverlays();
             ReleaseHtmlOverlayOf(session);
             session.ScratchSurface?.Teardown();

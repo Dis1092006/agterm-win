@@ -43,7 +43,7 @@ public sealed class HeadlessPaneOverlayTests : IDisposable
         }
     }
 
-    private Task<ControlResponse> Send(Command cmd, string target, ControlArgs? args = null) =>
+    private Task<ControlResponse> Send(Command cmd, string? target, ControlArgs? args = null) =>
         Task.Factory.StartNew(() => _client.Send(new ControlRequest { Cmd = cmd, Target = target, Args = args }),
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
@@ -190,16 +190,123 @@ public sealed class HeadlessPaneOverlayTests : IDisposable
         Assert.True((await Open(id, "right", "top")).Ok);
     }
 
+    private Task<ControlResponse> OpenPage(string id, string pane, string url = "https://example.com") =>
+        Send(Command.SessionOverlayOpen, id, new ControlArgs { Url = url, Pane = pane });
+
     [Fact]
-    public async Task APageOnAPaneIsRefusedUntilPanesTakePages()
+    public async Task APageOpensOnAPaneAndNamesItsPage()
     {
         var id = await SplitSession();
 
-        var response = await Send(Command.SessionOverlayOpen, id,
-            new ControlArgs { Url = "https://example.com", Pane = "left" });
+        var response = await OpenPage(id, "left");
+
+        Assert.True(response.Ok, response.Error);
+        Assert.Equal(id, response.Result!.Id);
+        var page = StoreSession(id).PaneOverlay(OverlayPane.Left)!.Html!;
+        Assert.Equal(page.Id.ToString("D").ToUpperInvariant(), response.Result.PageId);
+        Assert.False(StoreSession(id).OverlayActive);
+        var tree = await Task.Factory.StartNew(() => _client.Send(new ControlRequest { Cmd = Command.Tree }),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        var node = Assert.Single(tree.Result!.Tree!.Workspaces.SelectMany(w => w.Sessions).Single(s => s.Id == id).HtmlOverlays!);
+        Assert.Equal("left", node.Pane);
+        Assert.Equal("https://example.com", node.Url);
+    }
+
+    [Fact]
+    public async Task APageOnAPaneIsRefusedInThePanesWords()
+    {
+        var id = await SplitSession();
+        Assert.True((await Open(id, "left")).Ok);
+
+        Assert.Equal(PaneOverlayError.AlreadyOpen, (await OpenPage(id, "left")).Error);
+        Assert.True((await Send(Command.SessionSplit, id, new ControlArgs { Mode = "off" })).Ok);
+        Assert.Equal(PaneOverlayError.PaneNotVisible, (await OpenPage(id, "right")).Error);
+        Assert.Equal("htop", StoreSession(id).PaneOverlay(OverlayPane.Left)?.Command);
+    }
+
+    [Fact]
+    public async Task AnAppThatCannotDrawAPanePageRefusesIt()
+    {
+        var id = await SplitSession();
+        _host.Actions.PanePagesUndrawable = true;
+
+        var response = await OpenPage(id, "left");
 
         Assert.Equal(PaneOverlayError.PageUnsupported, response.Error);
-        Assert.Null(StoreSession(id).HtmlOverlay);
+        Assert.Null(StoreSession(id).PaneOverlay(OverlayPane.Left));
+        Assert.True((await Open(id, "left")).Ok);
+    }
+
+    [Fact]
+    public async Task SubmitWithAPaneAnswersThatPanesPageOnly()
+    {
+        var id = await SplitSession();
+        var pageId = (await OpenPage(id, "right")).Result!.PageId!;
+        Assert.True((await Send(Command.SessionOverlayOpen, id, new ControlArgs { Command = "cat" })).Ok);
+
+        var submit = await Send(Command.SessionOverlaySubmit, id, new ControlArgs { Pane = "right", Value = "yes" });
+
+        Assert.True(submit.Ok, submit.Error);
+        Assert.Null(StoreSession(id).PaneOverlay(OverlayPane.Right));
+        Assert.True(StoreSession(id).OverlayActive);
+        var result = await Send(Command.SessionOverlayResult, null, new ControlArgs { Page = pageId });
+        Assert.Equal(new ControlHtmlPageOutcome(pageId, HtmlPageOutcomeState.Submitted, "yes"), result.Result!.PageOutcome);
+        Assert.Equal(OverlayResultError.NoResult,
+                     (await Send(Command.SessionOverlayResult, id, new ControlArgs { Pane = "right" })).Error);
+    }
+
+    [Fact]
+    public async Task APanePageHasNoExitCode()
+    {
+        var id = await SplitSession();
+        var pane = new ControlArgs { Pane = "left" };
+        Assert.True((await Open(id, "left")).Ok);
+        _host.Store.RecordPaneOverlayExit(Guid.Parse(id), OverlayPane.Left, 3);
+        Assert.True((await Send(Command.SessionOverlayClose, id, pane)).Ok);
+
+        Assert.True((await OpenPage(id, "left")).Ok);
+
+        Assert.Equal(OverlayHtmlError.NoResult, (await Send(Command.SessionOverlayResult, id, pane)).Error);
+        Assert.Equal(OverlayHtmlError.NoRead, (await Send(Command.SessionOverlayText, id, pane)).Error);
+    }
+
+    [Fact]
+    public async Task ReloadAndNavigateReachThePanesPage()
+    {
+        var id = await SplitSession();
+        Assert.True((await Open(id, "left")).Ok);
+        Assert.True((await OpenPage(id, "right")).Ok);
+        var asked = new List<Guid>();
+        _host.Actions.HtmlOverlayNavigator = (page, _) =>
+        {
+            asked.Add(page);
+            return null;
+        };
+
+        Assert.Equal(OverlayHtmlError.NotHtml,
+                     (await Send(Command.SessionOverlayReload, id, new ControlArgs { Pane = "left" })).Error);
+        Assert.True((await Send(Command.SessionOverlayReload, id, new ControlArgs { Pane = "right" })).Ok);
+        Assert.True((await Send(Command.SessionOverlayNavigate, id, new ControlArgs { Pane = "right", To = "back" })).Ok);
+
+        var page = StoreSession(id).PaneOverlay(OverlayPane.Right)!.Html!;
+        Assert.Equal(1, page.ReloadRevision);
+        Assert.Equal([page.Id], asked);
+    }
+
+    [Fact]
+    public async Task AnImageOnAPaneIgnoresAHiddenSessionOverlay()
+    {
+        var id = await SplitSession();
+        var image = Path.Combine(_stateDir, "dot.png");
+        File.WriteAllBytes(image, Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="));
+        Assert.True((await Send(Command.SessionOverlayOpen, id, new ControlArgs { Command = "cat" })).Ok);
+        Assert.True((await Send(Command.SessionOverlayHide, id)).Ok);
+
+        var response = await Send(Command.SessionOverlayOpen, id, new ControlArgs { Image = image, Pane = "left" });
+
+        Assert.True(response.Ok, response.Error);
+        Assert.IsType<HtmlSource.Image>(StoreSession(id).PaneOverlay(OverlayPane.Left)!.Html!.Source);
     }
 
     // the headless host never creates the split surface, so a hidden split shows the left pane

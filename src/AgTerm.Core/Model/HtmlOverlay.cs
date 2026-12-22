@@ -228,17 +228,21 @@ public sealed class HtmlOverlay(HtmlSource source, Guid? id = null)
 }
 
 /// <summary>Why AppStore.OpenHtmlOverlay refused.</summary>
-public enum HtmlOverlayOpenFailure { UnknownSession, AlreadyOpen }
+public enum HtmlOverlayOpenFailure { UnknownSession, AlreadyOpen, PaneNotVisible }
 
 /// <summary>Why a command addressing a page (reload, navigate) refused.</summary>
 public enum HtmlOverlayCommandFailure { UnknownSession, NoOverlay, NotHtml }
 
 public static class HtmlOverlayFailures
 {
-    public static string Message(this HtmlOverlayOpenFailure failure) => failure switch
+    /// <summary>The wire error, in the words of the slot pane addresses: an occupied pane slot says so
+    /// as a pane program's open does (upstream HtmlOverlayOpenFailure.message(pane:)).</summary>
+    public static string Message(this HtmlOverlayOpenFailure failure, OverlayPane? pane = null) => failure switch
     {
         HtmlOverlayOpenFailure.UnknownSession => "no such session",
-        HtmlOverlayOpenFailure.AlreadyOpen => "overlay already open",
+        HtmlOverlayOpenFailure.AlreadyOpen =>
+            pane is null ? "overlay already open" : AgTerm.Core.Protocol.PaneOverlayError.AlreadyOpen,
+        HtmlOverlayOpenFailure.PaneNotVisible => AgTerm.Core.Protocol.PaneOverlayError.PaneNotVisible,
         _ => throw new ArgumentOutOfRangeException(nameof(failure)),
     };
 

@@ -539,6 +539,7 @@ public sealed partial class AppStore
         CloseHudOf(session);
         ClearInfoOf(session);
         ReleaseHtmlOverlayOf(session);
+        ReleasePanePagesOf(session);
         if (teardownSurfaces)
         {
             session.Surface?.Teardown();

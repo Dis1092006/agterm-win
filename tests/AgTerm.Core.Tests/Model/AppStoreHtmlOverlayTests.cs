@@ -186,7 +186,7 @@ public class AppStoreHtmlOverlayTests : IDisposable
     {
         var page = OpenPage();
 
-        Assert.Same(_session, _store.HtmlOverlaySlot(page.Id));
+        Assert.Equal((_session, (OverlayPane?)null), _store.HtmlOverlaySlot(page.Id));
         Assert.Null(_store.HtmlOverlaySlot(Guid.NewGuid()));
         Assert.True(_store.CloseHtmlOverlay(page.Id));
         Assert.Null(_store.HtmlOverlaySlot(page.Id));
