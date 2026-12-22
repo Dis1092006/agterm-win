@@ -1692,6 +1692,8 @@ public sealed partial class LiveApplicationHost : IDisposable
 
         lock (_gate)
         {
+            // a quit that started while the window closed froze an index that still lists it
+            if (_quitting) return QuittingRefusal();
             var index = _windows.FindIndex(window => window.Id == windowId);
             if (index >= 0)
                 _windows.RemoveAt(index);

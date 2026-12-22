@@ -142,6 +142,40 @@ public sealed class LiveWindowControlE2ETests : IDisposable
     }
 
     [Fact]
+    public async Task A_delete_still_closing_its_window_when_the_quit_starts_keeps_the_window()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var controller = new FakeWindowController();
+        using var application = CreateApplication(controller);
+        var otherId = Guid.Parse((await application.CreateWindowAsync("other")).Result!.Id!);
+        var snapshot = Path.Combine(_stateDir, "windows", $"{otherId:D}.json");
+        Assert.True(File.Exists(snapshot));
+        controller.Closed = async _ =>
+        {
+            closing.TrySetResult();
+            await release.Task;
+        };
+
+        var delete = application.DeleteWindowAsync(otherId);
+        try
+        {
+            await closing.Task;
+            application.BeginQuit();
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        var response = await delete;
+
+        Assert.False(response.Ok);
+        Assert.Equal("app is quitting", response.Error);
+        Assert.Contains(application.Windows, window => window.Id == otherId);
+        Assert.True(File.Exists(snapshot));
+    }
+
+    [Fact]
     public async Task Open_counts_report_the_open_windows_and_their_sessions()
     {
         using var application = CreateApplication(new FakeWindowController());
