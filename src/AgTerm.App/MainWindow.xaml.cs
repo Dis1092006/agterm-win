@@ -139,6 +139,7 @@ public sealed partial class MainWindow : Window
     private bool _sidebarPopupOpen;
     private bool _recentSessionsOpen;
     private bool _customCommandsOpen;
+    private bool _appMenuOpen;
     private bool _editingText;
     private int _nativeDialogs;
     private readonly DeferredTerminalFocus _terminalFocus = new();
@@ -196,6 +197,14 @@ public sealed partial class MainWindow : Window
             _customCommandsOpen = false;
             RefreshUiAutoFollowSuppression();
         };
+        AppMenuFlyout.Closed += (_, _) =>
+        {
+            _appMenuOpen = false;
+            RefreshUiAutoFollowSuppression();
+        };
+        ReturnFocusOnDismiss(AppMenuFlyout, AppMenuButton);
+        ReturnFocusOnDismiss(RecentSessionsFlyout, RecentSessionsButton);
+        ReturnFocusOnDismiss(CustomCommandsFlyout, CustomCommandsButton);
         Content.GettingFocus += (_, args) =>
         {
             _editingText = args.NewFocusedElement is TextBox or PasswordBox or RichEditBox;
@@ -1405,7 +1414,7 @@ public sealed partial class MainWindow : Window
     private async Task DeleteCurrentWindowAsync()
     {
         var name = _applicationHost.Windows.First(window => window.Id == _windowId).Name;
-        var confirmed = await SidebarConfirmationRequest.ConfirmWindowDeleteAsync(
+        await SidebarConfirmationRequest.DeleteWindowAsync(
             name,
             _applicationHost.SessionCount(_windowId),
             request =>
@@ -1413,10 +1422,12 @@ public sealed partial class MainWindow : Window
                 // the chord can come from the quick terminal while this window is behind other windows
                 ActivateWindow();
                 return ConfirmSidebarActionAsync(request);
-            });
-        if (confirmed)
-            EnsureWindowCommandSucceeded(await _applicationHost.DeleteWindowAsync(_windowId));
+            },
+            () => DeleteThisWindowAsync());
     }
+
+    private async Task DeleteThisWindowAsync() =>
+        EnsureWindowCommandSucceeded(await _applicationHost.DeleteWindowAsync(_windowId));
 
     private async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog)
     {
@@ -2470,7 +2481,7 @@ public sealed partial class MainWindow : Window
         Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) is TextBox or PasswordBox or RichEditBox;
 
     private bool UiAutoFollowSuppressed =>
-        _sidebarRenaming || _sidebarPopupOpen || _recentSessionsOpen || _customCommandsOpen || _editingText
+        _sidebarRenaming || _sidebarPopupOpen || _recentSessionsOpen || _customCommandsOpen || _appMenuOpen || _editingText
         || _nativeDialogs != 0 || _switcher.IsActive;
 
     private void RefreshUiAutoFollowSuppression()
@@ -3860,6 +3871,8 @@ public sealed partial class MainWindow : Window
 
     private void OnAppMenuFlyoutOpening(object? sender, object e)
     {
+        _appMenuOpen = true;
+        RefreshUiAutoFollowSuppression();
         EnableFromRouter(NewWindowMenuItem, BuiltinAction.NewWindow);
         EnableFromRouter(RenameWindowMenuItem, BuiltinAction.RenameWindow);
         EnableFromRouter(DeleteWindowMenuItem, BuiltinAction.DeleteWindow);
@@ -3876,13 +3889,25 @@ public sealed partial class MainWindow : Window
         OpenWindowMenu.IsEnabled = UiActionsEnabled();
         foreach (var entry in _applicationHost.Windows)
         {
-            var item = new ToggleMenuFlyoutItem { Text = entry.Name, IsChecked = entry.IsOpen };
+            var item = new MenuFlyoutItem { Text = entry.Name, Icon = OpenWindowCheck(entry.IsOpen) };
             AutomationProperties.SetAutomationId(item, "open-window-row");
+            AutomationProperties.SetItemStatus(item, entry.IsOpen ? "Open" : string.Empty);
             var windowId = entry.Id;
             item.Click += (_, _) => RunFromAppMenu(() => SelectWindowFromMenuAsync(windowId), "Open window failed");
             OpenWindowMenu.Items.Add(item);
         }
     }
+
+    private static FontIcon? OpenWindowCheck(bool open) => open ? new FontIcon { Glyph = "\uE73E" } : null;
+
+    // WinUI hands the focus back to the button when a menu is dismissed; an item that moved it elsewhere,
+    // or a dialog it opened, keeps it
+    private void ReturnFocusOnDismiss(Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase flyout, Control button) =>
+        flyout.Closed += (_, _) => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Content.XamlRoot), button))
+                FocusActiveTerminal();
+        });
 
     private async Task SelectWindowFromMenuAsync(Guid windowId)
     {

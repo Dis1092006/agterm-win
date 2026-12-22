@@ -10,11 +10,11 @@ public sealed class DeleteConfirmationTests
     {
         SidebarConfirmationRequest? asked = null;
 
-        await SidebarConfirmationRequest.ConfirmWindowDeleteAsync("build", sessions, request =>
+        await SidebarConfirmationRequest.DeleteWindowAsync("build", sessions, request =>
         {
             asked = request;
             return Task.FromResult(true);
-        });
+        }, () => Task.CompletedTask);
 
         Assert.Equal(
             new SidebarConfirmationRequest(SidebarConfirmationKind.DeleteWindow, "Delete “build”?", message, "Delete"),
@@ -32,12 +32,19 @@ public sealed class DeleteConfirmationTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task The_answer_decides_whether_a_window_with_sessions_is_deleted(bool answer)
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    public async Task The_answer_decides_whether_a_window_with_sessions_is_deleted(bool answer, int deletes)
     {
-        Assert.Equal(answer, await SidebarConfirmationRequest.ConfirmWindowDeleteAsync(
-            "build", 2, _ => Task.FromResult(answer)));
+        var deleted = 0;
+
+        await SidebarConfirmationRequest.DeleteWindowAsync("build", 2, _ => Task.FromResult(answer), () =>
+        {
+            deleted++;
+            return Task.CompletedTask;
+        });
+
+        Assert.Equal(deletes, deleted);
     }
 
     // upstream deleteActiveWindow: an empty window deletes without a prompt
@@ -45,14 +52,19 @@ public sealed class DeleteConfirmationTests
     public async Task A_window_without_sessions_is_deleted_without_a_question()
     {
         var asked = false;
+        var deleted = 0;
 
-        var delete = await SidebarConfirmationRequest.ConfirmWindowDeleteAsync("build", 0, _ =>
+        await SidebarConfirmationRequest.DeleteWindowAsync("build", 0, _ =>
         {
             asked = true;
             return Task.FromResult(false);
+        }, () =>
+        {
+            deleted++;
+            return Task.CompletedTask;
         });
 
-        Assert.True(delete);
+        Assert.Equal(1, deleted);
         Assert.False(asked);
     }
 }

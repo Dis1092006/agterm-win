@@ -27,11 +27,14 @@ public sealed record SidebarConfirmationRequest(
         return new SidebarConfirmationRequest(kind, $"Delete “{name}”?", $"This closes {closed} {suffix}", "Delete");
     }
 
-    /// <summary>Whether the window delete action goes ahead. An empty window goes without a question.</summary>
-    public static async Task<bool> ConfirmWindowDeleteAsync(
-        string name, int sessionCount, Func<SidebarConfirmationRequest, Task<bool>> confirm) =>
-        sessionCount == 0
-        || await confirm(DeleteWindow(name, sessionCount));
+    /// <summary>The window delete action: an empty window goes without a question, otherwise the answer
+    /// decides.</summary>
+    public static async Task DeleteWindowAsync(
+        string name, int sessionCount, Func<SidebarConfirmationRequest, Task<bool>> confirm, Func<Task> delete)
+    {
+        if (sessionCount == 0 || await confirm(DeleteWindow(name, sessionCount)))
+            await delete();
+    }
 
     // upstream reuses the workspace wording, but a deleted window keeps no undo and no Open Recent entry
     private static SidebarConfirmationRequest DeleteWindow(string name, int sessionCount)

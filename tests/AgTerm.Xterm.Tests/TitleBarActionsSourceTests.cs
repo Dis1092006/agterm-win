@@ -122,9 +122,10 @@ public sealed class TitleBarActionsSourceTests
         Assert.Matches(@"\[BuiltinAction\.DeleteWindow\] = Async\(\s*\(\) => _applicationHost\.Windows\.Count > 1,\s*DeleteCurrentWindowAsync\)", window);
 
         var body = MethodBody(window, "private async Task DeleteCurrentWindowAsync(");
-        var ask = body.IndexOf("SidebarConfirmationRequest.ConfirmWindowDeleteAsync(", StringComparison.Ordinal);
-        var delete = body.IndexOf("_applicationHost.DeleteWindowAsync(_windowId)", StringComparison.Ordinal);
-        Assert.True(ask >= 0 && delete > ask, "the question does not come before the delete");
+        Assert.Contains("SidebarConfirmationRequest.DeleteWindowAsync(", body, StringComparison.Ordinal);
+        Assert.Contains("() => DeleteThisWindowAsync()", body, StringComparison.Ordinal);
+        Assert.Contains("EnsureWindowCommandSucceeded(await _applicationHost.DeleteWindowAsync(_windowId))",
+            MethodBody(window, "private async Task DeleteThisWindowAsync("), StringComparison.Ordinal);
         Assert.Contains("_applicationHost.SessionCount(_windowId)", body, StringComparison.Ordinal);
         Assert.Contains("ConfirmSidebarActionAsync(request)", body, StringComparison.Ordinal);
     }
@@ -140,7 +141,11 @@ public sealed class TitleBarActionsSourceTests
         var rebuild = MethodBody(window, "private void RebuildOpenWindowMenu(");
         Assert.Contains("OpenWindowMenu.Items.Clear();", rebuild, StringComparison.Ordinal);
         Assert.Contains("_applicationHost.Windows", rebuild, StringComparison.Ordinal);
-        Assert.Contains("IsChecked = entry.IsOpen", rebuild, StringComparison.Ordinal);
+        // a row only opens or raises its window, so it is a plain item with a check, not a toggle
+        Assert.Contains("new MenuFlyoutItem", rebuild, StringComparison.Ordinal);
+        Assert.DoesNotContain("ToggleMenuFlyoutItem", rebuild, StringComparison.Ordinal);
+        Assert.Contains("OpenWindowCheck(entry.IsOpen)", rebuild, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.SetItemStatus(item, entry.IsOpen ? \"Open\" : string.Empty)", rebuild, StringComparison.Ordinal);
         Assert.Contains("OpenWindowMenu.IsEnabled = UiActionsEnabled();", rebuild, StringComparison.Ordinal);
         Assert.Contains("RunFromAppMenu(() => SelectWindowFromMenuAsync(windowId)", rebuild, StringComparison.Ordinal);
         var select = MethodBody(window, "private async Task SelectWindowFromMenuAsync(");
@@ -163,6 +168,29 @@ public sealed class TitleBarActionsSourceTests
         Assert.Contains("RunFromAppMenu(ShowAboutAsync", MethodBody(window, "private void OnAboutClick("), StringComparison.Ordinal);
         foreach (var id in new[] { "InstallCommandLineToolId", "InstallAgentSkillId", "InstallAgentStatusHooksId" })
             Assert.Contains($"RunFromAppMenu(() => RunInstallerAsync(InstallerCommands.{id})", window, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void App_menu_suppresses_auto_follow_while_it_is_open()
+    {
+        var window = Source("MainWindow.xaml.cs");
+        Assert.Contains("_appMenuOpen = true;", MethodBody(window, "private void OnAppMenuFlyoutOpening("), StringComparison.Ordinal);
+        Assert.Contains("_appMenuOpen = false;", window, StringComparison.Ordinal);
+        Assert.Contains("|| _appMenuOpen", MethodBody(window, "private bool UiAutoFollowSuppressed"), StringComparison.Ordinal);
+    }
+
+    // WinUI hands the focus back to the button when a menu is dismissed, so Esc left the keys on it
+    [Theory]
+    [InlineData("AppMenuFlyout", "AppMenuButton")]
+    [InlineData("RecentSessionsFlyout", "RecentSessionsButton")]
+    [InlineData("CustomCommandsFlyout", "CustomCommandsButton")]
+    public void A_dismissed_title_bar_menu_gives_the_keys_back_to_the_terminal(string flyout, string button)
+    {
+        var window = Source("MainWindow.xaml.cs");
+        Assert.Contains($"ReturnFocusOnDismiss({flyout}, {button});", window, StringComparison.Ordinal);
+        var helper = MethodBody(window, "private void ReturnFocusOnDismiss(");
+        Assert.Contains("FocusManager.GetFocusedElement(Content.XamlRoot), button)", helper, StringComparison.Ordinal);
+        Assert.Contains("FocusActiveTerminal();", helper, StringComparison.Ordinal);
     }
 
     // zoom and the dashboard hide the title-bar actions; the menu hanging from one of them closes too
