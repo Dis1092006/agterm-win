@@ -700,9 +700,8 @@ All are read-only projections of GUI state.
   own output file, not the control channel. Returns the overlay's session id. `--target` defaults to
   `active`, so an automated caller should pass `--target "$AGTERM_SESSION_ID"` — otherwise a (usually
   blocking, full-pane) overlay lands on whatever session is currently active, not the calling one.
-  `--pane left|right` scopes the overlay to ONE split pane and leaves the sibling pane live. agterm-win
-  does not draw pane overlays yet, so the app refuses it with
-  `session.overlay.open: --pane is not supported by agterm-win yet`. A pane overlay is always full-pane:
+  `--pane left|right` scopes the overlay to ONE split pane and leaves the sibling pane live; a click on
+  it focuses that pane. A pane overlay is always full-pane:
   `--pane` with `--size-percent` or `--width`/`--height` is a usage error.
 - `session overlay resize (--size-percent N [--width PT] [--height PT] | --width PT [--height PT] | --height PT | --full) [--target] [--window W]`
   — resize an ALREADY-OPEN overlay in place. Wire: `session.overlay.resize`. `--size-percent N` (1–100)
@@ -723,7 +722,6 @@ All are read-only projections of GUI state.
   `session.overlay.resize: --full is mutually exclusive with --width/--height`.
 - `session overlay close [--pane left|right] [--target] [--window W]` — close (destroy) the overlay. Wire:
   `session.overlay.close`. `--pane` closes that split pane's overlay; omit it for the session-wide one.
-  agterm-win has no pane overlays yet, so `--pane` always answers `no overlay`.
 - `session overlay hide|show|toggle [--pane left|right] [--target] [--window W]` — hide the overlay
   without closing it, or show it again. Wire: `session.overlay.hide`, `session.overlay.show`,
   `session.overlay.toggle`. `toggle` hides while it is shown, else shows it, and `result.text` says

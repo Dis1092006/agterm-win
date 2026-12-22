@@ -355,6 +355,77 @@ public sealed class LiveSelectionSnapshotLayoutTests
         var empty = Assert.IsType<TerminalLayout.Empty>(snapshot.ToTerminalLayout(3));
         Assert.Equal(3, empty.Generation);
     }
+
+    // upstream WindowContentView+Detail: a pane overlay covers its pane in the pane's own frame
+    [Fact]
+    public void ToTerminalLayout_shows_each_pane_overlay_in_place_of_its_split_pane()
+    {
+        var snapshot = new LiveSelectionSnapshot(
+            Guid.NewGuid(), "session", null,
+            MainPaneId: "left-token",
+            SplitPaneId: "right-token",
+            IsSplit: true,
+            SplitFocused: true,
+            SplitRatio: 0.4,
+            LeftOverlayPaneId: "left-overlay",
+            RightOverlayPaneId: "right-overlay");
+
+        var split = Assert.IsType<TerminalLayout.Split>(snapshot.ToTerminalLayout(1));
+        Assert.Equal("left-overlay", split.LeftPaneId);
+        Assert.Equal("right-overlay", split.RightPaneId);
+        Assert.Equal("right-overlay", split.FocusedPaneId);
+    }
+
+    [Fact]
+    public void ToTerminalLayout_keeps_the_terminal_of_a_split_pane_without_an_overlay()
+    {
+        var snapshot = new LiveSelectionSnapshot(
+            Guid.NewGuid(), "session", null,
+            MainPaneId: "left-token",
+            SplitPaneId: "right-token",
+            IsSplit: true,
+            SplitFocused: false,
+            SplitRatio: 0.5,
+            RightOverlayPaneId: "right-overlay");
+
+        var split = Assert.IsType<TerminalLayout.Split>(snapshot.ToTerminalLayout(1));
+        Assert.Equal("left-token", split.LeftPaneId);
+        Assert.Equal("right-overlay", split.RightPaneId);
+        Assert.Equal("left-token", split.FocusedPaneId);
+    }
+
+    [Theory]
+    [InlineData(false, "left-overlay")]
+    [InlineData(true, "right-overlay")]
+    public void ToTerminalLayout_shows_the_overlay_of_the_single_pane_on_screen(bool splitFocused, string expected)
+    {
+        var snapshot = new LiveSelectionSnapshot(
+            Guid.NewGuid(), "session", null,
+            MainPaneId: "left-token",
+            SplitPaneId: "right-token",
+            IsSplit: false,
+            SplitFocused: splitFocused,
+            LeftOverlayPaneId: "left-overlay",
+            RightOverlayPaneId: "right-overlay");
+
+        var single = Assert.IsType<TerminalLayout.Single>(snapshot.ToTerminalLayout(1));
+        Assert.Equal(expected, single.PaneId);
+    }
+
+    [Fact]
+    public void ToTerminalLayout_keeps_the_scratch_layer_above_a_pane_overlay()
+    {
+        var snapshot = new LiveSelectionSnapshot(
+            Guid.NewGuid(), "session", null,
+            MainPaneId: "left-token",
+            ScratchPaneId: "scratch-token",
+            ScratchActive: true,
+            LeftOverlayPaneId: "left-overlay");
+
+        var layered = Assert.IsType<TerminalLayout.Layered>(snapshot.ToTerminalLayout(1));
+        Assert.Equal("scratch-token", layered.Layer.PaneId);
+        Assert.Equal("left-overlay", Assert.IsType<TerminalLayout.Single>(layered.BaseLayout).PaneId);
+    }
 }
 
 public sealed class MainWindowSplitWiringTests
@@ -389,8 +460,8 @@ public sealed class MainWindowSplitWiringTests
         Assert.Contains("page.SearchClosed += OnPageSearchClosed", source, StringComparison.Ordinal);
         Assert.Contains("host.PaneFocusRequested +=", source, StringComparison.Ordinal);
         Assert.Contains(
-            "request.Kind is LiveSurfaceKind.Main or LiveSurfaceKind.Split or LiveSurfaceKind.Scratch or LiveSurfaceKind.Overlay",
-            source,
+            "request.Kind is LiveSurfaceKind.Main or LiveSurfaceKind.Split or LiveSurfaceKind.Scratch\n                or LiveSurfaceKind.Overlay or LiveSurfaceKind.OverlayLeft or LiveSurfaceKind.OverlayRight)",
+            source.ReplaceLineEndings("\n"),
             StringComparison.Ordinal);
         Assert.Contains("session.OverlaySurface", source, StringComparison.Ordinal);
         Assert.Contains("await surface.ShutdownStarted", source, StringComparison.Ordinal);

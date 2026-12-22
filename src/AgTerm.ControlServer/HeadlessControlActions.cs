@@ -2064,8 +2064,6 @@ public sealed partial class HeadlessControlActions : IControlActions
                 return Err(OverlayVisibilityError.Hidden);
             if (options.Pane is not null && options.Page is not null)
                 return Err(PaneOverlayError.PageUnsupported);
-            if (options.Pane is not null && PaneOverlaysUndrawable)
-                return Err(PaneOverlayError.Undrawable);
             // the control path is synchronous: a file on slow storage stalls the gate while it is read
             if (options.Page is HtmlSource.Image image)
                 return ImageProbe.Load(image.Path, out var failure) is { } probe
@@ -2575,10 +2573,6 @@ public sealed partial class HeadlessControlActions : IControlActions
     /// none, which answers that persistent storage is not available. The live host shares one store
     /// across every window's actions.</summary>
     public PersistentBrowserStore? PersistentBrowser { get; set; }
-
-    /// <summary>Port only, for now: true on a host that cannot create pane overlay surfaces, which
-    /// refuses session.overlay.open --pane instead of taking a slot whose program never starts.</summary>
-    public bool PaneOverlaysUndrawable { get; set; }
 
     public ControlResponse ReloadGhosttyConfig() =>
         new() { Ok = true, Result = new ControlResult { Count = _configReload() } };

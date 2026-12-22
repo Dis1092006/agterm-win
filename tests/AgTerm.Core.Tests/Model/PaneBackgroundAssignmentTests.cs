@@ -27,6 +27,30 @@ public class PaneBackgroundAssignmentTests
             table.Panes);
     }
 
+    // upstream WindowContentView+Detail: a pane overlay's wash is its own color, never the session's
+    [Fact]
+    public void A_pane_overlay_draws_its_own_color_and_never_the_session_background()
+    {
+        var workspace = _store.AddWorkspace("w");
+        var session = _store.AddSession(workspace.Id, "C:\\")!;
+        session.Surface = new SpySurface("main");
+        session.SetPaneOverlay(new PaneOverlay("top") { BackgroundColor = "#123456" }, OverlayPane.Left);
+        session.SetPaneOverlaySurface(new SpySurface("left-overlay"), OverlayPane.Left);
+        session.SetPaneOverlay(new PaneOverlay("htop"), OverlayPane.Right);
+        session.SetPaneOverlaySurface(new SpySurface("right-overlay"), OverlayPane.Right);
+        _store.SetBackgroundWatermark(Red, session.Id);
+
+        var table = PaneBackgroundAssignment.For(_store);
+
+        Assert.Equal(
+            new Dictionary<string, BackgroundWatermark>
+            {
+                ["main"] = Red,
+                ["left-overlay"] = new() { Kind = WatermarkKind.Color, ColorHex = "#123456" },
+            },
+            table.Panes);
+    }
+
     [Fact]
     public void A_pane_override_wins_over_the_session_background_for_its_pane_only()
     {

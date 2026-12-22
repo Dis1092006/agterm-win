@@ -2,10 +2,10 @@ namespace AgTerm.Core.Model;
 
 /// <summary>
 /// The background every session pane draws: pane token to that pane's effective background (its own
-/// override, else the session default). Only the
-/// main, split and scratch panes are listed, as upstream: an overlay and the quick terminal have no
-/// session background. A pane without a background is not listed. Compared by value, because the
-/// window skips a selection snapshot equal to the last one.
+/// override, else the session default). The main, split and scratch panes take the session
+/// background, as upstream; a pane overlay never does and draws only its own --background-color.
+/// The session overlay and the quick terminal are not listed. A pane without a background is not
+/// listed. Compared by value, because the window skips a selection snapshot equal to the last one.
 /// </summary>
 public sealed class PaneBackgroundTable : IEquatable<PaneBackgroundTable>
 {
@@ -47,6 +47,13 @@ public static class PaneBackgroundAssignment
             {
                 if (surface?.PaneToken is { Length: > 0 } token && session.EffectiveBackground(pane) is { } spec)
                     panes[token] = spec;
+            }
+
+            foreach (var pane in session.OpenPaneOverlays)
+            {
+                if (session.PaneOverlaySurface(pane)?.PaneToken is { Length: > 0 } token
+                    && session.PaneOverlay(pane)?.BackgroundColor is { } color)
+                    panes[token] = new BackgroundWatermark { Kind = WatermarkKind.Color, ColorHex = color };
             }
         }
 

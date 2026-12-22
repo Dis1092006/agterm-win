@@ -140,6 +140,14 @@ public static class CustomCommandInvocationResolver
                         ? CommandContext.Pane.Scratch
                         : FocusedPrimaryOrSplit(session));
                 }
+                // upstream #343: a pane overlay names the pane it covers
+                foreach (var covered in session.OpenPaneOverlays)
+                {
+                    if (session.PaneOverlaySurface(covered)?.PaneToken != paneId) continue;
+                    if (session.ScratchActive && session.ScratchSurface is not null)
+                        return (session, CommandContext.Pane.Scratch);
+                    return (session, covered == OverlayPane.Right ? CommandContext.Pane.Right : CommandContext.Pane.Left);
+                }
             }
         }
 
