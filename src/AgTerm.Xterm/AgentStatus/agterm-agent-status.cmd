@@ -12,19 +12,28 @@ if defined AGTERM_PANE_ID set "paneIdArgs=--pane-id "!AGTERM_PANE_ID!""
 set "statusFlag="
 if "%~2"=="--blink" set "statusFlag=--blink"
 if "%~2"=="--auto-reset" set "statusFlag=--auto-reset"
-rem cmd seeds !RANDOM! once a second, so hooks started together draw the same names; mkdir is atomic,
-rem and a hook that loses the race draws again. No mkdir without TEMP: it would create the missing path.
+rem cmd seeds RANDOM once a second, so hooks started together draw the same names; mkdir is atomic,
+rem and a hook that loses the race draws again. No mkdir without TEMP: it would create the missing path,
+rem or a folder at the drive root when TEMP is not set.
 set "errorDir="
-if exist "!TEMP!\" for /l %%N in (1,1,20) do if not defined errorDir (
+if defined TEMP if exist "!TEMP!\" for /l %%N in (1,1,20) do if not defined errorDir (
     set "candidate=!TEMP!\agterm-status-!RANDOM!-!RANDOM!-!RANDOM!"
     mkdir "!candidate!" 2>nul && set "errorDir=!candidate!"
+)
+rem a folder that takes no files would make cmd skip the call along with its redirect
+if defined errorDir (
+    set "errorFile=!errorDir!\stderr.txt"
+    (type nul >"!errorFile!") 2>nul
+    if not exist "!errorFile!" (
+        rd /s /q "!errorDir!" >nul 2>&1
+        set "errorDir="
+    )
 )
 if not defined errorDir (
     call "!tool!" session status "%~1" --target "!AGTERM_SESSION_ID!" !socketArgs! !paneArgs! !paneIdArgs! !statusFlag! >nul
     echo Could not capture agent-status stderr in a temporary file. 1>&2
     exit /b 0
 )
-set "errorFile=!errorDir!\stderr.txt"
 call "!tool!" session status "%~1" --target "!AGTERM_SESSION_ID!" !socketArgs! !paneArgs! !paneIdArgs! !statusFlag! >nul 2>"!errorFile!"
 set "statusExit=!errorlevel!"
 if not "!statusExit!"=="0" (

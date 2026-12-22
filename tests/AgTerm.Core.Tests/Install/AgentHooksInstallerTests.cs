@@ -208,17 +208,18 @@ public sealed class AgentHooksInstallerTests : IDisposable
     }
 
     private static (int Code, string Output, string Error) InvokeStatus(string wrapper, string capture, bool inside,
-        string? temporary = null)
+        string? temporary = null, string? random = null)
     {
-        using var child = StartStatus(wrapper, capture, inside, temporary);
+        using var child = StartStatus(wrapper, capture, inside, temporary, random: random);
         var output = child.StandardOutput.ReadToEnd();
         var error = child.StandardError.ReadToEnd();
         child.WaitForExit();
         return (child.ExitCode, output, error);
     }
 
+    // an empty temporary removes TEMP from the hook's environment
     private static Process StartStatus(string wrapper, string capture, bool inside, string? temporary = null,
-        string? hold = null)
+        string? hold = null, string? random = null)
     {
         var process = new ProcessStartInfo("cmd.exe")
         {
@@ -235,32 +236,41 @@ public sealed class AgentHooksInstallerTests : IDisposable
         process.Environment["AGTERM_PANE"] = "right";
         process.Environment["AGTERM_PANE_ID"] = "token-1";
         process.Environment.Remove("AGTERMCTL");
-        if (temporary is not null) process.Environment["TEMP"] = temporary;
+        if (temporary == "") process.Environment.Remove("TEMP");
+        else if (temporary is not null) process.Environment["TEMP"] = temporary;
         if (hold is not null) process.Environment["AGTERM_HOLD"] = hold;
+        if (random is not null) process.Environment["RANDOM"] = random;
         return Process.Start(process)!;
     }
 
-    [Fact]
-    public void TwoHooksStartedInTheSameSecondBothDeliverTheirStatus()
+    private string InstallStatusWrapper(string toolBody)
     {
         var template = File.ReadAllText(Path.GetFullPath(Path.Join(AppContext.BaseDirectory, "..", "..", "..", "..",
             "src", "AgTerm.Xterm", "AgentStatus", AgentHooksInstaller.WrapperName)));
         var tool = Path.Join(_home, "fake tool.cmd");
-        File.WriteAllText(tool, SameSecondHooks.HoldingTool);
+        File.WriteAllText(tool, toolBody);
         Install(_home, template, PiTemplate, tool);
-        var wrapper = Path.Join(_home, ".config", "agterm", "agent-status", AgentHooksInstaller.WrapperName);
+        return Path.Join(_home, ".config", "agterm", "agent-status", AgentHooksInstaller.WrapperName);
+    }
+
+    [Fact]
+    public void AHookThatDrawsTheNamesOfARunningHookStillDeliversItsStatus()
+    {
+        var wrapper = InstallStatusWrapper(SameSecondHooks.HoldingTool);
         var temporary = Directory.CreateDirectory(Path.Join(_home, "temp")).FullName;
         var firstCapture = Path.Join(_home, "first.txt");
         var secondCapture = Path.Join(_home, "second.txt");
         var release = Path.Join(_home, "release");
 
-        SameSecondHooks.WaitForTheStartOfASecond();
-        using var first = StartStatus(wrapper, firstCapture, inside: true, temporary, hold: release);
+        using var first = StartStatus(wrapper, firstCapture, inside: true, temporary, hold: release,
+            random: SameSecondHooks.SameRandom);
         try
         {
             SameSecondHooks.WaitUntilExists(firstCapture);
-            Assert.Equal((0, "", ""), InvokeStatus(wrapper, secondCapture, inside: true, temporary));
+            var second = InvokeStatus(wrapper, secondCapture, inside: true, temporary, random: SameSecondHooks.SameRandom);
+            Assert.Equal(0, second.Code);
             Assert.Contains("session status \"active\"", File.ReadAllText(secondCapture));
+            Assert.Contains("Could not capture agent-status stderr", second.Error);
         }
         finally
         {
@@ -268,6 +278,34 @@ public sealed class AgentHooksInstallerTests : IDisposable
             first.WaitForExit();
         }
         Assert.Equal("", first.StandardError.ReadToEnd());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(temporary));
+    }
+
+    [Fact]
+    public void WithoutATemporaryDirectoryTheStatusGoesWithoutCapture()
+    {
+        var capture = Path.Join(_home, "capture.txt");
+        var wrapper = InstallStatusWrapper(SameSecondHooks.HoldingTool);
+
+        var result = InvokeStatus(wrapper, capture, inside: true, temporary: "");
+
+        Assert.Equal(0, result.Code);
+        Assert.Contains("session status \"active\"", File.ReadAllText(capture));
+        Assert.Contains("Could not capture agent-status stderr", result.Error);
+    }
+
+    [Fact]
+    public void ATemporaryDirectoryThatTakesNoFilesSendsTheStatusWithoutCapture()
+    {
+        var capture = Path.Join(_home, "capture.txt");
+        var wrapper = InstallStatusWrapper(SameSecondHooks.HoldingTool);
+        var temporary = SameSecondHooks.WithoutFileCreation(Path.Join(_home, "no files"));
+
+        var result = InvokeStatus(wrapper, capture, inside: true, temporary);
+
+        Assert.Equal(0, result.Code);
+        Assert.Contains("session status \"active\"", File.ReadAllText(capture));
+        Assert.Contains("Could not capture agent-status stderr", result.Error);
         Assert.Empty(Directory.EnumerateFileSystemEntries(temporary));
     }
 
