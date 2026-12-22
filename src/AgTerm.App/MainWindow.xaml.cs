@@ -112,6 +112,7 @@ public sealed partial class MainWindow : Window
     private HtmlOverlay? _shownHtmlOverlay; // UI-thread confined
     private Dictionary<Guid, PlacedPanePage> _shownPanePages = []; // UI-thread confined
     private IReadOnlyList<PaneRect> _paneRects = []; // UI-thread confined
+    private bool _sessionBackdropMuted; // what the terminal page was told last; UI-thread confined
     private readonly HashSet<Guid> _wiredHtmlPages = []; // UI-thread confined
     private readonly Dictionary<Guid, WinRtHtmlPageView> _htmlPageViews = []; // UI-thread confined
     private HtmlPageKeyboardHook? _pageKeyboard; // UI-thread confined
@@ -881,6 +882,9 @@ public sealed partial class MainWindow : Window
             _surfaces.Clear();
             _paneThemes.Update(PaneThemeTable.Empty, true);
             _paneBackgrounds.Reset();
+            // a new terminal page starts unmuted
+            _sessionBackdropMuted = false;
+            PresentSessionBackdrop(_selection);
             PresentPaneThemes(_selection);
             await host.ReloadSurfacesAsync(_bootstrapCancellation.Token);
             if (_settingsSubscription is null)
@@ -2085,6 +2089,7 @@ public sealed partial class MainWindow : Window
     private void PresentHtmlOverlay(LiveSelectionSnapshot snapshot)
     {
         if (_htmlPages is not { } registry) return;
+        PresentSessionBackdrop(snapshot);
         var focused = HtmlOverlayPanel.FocusedPage(FocusedElement());
         var previous = HtmlOverlayPanel.ShownPage;
         var overlay = snapshot.HtmlOverlay is { } page && snapshot.OverlayVisible && !snapshot.DashboardOpen
@@ -2113,6 +2118,21 @@ public sealed partial class MainWindow : Window
         if (focused is { } focusedPage && !HtmlOverlayPanel.IsOnScreen(focusedPage)) FocusActiveTerminal();
     }
 
+    // the window draws a floating session page, so the terminal page has to be told to mute under it
+    private void PresentSessionBackdrop(LiveSelectionSnapshot snapshot)
+    {
+        var muted = HtmlPanePagePlacement.MutesBackdrop(snapshot);
+        if (muted == _sessionBackdropMuted) return;
+        _sessionBackdropMuted = muted;
+        ObserveTaskFault(SendSessionBackdropAsync(muted), "Session backdrop apply failed");
+    }
+
+    private async Task SendSessionBackdropAsync(bool muted)
+    {
+        var page = await _pageTask;
+        await page.SetSessionBackdropAsync(muted);
+    }
+
     /// <summary>Shows each page on a pane over the pane the terminal page last reported for it.</summary>
     private void PresentPanePages(HtmlOverlayRegistry registry, LiveSelectionSnapshot snapshot)
     {
@@ -2125,7 +2145,8 @@ public sealed partial class MainWindow : Window
             item.Page.Page.Id,
             HtmlStrip(item.Page.Page, registry.Existing(item.Page.Page.Id)),
             HtmlPageTheme.From(_rendererSettings, item.Page.BackgroundColor),
-            item.Rect))]);
+            item.Rect,
+            item.Dimmed ? _rendererSettings.InactivePaneMuteOpacity : 0))]);
         foreach (var item in placed)
         {
             if (registry.Existing(item.Page.Page.Id) is { } live)

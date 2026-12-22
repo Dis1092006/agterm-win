@@ -29,6 +29,10 @@ public sealed record RendererSettingsSnapshot(
     /// <summary>"selection", "clipboard" or "off": whether a mouse selection is copied.</summary>
     public string CopyOnSelect { get; init; } = "selection";
 
+    /// <summary>The opacity of the wash over a pane that is not in use; 0 draws none. It is scaled by the
+    /// window opacity, as upstream muteWashOpacity: the wash color is opaque and a translucent window is not.</summary>
+    public double InactivePaneMuteOpacity { get; init; }
+
     private const string DefaultFontFamily = "Cascadia Mono, Consolas, monospace";
     private const double DefaultFontSize = 14.0;
     // Theme/DarkTheme/FollowSystemAppearance resolution belongs to D3's live theme catalog.
@@ -83,6 +87,8 @@ public sealed record RendererSettingsSnapshot(
             CursorTextColor = theme?.CursorTextColor,
             SelectionForegroundColor = theme?.SelectionForegroundColor,
             PreservePaneFontSizes = preservePaneFontSizes,
+            InactivePaneMuteOpacity = backgroundOpacity * AppSettings.MuteOpacity(
+                settings.InactivePaneMuteStrength ?? AppSettings.DefaultInactivePaneMuteStrength),
             CopyOnSelect = settings.EffectiveCopyOnSelect() switch
             {
                 CopyOnSelectMode.Clipboard => "clipboard",

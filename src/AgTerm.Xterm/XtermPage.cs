@@ -390,6 +390,10 @@ public sealed class XtermPage
     public Task SetExternalInputOwnerAsync(bool ownsInput) =>
         _host.ExecuteScriptAsync($"agterm.setExternalInputOwner({(ownsInput ? "true" : "false")})");
 
+    /// <summary>Mutes everything the page draws, for a panel the window floats over it.</summary>
+    public Task SetSessionBackdropAsync(bool muted) =>
+        _host.ExecuteScriptAsync($"agterm.setSessionBackdrop({(muted ? "true" : "false")})");
+
     /// <summary>The generation of the manifest the page accepted last. A step message with another generation is stale.</summary>
     public long HotkeyGeneration => Volatile.Read(ref _hotkeyGeneration);
 

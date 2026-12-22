@@ -56,6 +56,8 @@
                                IsTextSelectionEnabled="True" />
                 </StackPanel>
             </Grid>
+            <!-- mutes a page that is not in use; a click goes through it -->
+            <Border x:Name="Wash" Grid.RowSpan="3" IsHitTestVisible="False" Visibility="Collapsed" />
         </Grid>
     </Border>
 </UserControl>

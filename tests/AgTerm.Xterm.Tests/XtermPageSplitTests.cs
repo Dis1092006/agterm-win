@@ -444,6 +444,19 @@ public sealed class XtermPageSplitLiveTests
         Assert.InRange(result.Ratio, 0.68, 0.72);
     }
 
+    // WebView2 in WinUI shows the arrow for col-resize and row-resize (microsoft-ui-xaml#9188)
+    [Fact]
+    public async Task Vertical_split_divider_uses_a_cursor_webview2_can_show()
+    {
+        var (page, view) = await BootPageAsync();
+        await _webView.RunAsync(_ => page.OpenTerminalAsync("left-pane"));
+        await _webView.RunAsync(_ => page.OpenTerminalAsync("right-pane"));
+        Assert.True(await ApplyAsync(page, new TerminalLayout.Split(1, "left-pane", "right-pane", 0.5, "left-pane")));
+
+        Assert.Equal("\"ew-resize\"",
+            await ExecuteAsync(view, "getComputedStyle(document.querySelector('.split-divider')).cursor"));
+    }
+
     [Fact]
     public async Task Horizontal_split_stacks_the_panes_and_reports_the_ratio_from_vertical_drag()
     {
@@ -475,7 +488,7 @@ public sealed class XtermPageSplitLiveTests
         Assert.Equal("2", json.GetProperty("dividerRow").GetString());
         Assert.Equal("1", json.GetProperty("dividerColumn").GetString());
         Assert.Equal("horizontal", json.GetProperty("orientation").GetString());
-        Assert.Equal("row-resize", json.GetProperty("cursor").GetString());
+        Assert.Equal("ns-resize", json.GetProperty("cursor").GetString());
         Assert.True(json.GetProperty("dividerWide").GetBoolean());
 
         await ExecuteAsync(view,

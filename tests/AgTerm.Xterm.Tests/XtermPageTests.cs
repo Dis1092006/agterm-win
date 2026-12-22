@@ -445,6 +445,7 @@ public class XtermPageTests
         Assert.Contains("\"scrollback\"", script);
         Assert.Contains("\"rightClickPaste\"", script);
         Assert.Contains("\"screenReaderMode\"", script);
+        Assert.Contains("\"inactivePaneMuteOpacity\"", script);
 
         // none of those fields may appear with PascalCase names
         Assert.DoesNotContain("\"FontFamily\"", script);

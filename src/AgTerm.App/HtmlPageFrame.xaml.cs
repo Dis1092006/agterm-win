@@ -90,12 +90,15 @@ public sealed partial class HtmlPageFrame : UserControl
         return null;
     }
 
-    public void Show(Guid id, HtmlOverlayStrip strip, HtmlOverlayTheme theme)
+    /// <summary>Shows page id. wash is the opacity of the theme-colored wash over the frame; 0 draws none.</summary>
+    public void Show(Guid id, HtmlOverlayStrip strip, HtmlOverlayTheme theme, double wash = 0)
     {
         ShownPage = id;
         foreach (var (key, control) in _controls)
             control.Visibility = key == id ? Visibility.Visible : Visibility.Collapsed;
         ApplyTheme(theme);
+        Wash.Opacity = wash;
+        Wash.Visibility = wash > 0 ? Visibility.Visible : Visibility.Collapsed;
         Update(strip);
         Visibility = Visibility.Visible;
     }
@@ -151,6 +154,7 @@ public sealed partial class HtmlPageFrame : UserControl
         var background = Parse(theme.Background);
         var foreground = Parse(theme.Foreground);
         PagePanel.Background = new SolidColorBrush(background);
+        Wash.Background = new SolidColorBrush(background);
         Strip.Background = new SolidColorBrush(Blend(background, foreground, 0.06));
         Rule.Background = new SolidColorBrush(Faded(foreground, 0.1));
         var text = new SolidColorBrush(foreground);

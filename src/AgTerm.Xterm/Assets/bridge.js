@@ -39,6 +39,7 @@
 //       and panes not named keep theirs.
 //     agterm.setTerminalBackground(color|null): the page, split gap and empty layout background
 //       (the selected session's workspace theme); null returns to the page settings' background.
+//     agterm.setSessionBackdrop(bool): the window floats a panel over the session, so every pane is muted.
 //     agterm.getRendererCapabilities(paneId).
 //     agterm.applyHud(payload|null): the session.hud panel, drawn as the host sized it.
 //     layout schema:
@@ -59,6 +60,7 @@
 const panes = new Map(); // paneId → {term, fitAddon, searchAddon, serializeAddon, lastSearch, el, webgl2Available, webglAddonAvailable, rendererBackend, webglAddon?}
 let visiblePaneId = null;
 let visibleLayout = { type: "empty", paneIds: [] };
+let sessionBackdropMuted = false;
 let programmaticFocusPaneId = null;
 let highestAcceptedLayoutGeneration = null;
 let interceptChords = []; // [{ctrl, alt, shift, key}] — hotkeys the HOST owns; see 'chords' below
@@ -318,6 +320,7 @@ const DEFAULT_RENDERER_SETTINGS = Object.freeze({
   screenReaderMode: false,
   ansiColors: null,
   preservePaneFontSizes: false,
+  inactivePaneMuteOpacity: 0,
 });
 
 const ANSI_THEME_KEYS = Object.freeze([
@@ -378,8 +381,10 @@ function scrollInactiveAt(xFraction, yFraction, wheelDelta) {
 function emitPaneFocus(paneId) {
   if (!panes.has(paneId)) return;
   post({ type: "paneFocus", paneId });
-  if (visibleLayout && visibleLayout.type === "split")
+  if (visibleLayout && visibleLayout.type === "split") {
     visibleLayout.focusedPaneId = paneId;
+    refreshPaneWashes();
+  }
 }
 
 function terminalHasKeyboardFocus(paneId) {
@@ -423,8 +428,47 @@ function setVisibleLayout(nextLayout) {
   visibleLayout = nextLayout;
   const paneIds = getVisiblePaneIds();
   visiblePaneId = paneIds.length > 0 ? paneIds[0] : null;
+  refreshPaneWashes();
   // the empty page and the dashboard fit no session pane, so no HUD refresh reports their rects
   queueMicrotask(reportPaneRects);
+}
+
+// The panes to mute (upstream paneDim and backdropWash): everything under a floating panel, or else
+// the pane of a split that is not focused.
+function mutedPaneIds() {
+  const layout = visibleLayout;
+  if (layout.type === "layered") {
+    if (layout.sizePercent !== null) return layout.base.paneIds;
+    return sessionBackdropMuted ? [layout.layerPaneId] : [];
+  }
+  if (layout.type !== "single" && layout.type !== "split") return [];
+  if (sessionBackdropMuted) return getVisiblePaneIds();
+  return layout.type === "split"
+    ? getVisiblePaneIds().filter((paneId) => paneId !== layout.focusedPaneId)
+    : [];
+}
+
+// The wash has the color of the pane's own background, so only the text fades.
+function refreshPaneWashes() {
+  const opacity = rendererSettings.inactivePaneMuteOpacity;
+  const muted = opacity > 0 ? mutedPaneIds() : [];
+  for (const [paneId, pane] of panes) {
+    const shown = muted.includes(paneId);
+    pane.washEl.style.display = shown ? "block" : "none";
+    if (!shown) continue;
+    pane.washEl.style.opacity = String(opacity);
+    pane.washEl.style.backgroundColor =
+      pane.watermark?.kind === "color"
+        ? pane.watermark.color
+        : paneSettings(pane, rendererSettings).backgroundColor;
+  }
+  if (splitDividerEl)
+    splitDividerEl.style.opacity = muted.length > 1 ? String(1 - opacity) : "";
+}
+
+function setSessionBackdrop(muted) {
+  sessionBackdropMuted = muted === true;
+  refreshPaneWashes();
 }
 
 function visibleFocusedPaneId() {
@@ -1446,6 +1490,12 @@ function normalizeRendererSettings(payload, fallback) {
       source.preservePaneFontSizes,
       fallback.preservePaneFontSizes,
     ),
+    inactivePaneMuteOpacity: normalizeFiniteNumber(
+      source.inactivePaneMuteOpacity,
+      fallback.inactivePaneMuteOpacity,
+      0,
+      1,
+    ),
   };
 }
 
@@ -1702,6 +1752,7 @@ function applyRendererSettings(settings) {
     applyRendererSettingsToPane(pane, rendererSettings, paneFontSize(paneId, pane));
   }
   applyPageBackground(rendererSettings);
+  refreshPaneWashes();
   if (hudState) renderHud();
   fitAndReportVisiblePanes();
   return panes.size;
@@ -1717,6 +1768,7 @@ function applyPaneThemes(assignments) {
     applyRendererSettingsToPane(pane, rendererSettings, paneFontSize(paneId, pane));
     applied++;
   }
+  refreshPaneWashes();
   if (hudState) renderHud();
   return applied;
 }
@@ -1843,6 +1895,7 @@ function applyPaneBackgrounds(backgrounds) {
     applyRendererSettingsToPane(pane, rendererSettings, paneFontSize(paneId, pane));
     applied++;
   }
+  refreshPaneWashes();
   return applied;
 }
 
@@ -3554,6 +3607,9 @@ function openPane(paneId, opts) {
   el.style.display = "none";
   container.appendChild(el);
   hudGeometryObserver.observe(el);
+  const washEl = document.createElement("div");
+  washEl.className = "pane-wash";
+  el.appendChild(washEl);
 
   // a pane of a themed workspace opens in that theme, so it never shows the global one first
   const themeOverride = normalizePaneTheme(opts && opts.theme ? opts.theme : null);
@@ -3581,6 +3637,7 @@ function openPane(paneId, opts) {
     // the session background (agterm.applyPaneBackgrounds) and the layer that draws it
     watermark: null,
     watermarkEl: null,
+    washEl,
     lastSearch: { index: -1, count: 0 },
     appliedSearch: { needle: "", selected: null },
     el,
@@ -4251,6 +4308,7 @@ const withPane = (paneId, fn) => {
 let externalInputOwner = false;
 window.agterm = {
   setExternalInputOwner: (ownsInput) => { externalInputOwner = ownsInput === true; },
+  setSessionBackdrop,
   openPane,
   showPane,
   scrollInactiveAt,

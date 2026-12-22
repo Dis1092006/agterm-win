@@ -228,6 +228,23 @@ public class RendererSettingsSnapshotTests
         Assert.NotEqual(a, b);
     }
 
+    // ── InactivePaneMuteOpacity ───────────────────────────────────────────────
+
+    [Theory]
+    [InlineData(null, null, 0.4)]
+    [InlineData(0, null, 0.0)]
+    [InlineData(10, null, 0.8)]
+    [InlineData(25, null, 0.8)]
+    // a translucent window keeps its own opacity under the wash (upstream muteWashOpacity)
+    [InlineData(10, 0.5, 0.4)]
+    public void InactivePaneMuteOpacity_follows_the_strength_and_the_window_opacity(
+        int? strength, double? windowOpacity, double expected)
+    {
+        var s = RendererSettingsSnapshot.From(
+            new AppSettings { InactivePaneMuteStrength = strength, BackgroundOpacity = windowOpacity });
+        Assert.Equal(expected, s.InactivePaneMuteOpacity, 6);
+    }
+
     // ── ScreenReaderMode ──────────────────────────────────────────────────────
 
     [Fact]
