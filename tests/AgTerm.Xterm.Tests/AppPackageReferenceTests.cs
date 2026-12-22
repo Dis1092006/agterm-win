@@ -34,7 +34,8 @@ public sealed class AppPackageReferenceTests
         // this test project does not reference AgTerm.App, so the restore runs here: a fresh checkout has no
         // assets file, and one left by another branch would describe that branch
         var root = FindRepoRoot();
-        var (exit, output) = Run(root, "dotnet", "restore", Path.Combine("src", "AgTerm.App", "AgTerm.App.csproj"), "-p:Platform=x64");
+        var dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
+        var (exit, output) = Run(root, dotnet, "restore", Path.Combine("src", "AgTerm.App", "AgTerm.App.csproj"), "-p:Platform=x64");
         Assert.True(exit == 0, output);
 
         var assets = Path.Combine(root, "artifacts", "obj", "AgTerm.App", "project.assets.json");
