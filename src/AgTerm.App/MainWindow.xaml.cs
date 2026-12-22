@@ -1133,8 +1133,7 @@ public sealed partial class MainWindow : Window
                 RenameCurrentWindowAsync),
             [BuiltinAction.DeleteWindow] = Async(
                 () => _applicationHost.Windows.Count > 1,
-                async () => EnsureWindowCommandSucceeded(
-                    await _applicationHost.DeleteWindowAsync(_windowId))),
+                DeleteCurrentWindowAsync),
             [BuiltinAction.NewWorkspace] = Sync(() => true, () => sidebar.NewWorkspace()),
             [BuiltinAction.RenameWorkspace] = Sync(
                 () => _latestSidebarSnapshot is { RendersWorkspaceRows: true, CurrentWorkspaceId: not null },
@@ -1401,6 +1400,23 @@ public sealed partial class MainWindow : Window
 
             return true;
         });
+    }
+
+    private async Task DeleteCurrentWindowAsync()
+    {
+        var name = _applicationHost.Windows.First(window => window.Id == _windowId).Name;
+        var confirmed = await SidebarConfirmationRequest.ConfirmWindowDeleteAsync(
+            name,
+            _applicationHost.SessionCount(_windowId),
+            _settings.CloseGraceUndoEnabled ?? true,
+            request =>
+            {
+                // the chord can come from the quick terminal while this window is behind other windows
+                ActivateWindow();
+                return ConfirmSidebarActionAsync(request);
+            });
+        if (confirmed)
+            EnsureWindowCommandSucceeded(await _applicationHost.DeleteWindowAsync(_windowId));
     }
 
     private async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog)

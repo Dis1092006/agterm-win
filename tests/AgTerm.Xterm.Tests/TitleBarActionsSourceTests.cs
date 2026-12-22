@@ -112,6 +112,22 @@ public sealed class TitleBarActionsSourceTests
             MethodBody(window, "private void ShowChord("), StringComparison.Ordinal);
     }
 
+    // the question belongs to the GUI action; the wire window.delete goes to the host without it
+    [Fact]
+    public void Delete_window_asks_before_it_deletes()
+    {
+        var window = Source("MainWindow.xaml.cs");
+        Assert.Matches(@"\[BuiltinAction\.DeleteWindow\] = Async\(\s*\(\) => _applicationHost\.Windows\.Count > 1,\s*DeleteCurrentWindowAsync\)", window);
+
+        var body = MethodBody(window, "private async Task DeleteCurrentWindowAsync(");
+        var ask = body.IndexOf("SidebarConfirmationRequest.ConfirmWindowDeleteAsync(", StringComparison.Ordinal);
+        var delete = body.IndexOf("_applicationHost.DeleteWindowAsync(_windowId)", StringComparison.Ordinal);
+        Assert.True(ask >= 0 && delete > ask, "the question does not come before the delete");
+        Assert.Contains("_applicationHost.SessionCount(_windowId)", body, StringComparison.Ordinal);
+        Assert.Contains("_settings.CloseGraceUndoEnabled ?? true", body, StringComparison.Ordinal);
+        Assert.Contains("ConfirmSidebarActionAsync(request)", body, StringComparison.Ordinal);
+    }
+
     // upstream's Open Window submenu: the whole library, a check on the open ones, rebuilt on every open
     [Fact]
     public void Open_window_lists_the_library_and_selects_like_the_wire_command()

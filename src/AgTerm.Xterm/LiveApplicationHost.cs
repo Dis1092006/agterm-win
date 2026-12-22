@@ -696,6 +696,14 @@ public sealed partial class LiveApplicationHost : IDisposable
             })
             : SelectWindowAsync(windowId.ToString("D"), cancellationToken);
 
+    /// <summary>The sessions a delete of this window ends, whether it is open or closed.</summary>
+    public int SessionCount(Guid windowId)
+    {
+        LiveWindowHost? window;
+        lock (_gate) _openWindows.TryGetValue(windowId, out window);
+        return (window?.CaptureSessionIds() ?? LoadWindowSessionIds(windowId)).Length;
+    }
+
     public LiveWindowHost GetOpenWindow(Guid windowId)
     {
         lock (_gate)
