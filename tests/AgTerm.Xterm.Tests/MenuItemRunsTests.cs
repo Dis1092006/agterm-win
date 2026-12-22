@@ -10,9 +10,15 @@ public sealed class MenuItemRunsTests
 
         var item = runs.RunAsync("recent", () => release.Task);
 
-        Assert.True(runs.AnyRunning("recent"));
-        release.SetResult();
-        await item;
+        try
+        {
+            Assert.True(runs.AnyRunning("recent"));
+        }
+        finally
+        {
+            release.SetResult();
+            await item;
+        }
         Assert.False(runs.AnyRunning("recent"));
     }
 
@@ -55,11 +61,11 @@ public sealed class MenuItemRunsTests
 
         var one = runs.RunAsync("app", () => first.Task);
         var two = runs.RunAsync("app", () => second.Task);
-        first.SetResult();
-        await one;
 
         try
         {
+            first.SetResult();
+            await one;
             Assert.True(runs.AnyRunning("app"));
         }
         finally
