@@ -1040,6 +1040,7 @@ All are read-only projections of GUI state.
   closed and the next launch reopens it. To exit with every window kept open, the user runs the `quit` action (see [keymap.conf format](#keymapconf-format)).
 - `window rename <id> <name>`. Wire: `window.rename`.
 - `window delete <id>` — keep-at-least-one; deleting the last errors. Wire: `window.delete`.
+- While the `quit` action runs, the window list is frozen for the next launch: `window new`, `window select` of a closed window, `window rename` and `window delete` answer `app is quitting` and change nothing. `window select` of a window that is still open answers ok.
 - `window resize <id> --width W --height H` — frame size in logical points. Wire: `window.resize`. The
   window must be open. The size is
   clamped into `[320×240, the display's work area]`, so an oversized or under-min request is
