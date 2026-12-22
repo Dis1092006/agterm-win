@@ -7,6 +7,7 @@ namespace AgTerm.Core.Tests.Model;
 /// without naming a directory would write there, overwriting the developer's own workspaces. These
 /// tests pin the guard that turns that silent write into a failure.
 /// </summary>
+[Collection(StateDirectoryEnvironment.Collection)]
 public class DefaultStateDirectoryGuardTests
 {
     [Fact]

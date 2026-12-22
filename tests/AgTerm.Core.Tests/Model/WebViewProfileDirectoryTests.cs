@@ -8,6 +8,7 @@ namespace AgTerm.Core.Tests.Model;
 /// profile that the last run left behind, and some of its files stay memory-mapped after the app
 /// exits. The profile belongs with the app's other per-user state instead.
 /// </summary>
+[Collection(StateDirectoryEnvironment.Collection)]
 public class WebViewProfileDirectoryTests
 {
     [Fact]
@@ -39,11 +40,37 @@ public class WebViewProfileDirectoryTests
     }
 
     [Fact]
-    public void ProfileDefaultsToTheRealUserStateDirectory()
+    public void ProfileFollowsTheStateDirectoryEnvironmentVariable()
     {
-        // no explicit state dir: the app's own ~\.agterm-win, the same root as workspaces.json
-        Assert.Equal(
-            Path.Combine(PersistenceStore.RealUserDirectory, "webview2"),
-            WebViewProfile.Directory());
+        var stateDir = Path.Combine(Path.GetTempPath(), "agterm-wv2-env-state");
+        var previous = Environment.GetEnvironmentVariable("AGTERM_STATE_DIR");
+        Environment.SetEnvironmentVariable("AGTERM_STATE_DIR", stateDir);
+        try
+        {
+            Assert.Equal(Path.Combine(stateDir, "webview2"), WebViewProfile.Directory());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AGTERM_STATE_DIR", previous);
+        }
+    }
+
+    [Fact]
+    public void ARelativeStateDirectoryResolvesAgainstTheWorkingDirectory()
+    {
+        // WebView2 resolves a relative user data folder against the exe; the settings file resolves
+        // the same state dir against the working directory, so the profile has to as well.
+        var previous = Environment.GetEnvironmentVariable("AGTERM_STATE_DIR");
+        Environment.SetEnvironmentVariable("AGTERM_STATE_DIR", "agterm-wv2-relative-state");
+        try
+        {
+            Assert.Equal(
+                Path.Combine(Path.GetFullPath("agterm-wv2-relative-state"), "webview2"),
+                WebViewProfile.Directory());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AGTERM_STATE_DIR", previous);
+        }
     }
 }
