@@ -124,7 +124,6 @@ public sealed class TitleBarActionsSourceTests
         var delete = body.IndexOf("_applicationHost.DeleteWindowAsync(_windowId)", StringComparison.Ordinal);
         Assert.True(ask >= 0 && delete > ask, "the question does not come before the delete");
         Assert.Contains("_applicationHost.SessionCount(_windowId)", body, StringComparison.Ordinal);
-        Assert.Contains("_settings.CloseGraceUndoEnabled ?? true", body, StringComparison.Ordinal);
         Assert.Contains("ConfirmSidebarActionAsync(request)", body, StringComparison.Ordinal);
     }
 

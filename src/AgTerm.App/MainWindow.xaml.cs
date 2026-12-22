@@ -1408,7 +1408,6 @@ public sealed partial class MainWindow : Window
         var confirmed = await SidebarConfirmationRequest.ConfirmWindowDeleteAsync(
             name,
             _applicationHost.SessionCount(_windowId),
-            _settings.CloseGraceUndoEnabled ?? true,
             request =>
             {
                 // the chord can come from the quick terminal while this window is behind other windows
