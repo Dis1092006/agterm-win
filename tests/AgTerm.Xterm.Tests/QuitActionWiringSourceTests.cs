@@ -39,6 +39,20 @@ public sealed class QuitActionWiringSourceTests
         Assert.True(mark >= 0 && close > mark, "BeginQuit must run before the windows close");
     }
 
+    [Fact]
+    public void Dont_ask_again_saves_the_setting_without_resetting_session_font_sizes()
+    {
+        var source = App("App.xaml.cs");
+        var quit = source.IndexOf("internal Task QuitAsync(", StringComparison.Ordinal);
+        Assert.True(quit >= 0, "App has no QuitAsync");
+        var update = source.IndexOf("UpdateCurrentAsync(", quit, StringComparison.Ordinal);
+        Assert.True(update >= 0, "QuitAsync saves no setting");
+        var call = source[update..source.IndexOf(';', update)];
+
+        // an Edit applies the base font size to every pane and drops the per-session sizes
+        Assert.Contains("SettingsApplyKind.Command", call, StringComparison.Ordinal);
+    }
+
     private static string FindRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

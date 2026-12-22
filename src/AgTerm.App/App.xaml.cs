@@ -229,7 +229,8 @@ public partial class App : Application, ILiveWindowController
                 host.Settings.State.Snapshot.Settings.ConfirmQuit,
                 counts.Windows,
                 () => ask(QuitPrompt.Message(counts.Windows, counts.Sessions)),
-                () => host.Settings.UpdateCurrentAsync(settings => settings with { ConfirmQuit = false }));
+                () => host.Settings.UpdateCurrentAsync(
+                    settings => settings with { ConfirmQuit = false }, SettingsApplyKind.Command));
             if (!confirmed) return;
             host.BeginQuit();
             await Task.WhenAll(_windows.Values.ToArray().Select(window => window.RequestManagedCloseAsync()));
