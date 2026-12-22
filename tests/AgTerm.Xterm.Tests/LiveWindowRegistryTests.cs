@@ -1552,6 +1552,66 @@ public sealed class LiveWindowRegistryTests : IDisposable
         OpenSurface = (_, _) => Task.FromResult<IHeadlessSurface>(new FakeSurface()),
     };
 
+    [Fact]
+    public async Task Selecting_a_window_by_id_raises_an_open_one_and_reopens_a_closed_one()
+    {
+        var openId = Guid.NewGuid();
+        var closedId = Guid.NewGuid();
+        WriteWindowSnapshot(openId, "alpha");
+        WriteWindowSnapshot(closedId, "beta");
+        WriteIndex(openId,
+            new IndexEntry(openId, "first", IsOpen: true),
+            new IndexEntry(closedId, "closed", IsOpen: false));
+        var controller = new RecordingWindowController();
+        using var application = new LiveApplicationHost(new LiveApplicationHostOptions
+        {
+            StateDir = _stateDir,
+            HomeDirectory = _stateDir,
+            PipeName = "agterm-window-registry-" + Guid.NewGuid().ToString("N"),
+            WindowController = controller,
+        });
+
+        Assert.True((await application.SelectWindowAsync(openId)).Ok);
+        Assert.True((await application.SelectWindowAsync(closedId)).Ok);
+
+        Assert.Equal([$"activate {openId}", $"open {closedId}"], controller.Calls);
+        Assert.True(application.Windows.Single(window => window.Id == closedId).IsOpen);
+    }
+
+    [Fact]
+    public async Task Selecting_a_window_by_id_without_window_management_is_refused()
+    {
+        using var application = CreateApplication();
+
+        var response = await application.SelectWindowAsync(application.Windows[0].Id);
+
+        Assert.False(response.Ok);
+        Assert.Equal(HeadlessControlActions.WindowManagementUnavailable, response.Error);
+    }
+
+    private sealed class RecordingWindowController : ILiveWindowController
+    {
+        public List<string> Calls { get; } = new();
+
+        public Task OpenWindowAsync(Guid id, CancellationToken ct) => Record("open", id);
+        public Task ActivateWindowAsync(Guid id, CancellationToken ct) => Record("activate", id);
+        public Task CloseWindowAsync(Guid id, CancellationToken ct) => Record("close", id);
+        public Task<LiveWindowPresentation?> CaptureWindowAsync(Guid id, CancellationToken ct) => Task.FromResult<LiveWindowPresentation?>(null);
+        public Task<int> GetDisplayCountAsync(CancellationToken ct) => Task.FromResult(1);
+        public Task<LiveWindowSize?> ResizeWindowAsync(Guid id, int width, int height, CancellationToken ct) => Task.FromResult<LiveWindowSize?>(null);
+        public Task<LiveWindowMoveResult> MoveWindowAsync(Guid id, int x, int y, int? display, CancellationToken ct) => Task.FromResult(new LiveWindowMoveResult(true, 1));
+        public Task ToggleZoomAsync(Guid id, CancellationToken ct) => Task.CompletedTask;
+        public Task ToggleFullscreenAsync(Guid id, CancellationToken ct) => Task.CompletedTask;
+        public Task<LiveWindowMinimizeResult> MinimizeWindowAsync(Guid id, ControlToggleMode mode, CancellationToken ct) =>
+            Task.FromResult(new LiveWindowMinimizeResult(LiveWindowMinimizeStatus.Applied, mode == ControlToggleMode.On));
+
+        private Task Record(string call, Guid id)
+        {
+            Calls.Add($"{call} {id}");
+            return Task.CompletedTask;
+        }
+    }
+
     private LiveApplicationHost CreateApplication(TimeProvider? clock = null) =>
         new(new LiveApplicationHostOptions
         {

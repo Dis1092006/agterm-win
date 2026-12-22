@@ -685,6 +685,17 @@ public sealed partial class LiveApplicationHost : IDisposable
             })
             : DeleteWindowAsync(windowId.ToString("D"), cancellationToken);
 
+    public Task<ControlResponse> SelectWindowAsync(
+        Guid windowId,
+        CancellationToken cancellationToken = default) =>
+        _windowController is null
+            ? Task.FromResult(new ControlResponse
+            {
+                Ok = false,
+                Error = HeadlessControlActions.WindowManagementUnavailable,
+            })
+            : SelectWindowAsync(windowId.ToString("D"), cancellationToken);
+
     public LiveWindowHost GetOpenWindow(Guid windowId)
     {
         lock (_gate)
