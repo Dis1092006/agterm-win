@@ -73,6 +73,42 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         Assert.Single(application.Windows);
     }
 
+    [Fact]
+    public async Task A_quit_refuses_to_open_a_window_and_leaves_the_index_as_it_was()
+    {
+        var controller = new FakeWindowController();
+        using var application = CreateApplication(controller);
+        var openId = Assert.Single(application.Windows).Id;
+        var sessionId = Guid.NewGuid();
+        var created = await application.CreateWindowAsync("closed");
+        var closedId = Guid.Parse(created.Result!.Id!);
+        await application.CloseWindowAsync(closedId);
+        application.Start();
+        var client = new ControlPipeClient(application.PipeName);
+        application.BeginQuit();
+        var index = File.ReadAllText(Path.Combine(_stateDir, "windows.json"));
+        controller.Opened.Clear();
+
+        foreach (var request in new[]
+        {
+            new ControlRequest { Cmd = Command.WindowNew },
+            new ControlRequest { Cmd = Command.WindowSelect, Target = closedId.ToString("D") },
+        })
+        {
+            var response = client.Send(request);
+            Assert.False(response.Ok);
+            Assert.Equal("app is quitting", response.Error);
+        }
+        Assert.False(await application.RevealNotificationAsync(new(closedId, sessionId, NotificationPane.Main)));
+        var raised = client.Send(new ControlRequest { Cmd = Command.WindowSelect, Target = openId.ToString("D") });
+
+        Assert.True(raised.Ok, raised.Error);
+        Assert.Empty(controller.Opened);
+        Assert.Equal(2, application.Windows.Count);
+        Assert.Equal(openId, Assert.Single(application.Windows, window => window.IsOpen).Id);
+        Assert.Equal(index, File.ReadAllText(Path.Combine(_stateDir, "windows.json")));
+    }
+
     private static void SetStatus(LiveWindowHost window, Guid sessionId, AgentIndicator indicator) =>
         window.RunLocked(() => window.Store.SetAgentIndicator(indicator, sessionId));
 

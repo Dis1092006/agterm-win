@@ -1126,7 +1126,7 @@ public sealed partial class MainWindow : Window
         _commandRouter = new WindowCommandRouter(new Dictionary<BuiltinAction, WindowCommandHandler>
         {
             [BuiltinAction.NewWindow] = Async(
-                () => true,
+                () => !_applicationHost.IsQuitting,
                 async () => EnsureWindowCommandSucceeded(await _applicationHost.CreateWindowAsync())),
             [BuiltinAction.RenameWindow] = Async(
                 () => true,

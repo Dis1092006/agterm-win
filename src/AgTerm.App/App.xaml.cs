@@ -183,6 +183,8 @@ public partial class App : Application, ILiveWindowController
         {
             await RunOnUiAsync(async () =>
             {
+                // the quit may start after the host accepted this window: it would outlive the quit
+                if (_applicationHost?.IsQuitting == true) return;
                 window = CreateWindow(windowId);
                 window.ActivateWindow();
                 await window.Ready;

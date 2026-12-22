@@ -75,6 +75,8 @@ public sealed partial class LiveApplicationHost : IDisposable
     private Guid? _frontmostWindowId;
     private bool _disposed;
     private bool _quitting;
+    // Windows-only: upstream has no path that opens a window while it terminates
+    private const string QuittingError = "app is quitting";
     private readonly SemaphoreSlim _quickSurfaceGate = new(1, 1);
     private readonly CancellationTokenSource _quickLifetime = new();
     private LiveControlHostOptions? _quickOptions;
@@ -811,6 +813,7 @@ public sealed partial class LiveApplicationHost : IDisposable
             if (_windowController is null || !await CanSelectAttentionAsync(landing, cancellationToken).ConfigureAwait(false))
                 return null;
             var response = await SelectWindowAsync(landing.WindowId.ToString("D"), cancellationToken).ConfigureAwait(false);
+            if (response.Error == QuittingError) return null;
             if (!response.Ok) throw new InvalidOperationException(response.Error);
         }
         LiveWindowHost window;
@@ -884,6 +887,8 @@ public sealed partial class LiveApplicationHost : IDisposable
         if (destination is not { } windowId || _windowController is null)
             return false;
         var response = await SelectWindowAsync(windowId.ToString("D"), cancellationToken).ConfigureAwait(false);
+        if (response.Error == QuittingError)
+            return false;
         if (!response.Ok)
             throw new InvalidOperationException(response.Error);
         LiveWindowHost window;
@@ -953,6 +958,13 @@ public sealed partial class LiveApplicationHost : IDisposable
     /// <summary>Windows-only quit. The windows then close as usual, but windows.json stays as it is now,
     /// so the next launch opens all of them again: neither the closes nor the activations Windows raises
     /// between them may reach it.</summary>
+    public bool IsQuitting
+    {
+        get { lock (_gate) return _quitting; }
+    }
+
+    private static ControlResponse QuittingRefusal() => new() { Ok = false, Error = QuittingError };
+
     public void BeginQuit()
     {
         lock (_gate)
@@ -1389,6 +1401,7 @@ public sealed partial class LiveApplicationHost : IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_quitting) return QuittingRefusal();
             previousFrontmost = _frontmostWindowId;
             windowId = Guid.NewGuid();
             var cleaned = requestedName is null
@@ -1464,6 +1477,7 @@ public sealed partial class LiveApplicationHost : IDisposable
             wasOpen = _openWindows.ContainsKey(windowId);
             if (!wasOpen)
             {
+                if (_quitting) return QuittingRefusal();
                 SetOpen(windowId, isOpen: true);
                 reopenedWindow = CreateWindowHost(
                     entry,
