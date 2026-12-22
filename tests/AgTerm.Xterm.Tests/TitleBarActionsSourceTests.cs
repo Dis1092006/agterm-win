@@ -193,24 +193,19 @@ public sealed class TitleBarActionsSourceTests
         Assert.Contains("_bootstrapCancellation.IsCancellationRequested", helper, StringComparison.Ordinal);
         Assert.Contains("ReferenceEquals(FocusedElement(), button)", helper, StringComparison.Ordinal);
         // a clicked item focuses its own target when it is done, e.g. the session it selects
-        Assert.Contains("_menuItemsRunning == 0", helper, StringComparison.Ordinal);
+        Assert.Contains("!_menuItemRuns.AnyRunning(flyout)", helper, StringComparison.Ordinal);
         Assert.Contains("FocusActiveTerminal();", helper, StringComparison.Ordinal);
     }
 
+    // MenuItemRunsTests checks the count itself; here each menu's items run under their own menu
     [Fact]
-    public void A_title_bar_menu_item_counts_as_running_until_it_is_done()
+    public void A_title_bar_menu_item_counts_as_running_in_its_own_menu()
     {
         var window = Source("MainWindow.xaml.cs");
-        var run = MethodBody(window, "private async Task RunMenuItemAsync(");
-        var up = run.IndexOf("_menuItemsRunning++;", StringComparison.Ordinal);
-        var item = run.IndexOf("await item();", StringComparison.Ordinal);
-        var down = run.IndexOf("_menuItemsRunning--;", StringComparison.Ordinal);
-        Assert.True(up >= 0 && item > up && down > item, "the count does not cover the item");
-        Assert.Contains("finally", run, StringComparison.Ordinal);
-
-        Assert.Contains("RunMenuItemAsync(() => RunFromAppMenuAsync(item))", MethodBody(window, "private void RunFromAppMenu("), StringComparison.Ordinal);
-        Assert.Contains("RunMenuItemAsync(() => SelectRecentSessionAsync(sessionId))", window, StringComparison.Ordinal);
-        Assert.Contains("RunMenuItemAsync(() => RunCustomCommandFromMenuAsync(commandId))", window, StringComparison.Ordinal);
+        Assert.Contains("_menuItemRuns.RunAsync(AppMenuFlyout, () => RunFromAppMenuAsync(item))",
+            MethodBody(window, "private void RunFromAppMenu("), StringComparison.Ordinal);
+        Assert.Contains("_menuItemRuns.RunAsync(RecentSessionsFlyout, () => SelectRecentSessionAsync(sessionId))", window, StringComparison.Ordinal);
+        Assert.Contains("_menuItemRuns.RunAsync(CustomCommandsFlyout, () => RunCustomCommandFromMenuAsync(commandId))", window, StringComparison.Ordinal);
     }
 
     // zoom and the dashboard hide the title-bar actions; the menu hanging from one of them closes too
