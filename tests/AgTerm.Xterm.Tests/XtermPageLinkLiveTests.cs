@@ -127,6 +127,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
     [InlineData("\x1b]8;;C:\\Program Files\\x status\x1b\\C:\\Program Files\\x status\x1b]8;;\x1b\\", false)]
     [InlineData(@"inbox\x status", true)]
     [InlineData("\"inbox\\x status\"", false)]
+    [InlineData(@"~\notes\x status", true)]
     public async Task Only_detected_unquoted_paths_request_prefix_fallback(string text, bool expectedFallback)
     {
         var (page, view) = await BootAsync(text);
@@ -169,6 +170,14 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
         Assert.Equal(new[] { expected }, await MatchedTextsAsync(text));
 
     [Theory]
+    [InlineData(@"cat ~\.agterm-win\windows.json", @"~\.agterm-win\windows.json")]
+    [InlineData("see ~/notes/a.md here", "~/notes/a.md")]
+    [InlineData("\"~\\My Docs\\a.md\" extra", @"~\My Docs\a.md")]
+    [InlineData(@"(~\x.md)", @"~\x.md")]
+    public async Task The_matcher_detects_home_paths(string text, string expected) =>
+        Assert.Equal(new[] { expected }, await MatchedTextsAsync(text));
+
+    [Theory]
     [InlineData("https://example.com/a/b")]
     [InlineData(@"C:\a\b.md")]
     [InlineData("file:///C:/a/b")]
@@ -191,8 +200,7 @@ public class XtermPageLinkLiveTests(WebView2Fixture webView, Xunit.Abstractions.
 
     [Theory]
     [InlineData("README.md")]
-    [InlineData(@"~\x.md")]
-    [InlineData("~/x.md")]
+    [InlineData(@"~me\x.md")]
     [InlineData(@"\\server\share\x.md")]
     [InlineData("localhost:3000/x")]
     [InlineData("packages(v2)/readme.md")]

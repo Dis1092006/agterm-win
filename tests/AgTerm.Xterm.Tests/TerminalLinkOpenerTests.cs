@@ -328,4 +328,41 @@ public class TerminalLinkOpenerTests
         Assert.Null(new TerminalLinkOpener(_ => Assert.Fail("unexpected launch"),
                 _ => throw new InvalidOperationException("unexpected probe"))
             .Open(@"inbox\x.txt:stream", cwd: @"C:\repo"));
+
+    [Theory]
+    [InlineData(@"~\.agterm-win\windows.json", @"C:\Users\me\.agterm-win\windows.json")]
+    [InlineData("~/notes/a.txt", @"C:\Users\me\notes\a.txt")]
+    public void A_home_link_reveals_the_file_in_the_user_profile(string target, string path)
+    {
+        var started = new List<ProcessStartInfo>();
+        var probed = new List<string>();
+        var notice = new TerminalLinkOpener(started.Add, value => { probed.Add(value); return true; }, home: @"C:\Users\me")
+            .Open(target, allowPathFallback: true);
+
+        Assert.Null(notice);
+        Assert.Equal(path, Assert.Single(probed));
+        Assert.Equal(AgTerm.Core.Model.HudLinkPolicy.ExplorerSelectArguments(path), Assert.Single(started).Arguments);
+    }
+
+    [Fact]
+    public void The_home_fallback_trims_the_link_text()
+    {
+        var started = new List<ProcessStartInfo>();
+        var notice = new TerminalLinkOpener(started.Add, path => path == @"C:\Users\me\My Docs\x.txt",
+                home: @"C:\Users\me")
+            .Open(@"~\My Docs\x.txt status", allowPathFallback: true);
+
+        Assert.Null(notice);
+        Assert.Equal(AgTerm.Core.Model.HudLinkPolicy.ExplorerSelectArguments(@"C:\Users\me\My Docs\x.txt"),
+            Assert.Single(started).Arguments);
+    }
+
+    [Fact]
+    public void A_missing_home_path_returns_a_notice()
+    {
+        var notice = new TerminalLinkOpener(_ => Assert.Fail("unexpected launch"), _ => false, home: @"C:\Users\me")
+            .Open(@"~\x.txt");
+
+        Assert.Equal(new LiveFailureNotice("Path not found", @"Path not found: ~\x.txt"), notice);
+    }
 }
