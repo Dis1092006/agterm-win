@@ -30,7 +30,8 @@
   ],
   "keymapActions": [
     { "wire": "convert_layout", "reason": "Converts the last typed word of the focused pane to the other keyboard layout, one more word to the left on each press. Ships on Pause. Upstream has no such action, so the surface gives it no chord." },
-    { "wire": "revert_layout", "reason": "Takes the last conversion of convert_layout back, one word at a time. Ships on Shift+Pause. Upstream has no such action, so the surface gives it no chord." }
+    { "wire": "revert_layout", "reason": "Takes the last conversion of convert_layout back, one word at a time. Ships on Shift+Pause. Upstream has no such action, so the surface gives it no chord." },
+    { "wire": "quit", "reason": "Closes every window and keeps all of them open for the next launch. No default chord. Upstream quits from the macOS app menu and has no such action." }
   ],
   "cli": [
     { "name": "agent-hook resume", "reason": "The command the agent resume hooks run. It pins the agent session's resume command on the pane at session start and clears it at a real exit, so the agent session comes back after a relaunch. It sends only the existing session.restore and tree commands." }

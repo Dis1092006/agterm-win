@@ -87,6 +87,7 @@ public class Phase5ActionCoverageTests
         new(BuiltinAction.EditFocusedWorkspaces, ActionDisposition.Implemented, ChordDisposition.Keyless, null, null, null),
         new(BuiltinAction.ConvertLayout, ActionDisposition.Implemented, ChordDisposition.BoundOnWindowsOnly, null, "pause", "pause"),
         new(BuiltinAction.RevertLayout, ActionDisposition.Implemented, ChordDisposition.BoundOnWindowsOnly, null, "shift+pause", "shift+pause"),
+        new(BuiltinAction.Quit, ActionDisposition.Implemented, ChordDisposition.Keyless, null, null, null),
     ];
 
     public static IEnumerable<object?[]> ActionRows => Coverage.Select(row => new object?[]
@@ -102,7 +103,7 @@ public class Phase5ActionCoverageTests
     [Fact]
     public void Coverage_table_contains_each_builtin_action_once_with_an_explicit_disposition()
     {
-        Assert.Equal(48, Coverage.Length);
+        Assert.Equal(49, Coverage.Length);
         Assert.Equal(Coverage.Length, Coverage.Select(row => row.Action).Distinct().Count());
         Assert.Equal(BuiltinActions.All, Coverage.Select(row => row.Action).ToArray());
         Assert.All(Coverage, row => Assert.Equal(ActionDisposition.Implemented, row.Disposition));

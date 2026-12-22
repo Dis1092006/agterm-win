@@ -130,6 +130,17 @@ public sealed class WindowPaletteProjectionTests
     }
 
     [Fact]
+    public void Commands_offer_quit()
+    {
+        var snapshot = WindowPaletteProjection.Create(
+            WindowPaletteMode.Commands, TestStores.Scratch(), Keymap.Empty,
+            StateProvider(enabled: [BuiltinAction.Quit]));
+
+        var quit = Assert.Single(snapshot.Items, item => item.Id == BuiltinAction.Quit.WireName());
+        Assert.Equal("Quit agterm-win", quit.Title);
+    }
+
+    [Fact]
     public void Commands_end_with_the_app_rows_and_the_installer_items_whatever_the_router_state()
     {
         var snapshot = WindowPaletteProjection.Create(
@@ -403,7 +414,7 @@ public sealed class WindowPaletteProjectionTests
         }
         Assert.Null(WindowPaletteProjection.ParseInstallerCommand(BuiltinAction.ToggleSplit.WireName()));
         Assert.Null(WindowPaletteProjection.ParseInstallerCommand("app:something-else"));
-        Assert.Equal(48, BuiltinActions.All.Count);
+        Assert.Equal(49, BuiltinActions.All.Count);
     }
 
     [Fact]

@@ -217,6 +217,13 @@ public partial class App : Application, ILiveWindowController
                 await applicationHost.CloseWindowAsync(windowId, cancellationToken);
         }, cancellationToken);
 
+    internal Task QuitAsync() =>
+        RunOnUiAsync(() =>
+        {
+            _applicationHost?.BeginQuit();
+            return Task.WhenAll(_windows.Values.ToArray().Select(window => window.RequestManagedCloseAsync()));
+        }, CancellationToken.None);
+
     public Task<LiveWindowPresentation?> CaptureWindowAsync(
         Guid windowId,
         CancellationToken cancellationToken) =>

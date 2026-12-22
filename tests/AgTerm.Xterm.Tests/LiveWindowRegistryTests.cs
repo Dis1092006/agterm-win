@@ -423,6 +423,38 @@ public sealed class LiveWindowRegistryTests : IDisposable
     }
 
     [Fact]
+    public async Task Quitting_keeps_every_open_window_open_for_the_next_launch()
+    {
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var closedId = Guid.NewGuid();
+        WriteWindowSnapshot(firstId, "alpha");
+        WriteWindowSnapshot(secondId, "beta");
+        WriteWindowSnapshot(closedId, "gamma");
+        WriteIndex(secondId,
+            new IndexEntry(firstId, "first", IsOpen: true),
+            new IndexEntry(secondId, "second", IsOpen: true),
+            new IndexEntry(closedId, "closed", IsOpen: false));
+
+        using (var application = CreateApplication())
+        {
+            application.BeginQuit();
+            await application.CloseWindowAsync(secondId);
+            // Windows activates the next window when one closes
+            await application.ReportActivatedAsync(firstId);
+            await application.CloseWindowAsync(firstId);
+
+            Assert.Null(application.ActiveWindowId);
+        }
+
+        using var relaunched = CreateApplication();
+        Assert.Equal([firstId, secondId],
+            relaunched.Windows.Where(window => window.IsOpen).Select(window => window.Id));
+        Assert.Equal(secondId, relaunched.FrontmostWindowId);
+        Assert.Equal([firstId, secondId], relaunched.LaunchWindowIds);
+    }
+
+    [Fact]
     public void Application_dispose_preserves_every_open_window_for_restart()
     {
         var firstId = Guid.NewGuid();

@@ -1256,6 +1256,7 @@ public sealed partial class MainWindow : Window
             // a step needs the screen text of the key press, which only the page's layoutStep carries
             [BuiltinAction.ConvertLayout] = WindowCommandHandler.Handled,
             [BuiltinAction.RevertLayout] = WindowCommandHandler.Handled,
+            [BuiltinAction.Quit] = Async(() => true, ((App)Application.Current).QuitAsync),
             [BuiltinAction.ToggleFullscreen] = Sync(
                 () => true,
                 _fullscreen.Toggle),

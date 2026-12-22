@@ -74,6 +74,7 @@ public sealed partial class LiveApplicationHost : IDisposable
     private readonly PickRegistry _picks = new();
     private Guid? _frontmostWindowId;
     private bool _disposed;
+    private bool _quitting;
     private readonly SemaphoreSlim _quickSurfaceGate = new(1, 1);
     private readonly CancellationTokenSource _quickLifetime = new();
     private LiveControlHostOptions? _quickOptions;
@@ -947,6 +948,19 @@ public sealed partial class LiveApplicationHost : IDisposable
         }
         foreach (var window in windows)
             window.RunLocked(() => window.Store.SetSidebarVisible(window.WindowId == active));
+    }
+
+    /// <summary>Windows-only quit. The windows then close as usual, but windows.json stays as it is now,
+    /// so the next launch opens all of them again: neither the closes nor the activations Windows raises
+    /// between them may reach it.</summary>
+    public void BeginQuit()
+    {
+        lock (_gate)
+        {
+            if (_disposed || _quitting) return;
+            SaveIndexLocked();
+            _quitting = true;
+        }
     }
 
     public async Task CloseWindowAsync(
@@ -2357,6 +2371,7 @@ public sealed partial class LiveApplicationHost : IDisposable
 
     private void SaveIndexLocked()
     {
+        if (_quitting) return;
         Directory.CreateDirectory(_stateDirectory);
         var path = Path.Combine(_stateDirectory, "windows.json");
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
