@@ -128,6 +128,18 @@ public sealed partial class AppStore
     public bool HideHtmlOverlay(Guid id) =>
         HtmlOverlaySlot(id) is { } slot && SetOverlaysHidden(slot.Session.Id, slot.Pane, hidden: true) is null;
 
+    /// <summary>The page id took the keyboard: a page on a pane focuses the pane it covers (upstream
+    /// HtmlOverlayPage webView.onFocus). True when the focus moved.</summary>
+    public bool FocusHtmlOverlayPane(Guid id)
+    {
+        if (HtmlOverlaySlot(id) is not { Pane: { } pane } slot) return false;
+        var right = pane == OverlayPane.Right;
+        if (slot.Session.SplitFocused == right) return false;
+        slot.Session.SplitFocused = right;
+        NotifySidebar();
+        return true;
+    }
+
     /// <summary>The tree's htmlOverlays for session: the session-wide page, then the left and right pane
     /// pages, each as its web view last reported it, with the page zoom the host gives.</summary>
     private static ControlHtmlOverlayNode[]? HtmlOverlayNodes(Session session, double? zoom)

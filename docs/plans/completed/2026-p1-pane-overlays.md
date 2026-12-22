@@ -37,7 +37,7 @@ Upstream v0.36.0 can scope an overlay to one split pane and leave the sibling pa
 
 The part is split in two PRs, as P1b was: P1c-1 is the part the headless host can test, P1c-2 draws the page.
 
-### P1c-1: core, wire and headless host
+### P1c-1: core, wire and headless host (done, #137)
 
 - The pane slot holds a page as well as a program. `--html`, `--url`, `--image` and `--markdown` with `--pane` put the page in that slot, as upstream. Errors in the pane's words: `pane overlay already open`, `pane not visible`. An image on a pane is not sized to the picture.
 - The page arms of `submit`, `reload` and `navigate` take `pane`. `result --pane` over a page answers `no overlay result: the slot holds an html page`. `htmlOverlays` reports the pane of each page.
@@ -46,7 +46,8 @@ The part is split in two PRs, as P1b was: P1c-1 is the part the headless host ca
 - A pane holding a page cannot be zoomed.
 - The live app keeps refusing a page on a pane with `session.overlay.open: --pane takes a program only, not a page`, and starts no terminal for a page slot.
 
-### P1c-2: pages on a pane in the live app
+### P1c-2: pages on a pane in the live app (done)
 
-- The window draws the page over its pane only, in a web view of its own.
+- The window draws the page over its pane only, in a web view of its own. The terminal page reports the rectangle of each pane it lays out, and the page's frame follows it. A click on the page focuses its pane. A button on the page that closes, submits or reloads without a target acts on its own pane slot.
+- The page hides while a program over the session, a full session page, the scratch terminal or the dashboard is up. While a pane is zoomed, only the page on the zoomed pane shows.
 - The live app stops refusing a page on a pane.

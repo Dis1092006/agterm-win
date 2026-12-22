@@ -101,6 +101,25 @@ public sealed class HtmlOverlayBridgeTests : IDisposable
         Assert.Equal("WINDOW-1", Assert.Single(_dispatched).Args!.Window);
     }
 
+    // upstream HtmlBridgePage.pane: a page on a pane closes, submits and reloads its own pane slot
+    [Fact]
+    public async Task APageOnAPaneAddressesItsOwnPaneSlot()
+    {
+        _session.Surface = new PaneSurface("left");
+        _store.ToggleSplit(_session.Id);
+        _session.SplitSurface = new PaneSurface("right");
+        var overlay = new HtmlOverlay(new HtmlSource.File(Path.Combine(_dir, "a.html"), null));
+        Assert.Null(_store.OpenHtmlOverlay(_session.Id, overlay, sizePercent: null, pane: OverlayPane.Right));
+        var view = new FakeHtmlPageView();
+        await _registry.RealizeAsync(overlay, () => Task.FromResult<IHtmlPageView>(view));
+
+        await view.Request("""{"cmd":"session.overlay.close"}""");
+
+        var request = Assert.Single(_dispatched);
+        Assert.Equal(SessionTarget, request.Target);
+        Assert.Equal("right", request.Args!.Pane);
+    }
+
     [Fact]
     public async Task AnOkWithoutResultRepliesWithAnEmptyObject()
     {
@@ -177,5 +196,18 @@ public sealed class HtmlOverlayBridgeTests : IDisposable
         page.Close();
 
         Assert.False(view.BridgeSubscribed);
+    }
+
+    private sealed class PaneSurface(string paneToken) : AgTerm.ControlServer.IHeadlessSurface
+    {
+        public string? PaneToken => paneToken;
+        public bool Inject(string text) => true;
+        public string? ReadScreenText(bool all, int? lines) => string.Empty;
+        public string? SelectedText => null;
+        public void SelectAll() { }
+        public bool Paste() => true;
+        public bool PerformBindingAction(string action) => true;
+        public void PromoteToPrimaryPane() { }
+        public void Teardown() { }
     }
 }

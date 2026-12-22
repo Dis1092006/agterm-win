@@ -2062,8 +2062,6 @@ public sealed partial class HeadlessControlActions : IControlActions
             // a hidden overlay still holds the slot; name it so the caller knows to show or close it
             if (store.SessionWithId(id) is { } hidden && hidden.OverlayHiddenOf(options.Pane))
                 return Err(OverlayVisibilityError.Hidden);
-            if (options.Pane is not null && options.Page is not null && PanePagesUndrawable)
-                return Err(PaneOverlayError.PageUnsupported);
             // the control path is synchronous: a file on slow storage stalls the gate while it is read
             if (options.Page is HtmlSource.Image image)
                 return ImageProbe.Load(image.Path, out var failure) is { } probe
@@ -2098,10 +2096,6 @@ public sealed partial class HeadlessControlActions : IControlActions
             return OkId(id);
         });
     }
-
-    /// <summary>Set by an app that cannot draw a page over one pane yet: a page asked for with --pane is
-    /// then refused rather than held in a slot nothing shows. The headless host keeps pages on panes.</summary>
-    public bool PanePagesUndrawable { get; set; }
 
     private static ControlResponse OpenHtmlPage(AppStore store, Guid id, HtmlSource source,
                                                 ControlSessionOverlayOpenOptions options)

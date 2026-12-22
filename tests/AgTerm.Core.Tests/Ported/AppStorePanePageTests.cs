@@ -312,6 +312,25 @@ public class AppStorePanePageTests
         Assert.False(pane.ZoomSurface().IsVisible(_session));
     }
 
+    // upstream HtmlOverlayPage webView.onFocus: a page on a pane focuses the pane it covers
+    [Fact]
+    public void FocusingAPanePageFocusesItsPaneAndASessionPageNothing()
+    {
+        Split();
+        var right = Page();
+        var wide = Page(@"C:\w\wide.html");
+        Assert.Null(_store.OpenHtmlOverlay(_session.Id, right, sizePercent: null, pane: OverlayPane.Right));
+        Assert.Null(_store.OpenHtmlOverlay(_session.Id, wide, sizePercent: 50));
+        _session.SplitFocused = false;
+
+        Assert.False(_store.FocusHtmlOverlayPane(wide.Id));
+        Assert.False(_session.SplitFocused);
+        Assert.True(_store.FocusHtmlOverlayPane(right.Id));
+        Assert.True(_session.SplitFocused);
+        Assert.False(_store.FocusHtmlOverlayPane(right.Id));
+        Assert.False(_store.FocusHtmlOverlayPane(Guid.NewGuid()));
+    }
+
     [Fact]
     public void HtmlOverlaysProjectEachPageWithItsPane()
     {

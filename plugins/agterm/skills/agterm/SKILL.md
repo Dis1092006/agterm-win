@@ -455,7 +455,9 @@ omitted when expanded).
   ```
 
   A session command the page leaves untargeted acts on the page's own session, and a command addressing
-  one window on the page's window; an explicit target or `--window` is used as given. Rows written into
+  one window on the page's window; an explicit target or `--window` is used as given. On a page over a
+  split pane, an untargeted `session.overlay.close`, `submit`, `reload`, `navigate`, `hide`, `show`,
+  `toggle` or `resize` acts on that pane's slot. Rows written into
   the file are a snapshot: for a live list open the page with `--js` and call
   `agterm.request(cmd, {target, args})`, which returns a promise with the reply, for example rows from
   `agterm.request('tree')` redrawn on a Refresh button. Escape any outside text you put in such a page (an

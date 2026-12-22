@@ -110,6 +110,8 @@ public sealed partial class MainWindow : Window
     private HtmlOverlayRegistry? _htmlPages; // UI-thread confined
     private Task<CoreWebView2Environment>? _htmlPageEnvironment; // UI-thread confined
     private HtmlOverlay? _shownHtmlOverlay; // UI-thread confined
+    private Dictionary<Guid, PlacedPanePage> _shownPanePages = []; // UI-thread confined
+    private IReadOnlyList<PaneRect> _paneRects = []; // UI-thread confined
     private readonly HashSet<Guid> _wiredHtmlPages = []; // UI-thread confined
     private readonly Dictionary<Guid, WinRtHtmlPageView> _htmlPageViews = []; // UI-thread confined
     private HtmlPageKeyboardHook? _pageKeyboard; // UI-thread confined
@@ -797,6 +799,7 @@ public sealed partial class MainWindow : Window
             OpenTerminalLinkAsync(paneId, target, allowPathFallback, browser, page.PaneCwd(paneId)),
             "Open terminal link failed");
         page.HudMetricsReceived += OnPageHudMetricsReceived;
+        page.PaneRectsReceived += OnPagePaneRectsReceived;
         ApplyComposition(_rendererSettings);
         await page.ApplyRendererSettingsAsync(_rendererSettings);
         return page;
@@ -955,7 +958,8 @@ public sealed partial class MainWindow : Window
                 _selection = snapshot;
                 // every snapshot carries a fresh copy of the page, so a change to nothing but the page
                 // leaves the rest of the window as it is
-                if ((snapshot with { HtmlOverlay = null }) == (previousSelection with { HtmlOverlay = null }))
+                if ((snapshot with { HtmlOverlay = null, PanePages = null })
+                    == (previousSelection with { HtmlOverlay = null, PanePages = null }))
                 {
                     PresentHtmlOverlay(snapshot);
                     return;
@@ -1568,9 +1572,15 @@ public sealed partial class MainWindow : Window
         if (_acceptedPaneId != paneId)
         {
             SetAcceptedPane(paneId);
-            FocusActiveTerminal();
+            // a click on a pane page focuses its pane; the page keeps the keys it took
+            if (!PanePageHoldsFocus(paneId))
+                FocusActiveTerminal();
         }
     }
+
+    private bool PanePageHoldsFocus(string paneId) =>
+        HtmlOverlayPanel.FocusedPage(FocusedElement()) is { } id
+        && _shownPanePages.TryGetValue(id, out var placed) && placed.Page.PaneId == paneId;
 
     private void SetAcceptedPane(string? paneId)
     {
@@ -2009,7 +2019,14 @@ public sealed partial class MainWindow : Window
         HtmlOverlayPanel.StripPressed += FocusActiveTerminal;
         _pageKeyboard = new HtmlPageKeyboardHook(WinRT.Interop.WindowNative.GetWindowHandle(this), IsPageAppChord,
             () => _switcher.IsActive, OnPageKey);
-        HtmlOverlayPanel.PageFocusChanged += () => DispatcherQueue.TryEnqueue(RefreshPageKeyboard);
+        HtmlOverlayPanel.PageFocusChanged += () => DispatcherQueue.TryEnqueue(() =>
+        {
+            RefreshPageKeyboard();
+            // upstream HtmlOverlayPage webView.onFocus: a page on a pane focuses the pane it covers
+            if (HtmlOverlayPanel.FocusedPage(FocusedElement()) is { } id && _shownPanePages.ContainsKey(id))
+                ObserveTaskFault(host.StoreCoordinator.MutateAsync(store => store.FocusHtmlOverlayPane(id)),
+                                 "Pane page focus failed");
+        });
     }
 
     /// <summary>The page's keys reach the window only through the hook, and only while a page has them.</summary>
@@ -2057,15 +2074,18 @@ public sealed partial class MainWindow : Window
         }
         if (!key.PageInput) return;
         NoteUserActivity();
-        if (HtmlOverlayPanel.ShownPage is { } id && _htmlPageViews.TryGetValue(id, out var view)) view.NoteKeyInput();
+        if ((HtmlOverlayPanel.FocusedPage(FocusedElement()) ?? HtmlOverlayPanel.ShownPage) is { } id
+            && _htmlPageViews.TryGetValue(id, out var view))
+            view.NoteKeyInput();
     });
 
-    /// <summary>Shows the selected session's page, unless the dashboard or a zoomed pane covers the slot.
-    /// The page never takes the keyboard by itself; a click in it does.</summary>
+    /// <summary>Shows the selected session's pages: the page in its overlay slot, unless the dashboard or
+    /// a zoomed pane covers the slot, and the pages on its panes. A page never takes the keyboard by
+    /// itself; a click in it does.</summary>
     private void PresentHtmlOverlay(LiveSelectionSnapshot snapshot)
     {
         if (_htmlPages is not { } registry) return;
-        var focused = HtmlOverlayPanel.HoldsFocus(FocusedElement());
+        var focused = HtmlOverlayPanel.FocusedPage(FocusedElement());
         var previous = HtmlOverlayPanel.ShownPage;
         var overlay = snapshot.HtmlOverlay is { } page && snapshot.OverlayVisible && !snapshot.DashboardOpen
                       && snapshot.ZoomPaneId is null
@@ -2086,13 +2106,48 @@ public sealed partial class MainWindow : Window
             if (live is not null)
                 live.SetOnScreen(true);
             else
-                ObserveTaskFault(RealizeHtmlPageAsync(registry, overlay, snapshot.OverlayBackgroundColor),
+                ObserveTaskFault(RealizeHtmlPageAsync(registry, overlay, snapshot.OverlayBackgroundColor, pane: false),
                     "HTML page failed to open");
         }
-        if (focused && previous != overlay?.Id) FocusActiveTerminal();
+        PresentPanePages(registry, snapshot);
+        if (focused is { } focusedPage && !HtmlOverlayPanel.IsOnScreen(focusedPage)) FocusActiveTerminal();
     }
 
-    private async Task RealizeHtmlPageAsync(HtmlOverlayRegistry registry, HtmlOverlay overlay, string? background)
+    /// <summary>Shows each page on a pane over the pane the terminal page last reported for it.</summary>
+    private void PresentPanePages(HtmlOverlayRegistry registry, LiveSelectionSnapshot snapshot)
+    {
+        var placed = HtmlPanePagePlacement.For(snapshot, _paneRects);
+        var previous = _shownPanePages;
+        _shownPanePages = placed.ToDictionary(item => item.Page.Page.Id);
+        foreach (var id in previous.Keys)
+            if (!_shownPanePages.ContainsKey(id)) registry.Existing(id)?.SetOnScreen(false);
+        HtmlOverlayPanel.PresentPanes([.. placed.Select(item => new PaneFrameRequest(
+            item.Page.Page.Id,
+            HtmlStrip(item.Page.Page, registry.Existing(item.Page.Page.Id)),
+            HtmlPageTheme.From(_rendererSettings, item.Page.BackgroundColor),
+            item.Rect))]);
+        foreach (var item in placed)
+        {
+            if (registry.Existing(item.Page.Page.Id) is { } live)
+                live.SetOnScreen(true);
+            else
+                ObserveTaskFault(RealizeHtmlPageAsync(registry, item.Page.Page, item.Page.BackgroundColor, pane: true),
+                    "HTML page failed to open");
+        }
+    }
+
+    // the terminal page reports the panes after it lays them out, so a page follows its pane
+    private void OnPagePaneRectsReceived(IReadOnlyList<PaneRect> rects)
+    {
+        _paneRects = rects;
+        if (_htmlPages is not { } registry) return;
+        var focused = HtmlOverlayPanel.FocusedPage(FocusedElement());
+        PresentPanePages(registry, _selection);
+        if (focused is { } page && !HtmlOverlayPanel.IsOnScreen(page)) FocusActiveTerminal();
+    }
+
+    private async Task RealizeHtmlPageAsync(HtmlOverlayRegistry registry, HtmlOverlay overlay, string? background,
+                                            bool pane)
     {
         var page = await registry.RealizeAsync(overlay, async () =>
         {
@@ -2101,7 +2156,7 @@ public sealed partial class MainWindow : Window
                 string.Empty, WebViewProfile.Directory(), new CoreWebView2EnvironmentOptions()).AsTask();
             var environment = await _htmlPageEnvironment;
             var control = HtmlOverlayPanel.AddControl(overlay.Id, HtmlPageTheme.From(_rendererSettings, background),
-                                                      opaque: overlay.Source is HtmlSource.Url);
+                                                      opaque: overlay.Source is HtmlSource.Url, pane);
             try
             {
                 var view = await WinRtHtmlPageView.CreateAsync(control, environment, profile);
@@ -2121,15 +2176,18 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (!_wiredHtmlPages.Add(page.Id)) return;
-        page.Changed += () =>
-        {
-            if (_shownHtmlOverlay is { } shown && shown.Id == page.Id && HtmlOverlayPanel.ShownPage == page.Id)
-                HtmlOverlayPanel.Update(HtmlStrip(shown, page));
-        };
-        var onScreen = HtmlOverlayPanel.ShownPage == page.Id;
-        page.SetOnScreen(onScreen);
-        if (onScreen && _shownHtmlOverlay is { } current && current.Id == page.Id)
-            HtmlOverlayPanel.Update(HtmlStrip(current, page));
+        page.Changed += () => UpdateHtmlStrip(page);
+        page.SetOnScreen(HtmlOverlayPanel.IsOnScreen(page.Id));
+        UpdateHtmlStrip(page);
+    }
+
+    // the shown overlay's copy gives the strip its target; the live page gives its load state
+    private void UpdateHtmlStrip(HtmlOverlayPage page)
+    {
+        if (_shownHtmlOverlay is { } shown && shown.Id == page.Id && HtmlOverlayPanel.ShownPage == page.Id)
+            HtmlOverlayPanel.Update(page.Id, HtmlStrip(shown, page));
+        else if (_shownPanePages.TryGetValue(page.Id, out var placed))
+            HtmlOverlayPanel.Update(page.Id, HtmlStrip(placed.Page.Page, page));
     }
 
     private void ReleaseHtmlPage(Guid id)
@@ -2138,6 +2196,7 @@ public sealed partial class MainWindow : Window
         _htmlPages?.Release(id);
         _wiredHtmlPages.Remove(id);
         _htmlPageViews.Remove(id);
+        _shownPanePages.Remove(id);
         HtmlOverlayPanel.RemoveControl(id);
         if (HtmlOverlayPanel.ShownPage == id) HtmlOverlayPanel.Conceal();
         if (focused && !HtmlOverlayPanel.HoldsFocus(FocusedElement())) FocusActiveTerminal();
