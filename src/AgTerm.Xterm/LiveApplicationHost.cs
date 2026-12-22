@@ -966,8 +966,9 @@ public sealed partial class LiveApplicationHost : IDisposable
             _closingWindows.Add(windowId, window);
             _attachments.Remove(windowId, out attachment);
             SetOpen(windowId, isOpen: false);
-            if (_frontmostWindowId == windowId)
-                _frontmostWindowId = ActiveWindowIdLocked();
+            // upstream 8fe39334: the last window closed stays frontmost, the next launch opens it
+            if (_frontmostWindowId == windowId && ActiveWindowIdLocked() is { } next)
+                _frontmostWindowId = next;
             SaveIndexLocked();
         }
 

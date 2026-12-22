@@ -380,6 +380,48 @@ public sealed class LiveWindowRegistryTests : IDisposable
         Assert.Equal(firstId, reloaded.ActiveWindowId);
     }
 
+    // upstream 8fe39334: the next launch opens the window the user exited from, not the first one
+    [Fact]
+    public async Task Closing_every_window_keeps_the_last_one_as_frontmost_for_the_next_launch()
+    {
+        var firstId = Guid.NewGuid();
+        var lastId = Guid.NewGuid();
+        WriteWindowSnapshot(firstId, "alpha");
+        WriteWindowSnapshot(lastId, "beta");
+        WriteIndex(firstId,
+            new IndexEntry(firstId, "first", IsOpen: true),
+            new IndexEntry(lastId, "extra", IsOpen: true));
+
+        using (var application = CreateApplication())
+        {
+            await application.CloseWindowAsync(firstId);
+            await application.CloseWindowAsync(lastId);
+
+            Assert.Equal(lastId, application.FrontmostWindowId);
+            Assert.Null(application.ActiveWindowId);
+        }
+
+        using var relaunched = CreateApplication();
+        Assert.Equal(lastId, Assert.Single(relaunched.Windows, window => window.IsOpen).Id);
+    }
+
+    [Fact]
+    public async Task Closing_the_frontmost_with_another_window_open_moves_frontmost_to_it()
+    {
+        var firstId = Guid.NewGuid();
+        var lastId = Guid.NewGuid();
+        WriteWindowSnapshot(firstId, "alpha");
+        WriteWindowSnapshot(lastId, "beta");
+        WriteIndex(lastId,
+            new IndexEntry(firstId, "first", IsOpen: true),
+            new IndexEntry(lastId, "extra", IsOpen: true));
+        using var application = CreateApplication();
+
+        await application.CloseWindowAsync(lastId);
+
+        Assert.Equal(firstId, application.FrontmostWindowId);
+    }
+
     [Fact]
     public void Application_dispose_preserves_every_open_window_for_restart()
     {
