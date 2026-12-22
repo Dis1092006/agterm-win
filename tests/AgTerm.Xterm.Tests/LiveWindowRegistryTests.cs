@@ -428,8 +428,8 @@ public sealed class LiveWindowRegistryTests : IDisposable
         var firstId = Guid.NewGuid();
         var secondId = Guid.NewGuid();
         var closedId = Guid.NewGuid();
-        WriteWindowSnapshot(firstId, "alpha");
-        WriteWindowSnapshot(secondId, "beta");
+        WriteWindowSnapshot(firstId, SnapshotWithSession("alpha", Guid.NewGuid()));
+        WriteWindowSnapshot(secondId, SnapshotWithSession("beta", Guid.NewGuid()));
         WriteWindowSnapshot(closedId, "gamma");
         WriteIndex(secondId,
             new IndexEntry(firstId, "first", IsOpen: true),
@@ -438,13 +438,20 @@ public sealed class LiveWindowRegistryTests : IDisposable
 
         using (var application = CreateApplication())
         {
+            var anchor = application.Ring.Read(cursor: null).Batch;
+            application.GetOpenWindow(firstId).Store.AddWorkspace("pending");
             application.BeginQuit();
+            var before = application.Ring.Read(new ControlEventCursor(anchor.Run, anchor.Next)).Batch;
+            // a change made before the quit still reaches subscribers
+            Assert.Equal(ControlEventKind.TreeChanged, Assert.Single(before.Items).Kind);
             await application.CloseWindowAsync(secondId);
             // Windows activates the next window when one closes
             await application.ReportActivatedAsync(firstId);
             await application.CloseWindowAsync(firstId);
 
             Assert.Null(application.ActiveWindowId);
+            application.FlushTreeEvents();
+            Assert.Empty(application.Ring.Read(new ControlEventCursor(before.Run, before.Next)).Batch.Items);
         }
 
         using var relaunched = CreateApplication();

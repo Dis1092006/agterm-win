@@ -74,7 +74,7 @@ public sealed partial class LiveApplicationHost : IDisposable
     private readonly PickRegistry _picks = new();
     private Guid? _frontmostWindowId;
     private bool _disposed;
-    private bool _quitting;
+    private volatile bool _quitting;
     // Windows-only: upstream has no path that opens a window while it terminates
     private const string QuittingError = "app is quitting";
     private readonly SemaphoreSlim _quickSurfaceGate = new(1, 1);
@@ -967,6 +967,7 @@ public sealed partial class LiveApplicationHost : IDisposable
 
     public void BeginQuit()
     {
+        FlushTreeEvents();
         lock (_gate)
         {
             if (_disposed || _quitting) return;
@@ -1007,10 +1008,12 @@ public sealed partial class LiveApplicationHost : IDisposable
             window.RunLocked(window.Store.ClearAllInfos);
             // a closed window's panes end; their mail must not reach the panes a reopen starts
             window.RunLocked(window.Store.DisposeAllMailboxes);
-            EmitWindowLifecycleEvents(
-                windowId,
-                window.CaptureLifecycleSessions(),
-                ControlEventKind.SessionClosed);
+            // upstream's quit closes no session: they all come back at the next launch
+            if (!_quitting)
+                EmitWindowLifecycleEvents(
+                    windowId,
+                    window.CaptureLifecycleSessions(),
+                    ControlEventKind.SessionClosed);
             if (attachment is not null)
                 await attachment.ShutdownAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -1731,6 +1734,7 @@ public sealed partial class LiveApplicationHost : IDisposable
 
     private void EmitTreeChanged(Guid windowId)
     {
+        if (_quitting) return;
         lock (_treeEventGate)
         {
             if (_treeEventTimers.Remove(windowId, out var previous)) previous.Dispose();
