@@ -48,6 +48,17 @@ public static class LinkPolicy
         return cwd.TrimEnd('\\', '/') + "\\" + raw;
     }
 
+    /// <summary>Joins a link spelled from the home directory, <c>~\</c> or <c>~/</c>, to the user profile; null for
+    /// any other spelling, or when home is not a drive path with no control characters (upstream
+    /// LinkPolicy.disposition expands <c>~/</c> against the home directory, #844). The result is not
+    /// normalized: <see cref="ActionFor"/> folds it.</summary>
+    public static string? HomePath(string raw, string home)
+    {
+        if (raw.Length < 2 || raw[0] != '~' || raw[1] is not ('\\' or '/') || !IsDrivePath(home) || home.Any(char.IsControl))
+            return null;
+        return home.TrimEnd('\\', '/') + "\\" + raw[2..];
+    }
+
     public static HudLinkAction? ActionFor(string? target, IEnumerable<string>? localHosts = null)
     {
         if (string.IsNullOrEmpty(target))

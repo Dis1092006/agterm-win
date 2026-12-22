@@ -143,4 +143,22 @@ public class LinkPolicyTests
     public void A_joined_parent_segment_is_folded_by_ActionFor() =>
         Assert.Equal(new HudLinkAction.Reveal(@"C:\repo\x.md"),
             LinkPolicy.ActionFor(LinkPolicy.RelativePath(@"..\x.md", @"C:\repo\sub")));
+
+    [Theory]
+    [InlineData(@"~\.agterm-win\windows.json", @"C:\Users\me", @"C:\Users\me\.agterm-win\windows.json")]
+    [InlineData("~/notes/a.md", @"C:\Users\me\", @"C:\Users\me\notes/a.md")]
+    [InlineData(@"~\", @"C:\Users\me", @"C:\Users\me\")]
+    public void Home_paths_join_the_user_profile(string raw, string home, string expected) =>
+        Assert.Equal(expected, LinkPolicy.HomePath(raw, home));
+
+    [Theory]
+    [InlineData("~", @"C:\Users\me")]
+    [InlineData(@"~me\x.md", @"C:\Users\me")]
+    [InlineData(@"inbox\~\x.md", @"C:\Users\me")]
+    [InlineData(@"C:\x.md", @"C:\Users\me")]
+    [InlineData(@"~\x.md", "")]
+    [InlineData(@"~\x.md", "/home/u")]
+    [InlineData(@"~\x.md", "C:\\Users\\me\u0007")]
+    public void Home_paths_need_a_tilde_segment_and_a_drive_home(string raw, string home) =>
+        Assert.Null(LinkPolicy.HomePath(raw, home));
 }
