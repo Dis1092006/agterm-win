@@ -160,7 +160,8 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         var delete = application.DeleteWindowAsync(otherId);
         try
         {
-            await closing.Task;
+            // a delete that answers before it closes the window must fail the test, not hang it
+            Assert.Same(closing.Task, await Task.WhenAny(closing.Task, delete));
             application.BeginQuit();
         }
         finally
