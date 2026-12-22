@@ -3272,9 +3272,11 @@ function activateTerminalLink(paneId, ev, target, allowPathFallback = false) {
 // Match Ghostty's explicit-scheme branch, including its optional bracketed suffix and
 // trailing-punctuation rule. The host rejects schemes outside the open/reveal allowlist.
 const TERMINAL_URL_RE = /(https?:\/\/|mailto:|ftp:\/\/|file:|ssh:|git:\/\/|ssh:\/\/|tel:|magnet:|ipfs:\/\/|ipns:\/\/|gemini:\/\/|gopher:\/\/|news:)(?:\[[0-9a-fA-F:]+\](?::[0-9]+)?|[\p{L}\p{N}_\-.~:/?#@!$&*+,;=%]+(?:[([][\p{L}\p{N}_]*[)\]])?)+/gu;
-// A drive path, or a path from the home directory as upstream LinkPolicy.isBarePath (#844) reads one.
-const TERMINAL_DRIVE_RE = /(?<![\p{L}\p{N}_\\/:])(?:[A-Za-z]:|~)[\\/]/gu;
-const TERMINAL_UNQUOTED_PATH_END_RE = / {2,}|["'`<>|?*:\t\r\n]|[.,;!?](?=\s|$)/u;
+// A drive path, or a path from the home directory as upstream LinkPolicy.isBarePath (#844) reads one. The
+// tilde starts a word, so `archive-~\readme.md` stays one relative path.
+const TERMINAL_DRIVE_RE = /(?:(?<![\p{L}\p{N}_\\/:])[A-Za-z]:|(?<![^\s"'`(\[<])~)[\\/]/gu;
+// The colon of the next drive ends an unquoted path; a home path has none, so the space before it does.
+const TERMINAL_UNQUOTED_PATH_END_RE = / {2,}|["'`<>|?*:\t\r\n]|[.,;!?](?=\s|$)|\s(?=~[\\/])/u;
 // Unlike a drive path, an unquoted relative path ends at any space: `src/a.cs docs/b.cs` is two links.
 const TERMINAL_RELATIVE_PATH_END_RE = /[\s"'`<>|?*:]|[.,;!?](?=\s|$)/gu;
 // A relative path as upstream LinkPolicy.isRelativeSpelling (#874) reads one: a first segment before a
@@ -3393,7 +3395,7 @@ function terminalLinkMatches(text) {
     } else {
       end = unquotedPathEnd(text, start, match[0].length, matches);
     }
-    if (end > start + 2)
+    if (end >= start + match[0].length)
       matches.push({ start, end, text: text.slice(start, end), allowPathFallback: !quoted });
   }
   const beforeQuoted = earlierLinks(matches);
