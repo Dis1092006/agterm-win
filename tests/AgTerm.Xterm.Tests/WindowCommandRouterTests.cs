@@ -56,24 +56,25 @@ public class WindowCommandRouterTests
         BuiltinAction.EditFocusedWorkspaces,
         BuiltinAction.ConvertLayout,
         BuiltinAction.RevertLayout,
+        BuiltinAction.Quit,
     ];
 
     [Fact]
     public void ActionImplementations_covers_all_builtin_actions_with_correct_implemented_state()
     {
-        // --- all 48 distinct enum members ---
+        // --- all 49 distinct enum members ---
         var all = BuiltinActions.All;
-        Assert.Equal(48, all.Count);
-        Assert.Equal(48, all.Distinct().Count());
+        Assert.Equal(49, all.Count);
+        Assert.Equal(49, all.Distinct().Count());
 
-        // --- test data covers exactly those 48 members ---
+        // --- test data covers exactly those 49 members ---
         var expected = ImplementedActions.ToHashSet();
-        Assert.Equal(48, expected.Count);
+        Assert.Equal(49, expected.Count);
         Assert.Equal(expected, all.ToHashSet());
 
-        // --- ActionImplementations has exactly the 48 keys, each once ---
+        // --- ActionImplementations has exactly the 49 keys, each once ---
         var map = WindowCommandRouter.ActionImplementations;
-        Assert.Equal(48, map.Count);
+        Assert.Equal(49, map.Count);
         Assert.Equal(expected, map.Keys.ToHashSet());
 
         // --- each expected Implemented value matches ---

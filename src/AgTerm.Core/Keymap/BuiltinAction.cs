@@ -8,6 +8,7 @@ namespace AgTerm.Core.Keymap;
 /// edit_flagged_sessions and edit_focused_workspaces (keyless) from a2552826; toggle_overlay from 7f450d17.
 /// convert_layout and revert_layout are Windows-only (parity/windows-only.json): upstream has no such
 /// action, so the surface gives them no chord and <see cref="WindowsDefaultChords"/> ships theirs.
+/// quit is Windows-only too and ships without a chord (upstream quits from the macOS app menu).
 /// </summary>
 public enum BuiltinAction
 {
@@ -28,6 +29,7 @@ public enum BuiltinAction
     Dashboard,
     EditFlaggedSessions, EditFocusedWorkspaces,
     ConvertLayout, RevertLayout,
+    Quit,
 }
 
 public static class BuiltinActions
@@ -82,6 +84,7 @@ public static class BuiltinActions
         (BuiltinAction.EditFocusedWorkspaces, "edit_focused_workspaces"),
         (BuiltinAction.ConvertLayout, "convert_layout"),
         (BuiltinAction.RevertLayout, "revert_layout"),
+        (BuiltinAction.Quit, "quit"),
     };
 
     private static readonly Dictionary<BuiltinAction, string> ToWire = Map.ToDictionary(p => p.Action, p => p.Wire);

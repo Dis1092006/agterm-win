@@ -74,6 +74,9 @@ public sealed partial class LiveApplicationHost : IDisposable
     private readonly PickRegistry _picks = new();
     private Guid? _frontmostWindowId;
     private bool _disposed;
+    private volatile bool _quitting;
+    // Windows-only: upstream has no path that opens a window while it terminates
+    private const string QuittingError = "app is quitting";
     private readonly SemaphoreSlim _quickSurfaceGate = new(1, 1);
     private readonly CancellationTokenSource _quickLifetime = new();
     private LiveControlHostOptions? _quickOptions;
@@ -810,6 +813,7 @@ public sealed partial class LiveApplicationHost : IDisposable
             if (_windowController is null || !await CanSelectAttentionAsync(landing, cancellationToken).ConfigureAwait(false))
                 return null;
             var response = await SelectWindowAsync(landing.WindowId.ToString("D"), cancellationToken).ConfigureAwait(false);
+            if (response.Error == QuittingError) return null;
             if (!response.Ok) throw new InvalidOperationException(response.Error);
         }
         LiveWindowHost window;
@@ -883,6 +887,8 @@ public sealed partial class LiveApplicationHost : IDisposable
         if (destination is not { } windowId || _windowController is null)
             return false;
         var response = await SelectWindowAsync(windowId.ToString("D"), cancellationToken).ConfigureAwait(false);
+        if (response.Error == QuittingError)
+            return false;
         if (!response.Ok)
             throw new InvalidOperationException(response.Error);
         LiveWindowHost window;
@@ -949,6 +955,38 @@ public sealed partial class LiveApplicationHost : IDisposable
             window.RunLocked(() => window.Store.SetSidebarVisible(window.WindowId == active));
     }
 
+    /// <summary>Windows-only quit. The windows then close as usual, but windows.json stays as it is now,
+    /// so the next launch opens all of them again: neither the closes nor the activations Windows raises
+    /// between them may reach it.</summary>
+    /// <summary>The open windows and their sessions: what a quit ends (upstream openCounts).</summary>
+    public (int Windows, int Sessions) OpenCounts()
+    {
+        LiveWindowHost[] windows;
+        lock (_gate) windows = _openWindows.Values.ToArray();
+        var sessions = 0;
+        foreach (var window in windows)
+            window.RunLocked(() => sessions += window.Store.Workspaces.Sum(workspace => workspace.Sessions.Count));
+        return (windows.Length, sessions);
+    }
+
+    public bool IsQuitting
+    {
+        get { lock (_gate) return _quitting; }
+    }
+
+    private static ControlResponse QuittingRefusal() => new() { Ok = false, Error = QuittingError };
+
+    public void BeginQuit()
+    {
+        FlushTreeEvents();
+        lock (_gate)
+        {
+            if (_disposed || _quitting) return;
+            SaveIndexLocked();
+            _quitting = true;
+        }
+    }
+
     public async Task CloseWindowAsync(
         Guid windowId,
         CancellationToken cancellationToken = default)
@@ -966,8 +1004,9 @@ public sealed partial class LiveApplicationHost : IDisposable
             _closingWindows.Add(windowId, window);
             _attachments.Remove(windowId, out attachment);
             SetOpen(windowId, isOpen: false);
-            if (_frontmostWindowId == windowId)
-                _frontmostWindowId = ActiveWindowIdLocked();
+            // upstream 8fe39334: the last window closed stays frontmost, the next launch opens it
+            if (_frontmostWindowId == windowId && ActiveWindowIdLocked() is { } next)
+                _frontmostWindowId = next;
             SaveIndexLocked();
         }
 
@@ -980,10 +1019,12 @@ public sealed partial class LiveApplicationHost : IDisposable
             window.RunLocked(window.Store.ClearAllInfos);
             // a closed window's panes end; their mail must not reach the panes a reopen starts
             window.RunLocked(window.Store.DisposeAllMailboxes);
-            EmitWindowLifecycleEvents(
-                windowId,
-                window.CaptureLifecycleSessions(),
-                ControlEventKind.SessionClosed);
+            // upstream's quit closes no session: they all come back at the next launch
+            if (!_quitting)
+                EmitWindowLifecycleEvents(
+                    windowId,
+                    window.CaptureLifecycleSessions(),
+                    ControlEventKind.SessionClosed);
             if (attachment is not null)
                 await attachment.ShutdownAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -1374,6 +1415,7 @@ public sealed partial class LiveApplicationHost : IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_quitting) return QuittingRefusal();
             previousFrontmost = _frontmostWindowId;
             windowId = Guid.NewGuid();
             var cleaned = requestedName is null
@@ -1449,6 +1491,7 @@ public sealed partial class LiveApplicationHost : IDisposable
             wasOpen = _openWindows.ContainsKey(windowId);
             if (!wasOpen)
             {
+                if (_quitting) return QuittingRefusal();
                 SetOpen(windowId, isOpen: true);
                 reopenedWindow = CreateWindowHost(
                     entry,
@@ -1559,6 +1602,7 @@ public sealed partial class LiveApplicationHost : IDisposable
             var resolution = ResolveWindowLocked(target);
             if (resolution.Error is not null)
                 return resolution.Error;
+            if (_quitting) return QuittingRefusal();
 
             windowId = resolution.Entry!.Id;
             if (cleaned is null)
@@ -1624,6 +1668,7 @@ public sealed partial class LiveApplicationHost : IDisposable
             var resolution = ResolveWindowLocked(target);
             if (resolution.Error is not null)
                 return resolution.Error;
+            if (_quitting) return QuittingRefusal();
             if (_windows.Count == 1)
             {
                 return new ControlResponse
@@ -1647,6 +1692,8 @@ public sealed partial class LiveApplicationHost : IDisposable
 
         lock (_gate)
         {
+            // a quit that started while the window closed froze an index that still lists it
+            if (_quitting) return QuittingRefusal();
             var index = _windows.FindIndex(window => window.Id == windowId);
             if (index >= 0)
                 _windows.RemoveAt(index);
@@ -1702,6 +1749,7 @@ public sealed partial class LiveApplicationHost : IDisposable
 
     private void EmitTreeChanged(Guid windowId)
     {
+        if (_quitting) return;
         lock (_treeEventGate)
         {
             if (_treeEventTimers.Remove(windowId, out var previous)) previous.Dispose();
@@ -2356,6 +2404,7 @@ public sealed partial class LiveApplicationHost : IDisposable
 
     private void SaveIndexLocked()
     {
+        if (_quitting) return;
         Directory.CreateDirectory(_stateDirectory);
         var path = Path.Combine(_stateDirectory, "windows.json");
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

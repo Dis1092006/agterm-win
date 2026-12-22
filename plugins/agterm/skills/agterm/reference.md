@@ -1037,9 +1037,10 @@ All are read-only projections of GUI state.
 - `window go --to next|prev` — raise the next or previous OPEN window in library order, wrapping, starting from the active one; answers `{"id":...}` with the window now active. A closed entry is never a step candidate: `window select` is the verb that opens one. Relative to the active window, so it takes no id. Errors: `window.go requires --to next|prev` for a missing or unknown direction; `no other open window to navigate to` with fewer than two open windows (always, in the headless host). Raising the window follows the same activation policy as `window select`. Wire: `window.go`.
 - `window close <id>` — close the on-screen window (the record is kept; reopen with select). Wire:
   `window.close`. Closing the last open window exits agterm-win after it answers; the record is kept as
-  closed and the next launch reopens it.
+  closed and the next launch reopens it. To exit with every window kept open, the user runs the `quit` action (see [keymap.conf format](#keymapconf-format)).
 - `window rename <id> <name>`. Wire: `window.rename`.
 - `window delete <id>` — keep-at-least-one; deleting the last errors. Wire: `window.delete`.
+- While the `quit` action runs, the window list is frozen for the next launch: `window new`, `window select` of a closed window, `window rename` and `window delete` answer `app is quitting` and change nothing. `window select` of a window that is still open answers ok.
 - `window resize <id> --width W --height H` — frame size in logical points. Wire: `window.resize`. The
   window must be open. The size is
   clamped into `[320×240, the display's work area]`, so an oversized or under-min request is
@@ -1522,7 +1523,7 @@ later, so right after `keymap reload` the list already shows the new file. `--js
 ```
 
 - `path` is the `keymap.conf` the keymap was loaded from, the file `keymap reload` reads.
-- `actions[]` has every one of the 48 built-in actions, bound or not, in the app's order. `chord` is the Windows
+- `actions[]` has every one of the 49 built-in actions, bound or not, in the app's order. `chord` is the Windows
   spelling of the `keymap.conf` syntax: the modifiers `ctrl`, `alt`, `shift` in that order, then the key.
   `cmd` and `ctrl` both mean Ctrl, so `new_window` shows `ctrl+alt+n`. The string can be pasted into a `map` line.
   `chord` is left out for an action with no chord. `overridden` is `true` only when the action's Windows key
@@ -1660,10 +1661,12 @@ environment form for any of them:
 Built-in action names for `map` include: `new_window`, `new_workspace`, `new_session`,
 `open_directory`, `rename_session`, `duplicate_session`, `close_session`, `reopen_recent`, `undo_close`, `clear_status`, `increase_font_size`,
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `toggle_sidebar`, `quick_terminal`,
-`session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `edit_flagged_sessions`, `edit_focused_workspaces` (no default chord), `convert_layout` and `revert_layout` (default chords `pause` and `shift+pause`), and the navigation actions (`previous_session`, `next_session`,
+`session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `edit_flagged_sessions`, `edit_focused_workspaces` (no default chord), `convert_layout` and `revert_layout` (default chords `pause` and `shift+pause`), `quit` (no default chord), and the navigation actions (`previous_session`, `next_session`,
 `first_session`, `last_session`, `previous_attention_session`, `next_attention_session`,
 `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
 `keymap.conf` in an editor, then `agtermctl keymap reload`.
+
+`quit` closes every window and ends every running program, and the next launch opens all the windows again. It asks in a dialog first, unless the setting `confirmQuit` is off (on when absent). Closing windows one by one does not do that, because each closed window stays closed. `quit` runs from a chord the user binds (`map ctrl+shift+q quit`) or from the command palette. It has no wire command or CLI flag, and `keymap run` does not run it.
 
 `convert_layout` replaces the last typed word of the focused pane with the same keys typed in the other keyboard layout (`ghbdtn` becomes `привет`), and each further press converts the next word to the left. In a word typed in both layouts of the pair the first press converts only the keys at its end typed in the layout of the last key, and leaves signs at the start of that part that stay signs after the conversion: `регионов/jhufybpfwbq` becomes `регионов/организаций`. The next press then converts the rest of that word. When nothing but such signs is left in that part (`регионов/`), the first press converts the whole word. `revert_layout` takes the last step back. They run only from their chords: `keymap run` runs custom commands only, `keymap list` lists both, and the command palette does not. A bound Pause no longer reaches the program in the pane. A user binding of `pause` or `shift+pause` in `keymap.conf` wins, and the action then has no key. Any typed key ends the series, so `revert_layout` after further typing does nothing.
 

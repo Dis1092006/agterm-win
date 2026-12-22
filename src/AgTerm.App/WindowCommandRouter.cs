@@ -75,6 +75,7 @@ public sealed class WindowCommandRouter
             [BuiltinAction.EditFocusedWorkspaces] = true,
             [BuiltinAction.ConvertLayout] = true,
             [BuiltinAction.RevertLayout] = true,
+            [BuiltinAction.Quit] = true,
         });
 
     private static readonly HashSet<BuiltinAction> ImplementedActions = ActionImplementations

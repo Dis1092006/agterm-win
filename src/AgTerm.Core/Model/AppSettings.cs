@@ -65,6 +65,8 @@ public sealed record AppSettings
     [JsonPropertyName("newSessionDirectory")] public string? NewSessionDirectory { get; init; }
     [JsonPropertyName("newSessionCustomDirectory")] public string? NewSessionCustomDirectory { get; init; }
     [JsonPropertyName("confirmCloseSession")] public bool? ConfirmCloseSession { get; init; }
+    /// <summary>Whether the quit action asks first; null means on.</summary>
+    [JsonPropertyName("confirmQuit")] public bool? ConfirmQuit { get; init; }
     [JsonPropertyName("closeGraceUndoEnabled")] public bool? CloseGraceUndoEnabled { get; init; }
     [JsonPropertyName("autoFollowAttention")] public string? AutoFollowAttention { get; init; }
     [JsonPropertyName("autoFollowStayOnActive")] public bool? AutoFollowStayOnActive { get; init; }
@@ -230,6 +232,7 @@ public sealed record AppSettings
         LinkOpenMode == other.LinkOpenMode &&
         HtmlOverlayZoom == other.HtmlOverlayZoom &&
         AttentionIncludesActive == other.AttentionIncludesActive &&
+        ConfirmQuit == other.ConfirmQuit &&
         AttentionNavigationAcrossWindows == other.AttentionNavigationAcrossWindows &&
         ResumeAgentSessions == other.ResumeAgentSessions &&
         SameList(HiddenInterfaceElements, other.HiddenInterfaceElements) &&

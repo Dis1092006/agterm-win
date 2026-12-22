@@ -19,7 +19,7 @@ public class WindowsOnlySurfaceTests
         Assert.Equal(["sidebarThemeStyle", "restoreScrollback", "overlayOpacity", "closeOnShellExit", "copyOnSelect", "resumeAgentSessions", "layoutConversionPair"], ParitySurface.WindowsOnly("settings"));
         Assert.Equal(["agent-hook resume"], ParitySurface.WindowsOnly("cli"));
         Assert.Equal(["pause"], ParitySurface.WindowsOnly("keymapKeys"));
-        Assert.Equal(["convert_layout", "revert_layout"], ParitySurface.WindowsOnly("keymapActions"));
+        Assert.Equal(["convert_layout", "revert_layout", "quit"], ParitySurface.WindowsOnly("keymapActions"));
     }
 
     [Fact]

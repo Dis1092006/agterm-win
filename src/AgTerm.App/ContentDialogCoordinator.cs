@@ -10,6 +10,8 @@ public sealed class ContentDialogCoordinator : IDisposable
     /// dialog starts.</summary>
     public event Action? DialogClosed;
 
+    public bool IsBusy => _gate.CurrentCount == 0;
+
     public async Task<T> RunAsync<T>(Func<Task<T>> showAsync)
     {
         ArgumentNullException.ThrowIfNull(showAsync);

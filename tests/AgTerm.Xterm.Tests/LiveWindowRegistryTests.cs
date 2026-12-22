@@ -380,6 +380,87 @@ public sealed class LiveWindowRegistryTests : IDisposable
         Assert.Equal(firstId, reloaded.ActiveWindowId);
     }
 
+    // upstream 8fe39334: the next launch opens the window the user exited from, not the first one
+    [Fact]
+    public async Task Closing_every_window_keeps_the_last_one_as_frontmost_for_the_next_launch()
+    {
+        var firstId = Guid.NewGuid();
+        var lastId = Guid.NewGuid();
+        WriteWindowSnapshot(firstId, "alpha");
+        WriteWindowSnapshot(lastId, "beta");
+        WriteIndex(firstId,
+            new IndexEntry(firstId, "first", IsOpen: true),
+            new IndexEntry(lastId, "extra", IsOpen: true));
+
+        using (var application = CreateApplication())
+        {
+            await application.CloseWindowAsync(firstId);
+            await application.CloseWindowAsync(lastId);
+
+            Assert.Equal(lastId, application.FrontmostWindowId);
+            Assert.Null(application.ActiveWindowId);
+        }
+
+        using var relaunched = CreateApplication();
+        Assert.Equal(lastId, Assert.Single(relaunched.Windows, window => window.IsOpen).Id);
+    }
+
+    [Fact]
+    public async Task Closing_the_frontmost_with_another_window_open_moves_frontmost_to_it()
+    {
+        var firstId = Guid.NewGuid();
+        var lastId = Guid.NewGuid();
+        WriteWindowSnapshot(firstId, "alpha");
+        WriteWindowSnapshot(lastId, "beta");
+        WriteIndex(lastId,
+            new IndexEntry(firstId, "first", IsOpen: true),
+            new IndexEntry(lastId, "extra", IsOpen: true));
+        using var application = CreateApplication();
+
+        await application.CloseWindowAsync(lastId);
+
+        Assert.Equal(firstId, application.FrontmostWindowId);
+    }
+
+    [Fact]
+    public async Task Quitting_keeps_every_open_window_open_for_the_next_launch()
+    {
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var closedId = Guid.NewGuid();
+        WriteWindowSnapshot(firstId, SnapshotWithSession("alpha", Guid.NewGuid()));
+        WriteWindowSnapshot(secondId, SnapshotWithSession("beta", Guid.NewGuid()));
+        WriteWindowSnapshot(closedId, "gamma");
+        WriteIndex(secondId,
+            new IndexEntry(firstId, "first", IsOpen: true),
+            new IndexEntry(secondId, "second", IsOpen: true),
+            new IndexEntry(closedId, "closed", IsOpen: false));
+
+        using (var application = CreateApplication())
+        {
+            var anchor = application.Ring.Read(cursor: null).Batch;
+            application.GetOpenWindow(firstId).Store.AddWorkspace("pending");
+            application.BeginQuit();
+            var before = application.Ring.Read(new ControlEventCursor(anchor.Run, anchor.Next)).Batch;
+            // a change made before the quit still reaches subscribers
+            Assert.Equal(ControlEventKind.TreeChanged, Assert.Single(before.Items).Kind);
+            await application.CloseWindowAsync(secondId);
+            // Windows activates the next window when one closes
+            await application.ReportActivatedAsync(firstId);
+            await application.CloseWindowAsync(firstId);
+
+            Assert.Null(application.ActiveWindowId);
+            application.FlushTreeEvents();
+            Assert.Empty(application.Ring.Read(new ControlEventCursor(before.Run, before.Next)).Batch.Items);
+        }
+
+        using var relaunched = CreateApplication();
+        Assert.Equal([firstId, secondId],
+            relaunched.Windows.Where(window => window.IsOpen).Select(window => window.Id));
+        Assert.Equal(secondId, relaunched.FrontmostWindowId);
+        Assert.Equal([firstId, secondId], relaunched.LaunchWindowIds);
+    }
+
     [Fact]
     public void Application_dispose_preserves_every_open_window_for_restart()
     {

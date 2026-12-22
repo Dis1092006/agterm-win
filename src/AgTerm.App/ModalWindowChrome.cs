@@ -11,6 +11,7 @@ public static class ModalActionGate
 
     public static bool Allows(BuiltinAction action, bool zoomActive, bool dashboardOpen) => action switch
     {
+        BuiltinAction.Quit or
         BuiltinAction.CloseSession or
         BuiltinAction.ToggleTerminalZoom or
         BuiltinAction.ToggleFullscreen or

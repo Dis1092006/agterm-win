@@ -34,6 +34,18 @@ public sealed class ContentDialogCoordinatorTests
     }
 
     [Fact]
+    public async Task IsBusy_is_true_only_while_a_dialog_runs()
+    {
+        using var coordinator = new ContentDialogCoordinator();
+        Assert.False(coordinator.IsBusy);
+
+        var shown = await coordinator.RunAsync(() => Task.FromResult(coordinator.IsBusy));
+
+        Assert.True(shown);
+        Assert.False(coordinator.IsBusy);
+    }
+
+    [Fact]
     public async Task RunAsync_raises_DialogClosed_once_the_dialog_returns()
     {
         using var coordinator = new ContentDialogCoordinator();

@@ -80,7 +80,8 @@ public static class KeybindingsCatalog
 
     private static string GroupFor(BuiltinAction action) => action switch
     {
-        BuiltinAction.NewWindow or BuiltinAction.RenameWindow or BuiltinAction.DeleteWindow => "Windows",
+        BuiltinAction.NewWindow or BuiltinAction.RenameWindow or BuiltinAction.DeleteWindow
+            or BuiltinAction.Quit => "Windows",
         BuiltinAction.NewWorkspace or BuiltinAction.RenameWorkspace or BuiltinAction.DeleteWorkspace
             or BuiltinAction.FocusWorkspace or BuiltinAction.ToggleWorkspaceFilter
             or BuiltinAction.EditFocusedWorkspaces => "Workspaces",
@@ -147,6 +148,7 @@ public static class KeybindingsCatalog
         BuiltinAction.EditFocusedWorkspaces => "Edit Focused Workspaces…",
         BuiltinAction.ConvertLayout => "Convert Layout of Last Word",
         BuiltinAction.RevertLayout => "Revert Layout Conversion",
+        BuiltinAction.Quit => "Quit agterm-win",
         _ => throw new ArgumentOutOfRangeException(nameof(action)),
     };
 }

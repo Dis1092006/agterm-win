@@ -60,6 +60,8 @@ public sealed class SettingsEditor
             Hint: "Adds hooks to Claude Code, Copilot CLI and Codex, so each agent pane comes back with its session.",
             Parent: "restoreRunningCommand"),
         new("confirmCloseSession", "General", "Confirm before closing a session", SettingControl.Toggle, false),
+        new("confirmQuit", "General", "Confirm before quitting", SettingControl.Toggle, true,
+            Hint: "Ask before the quit action quits. Don't ask again in that dialog turns this off."),
         new("closeGraceUndoEnabled", "General", "Allow undo after closing sessions and workspaces", SettingControl.Toggle, true),
         new("flaggedViewLayout", "General", "Flagged view layout", SettingControl.Choice,
             Choices: [new(null, FlaggedViewLayout.Flat.DisplayName()), new("plain", FlaggedViewLayout.Plain.DisplayName()),

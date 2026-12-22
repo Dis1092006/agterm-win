@@ -9,7 +9,7 @@ public sealed class KeybindingsCatalogTests
     {
         var groups = KeybindingsCatalog.Create(AgTerm.Core.Keymap.Keymap.Empty);
         var rows = groups.SelectMany(group => group.Items).ToArray();
-        Assert.Equal(49, rows.Length);
+        Assert.Equal(50, rows.Length);
         foreach (var action in BuiltinActions.All)
             Assert.Single(rows, row => row.Id == action.WireName());
         var session = Assert.Single(rows, row => row.Id == "new_session");
@@ -22,6 +22,9 @@ public sealed class KeybindingsCatalogTests
         Assert.Equal("Toggle Overlays", overlay.Title);
         Assert.Equal("Ctrl+Shift+J", overlay.Shortcut);
         Assert.Contains(overlay, Assert.Single(groups, group => group.Name == "Panes").Items);
+        var quit = Assert.Single(rows, row => row.Id == "quit");
+        Assert.Equal("Quit agterm-win", quit.Title);
+        Assert.Contains(quit, Assert.Single(groups, group => group.Name == "Windows").Items);
     }
 
     [Fact]
