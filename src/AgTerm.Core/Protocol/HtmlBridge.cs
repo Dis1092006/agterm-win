@@ -9,9 +9,9 @@ public static class ControlWire
     public static string InvalidRequestMessage(JsonException error) => $"invalid request: {error.Message}";
 }
 
-/// <summary>Where a requesting page sits when its request arrives: its window and the session whose
-/// slot holds it (upstream HtmlBridgePage; the port has no pane slots).</summary>
-public sealed record HtmlBridgePage(string? Window, Guid Session);
+/// <summary>Where a requesting page sits when its request arrives: its window, the session and the pane slot
+/// (null for the session-wide one) holding it (upstream HtmlBridgePage).</summary>
+public sealed record HtmlBridgePage(string? Window, Guid Session, Model.OverlayPane? Pane = null);
 
 /// <summary>The request a page's message became, or why it became none.</summary>
 public sealed record HtmlBridgeResult(ControlRequest? Request, string? Error);
@@ -40,6 +40,13 @@ public static class HtmlBridge
         [Command.HooksReload, Command.HooksList, Command.BrowserClear, Command.BrowserLinks];
     // its ids name dashboard cells, and it still lands in the page's window
     private static readonly HashSet<Command> PlacedLocally = [Command.Dashboard];
+    // resize included: a pane page's own request then meets the pane refusal instead of resizing the session's
+    private static readonly HashSet<Command> OwnOverlay =
+    [
+        Command.SessionOverlayClose, Command.SessionOverlayReload, Command.SessionOverlayResize,
+        Command.SessionOverlayNavigate, Command.SessionOverlaySubmit, Command.SessionOverlayHide,
+        Command.SessionOverlayShow, Command.SessionOverlayToggle,
+    ];
 
     public static HtmlBridgeResult Request(ReadOnlySpan<byte> json, HtmlBridgePage page)
     {
@@ -69,7 +76,12 @@ public static class HtmlBridge
         }
         else if (!addressed && !Windowless.Contains(request.Cmd))
         {
-            if (IsSessionTargeted(request.Cmd, args)) target = page.Session.ToString("D").ToUpperInvariant();
+            if (IsSessionTargeted(request.Cmd, args))
+            {
+                target = page.Session.ToString("D").ToUpperInvariant();
+                if (OwnOverlay.Contains(request.Cmd) && args.Pane is null && page.Pane is { } pane)
+                    args = args with { Pane = Model.OverlayPanes.Wire(pane) };
+            }
             else if (WindowTargeted.Contains(request.Cmd)) target = page.Window;
             else args = args with { Window = page.Window };
         }
