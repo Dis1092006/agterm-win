@@ -30,6 +30,12 @@ public sealed record ControlResponse
 
     [JsonPropertyName("error")]
     public string? Error { get; init; }
+
+    /// <summary>True for the answer of an app that predates <paramref name="command"/>: it cannot decode
+    /// the command, so it refused the request before doing anything.</summary>
+    public bool RefusesUnknown(Command command) =>
+        !Ok && Error is { } error && error.StartsWith("invalid request:", StringComparison.Ordinal)
+        && error.Contains(command.ToWire(), StringComparison.Ordinal);
 }
 
 /// <summary>The successful payload. All fields optional; only the ones the command produced are set.</summary>
@@ -155,6 +161,14 @@ public sealed record ControlResult
     /// <summary>session.close --undoable: whether the close went into the undo grace window.</summary>
     [JsonPropertyName("undoable")]
     public bool? Undoable { get; init; }
+
+    /// <summary>The parent session's id from session.companion.new.</summary>
+    [JsonPropertyName("parent")]
+    public string? Parent { get; init; }
+
+    /// <summary>Every session a session.close closed, each parent followed by its companions.</summary>
+    [JsonPropertyName("closed")]
+    public string[]? Closed { get; init; }
 
     /// <summary>The id every copy of a msg.send shares.</summary>
     [JsonPropertyName("messageID")]

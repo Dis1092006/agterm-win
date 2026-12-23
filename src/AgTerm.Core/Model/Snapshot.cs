@@ -259,6 +259,16 @@ public sealed record SessionSnapshot
     [JsonPropertyName("lastSelectedAt")]
     [JsonConverter(typeof(LossyDoubleConverter))]
     public double? LastSelectedAt { get; init; }
+
+    /// <summary>The parent a companion is listed under; null for a top-level session.</summary>
+    [JsonPropertyName("parentID")]
+    [JsonConverter(typeof(LossyUuidConverter))]
+    public Guid? ParentId { get; init; }
+
+    /// <summary>True when the session's companions are folded; null for expanded.</summary>
+    [JsonPropertyName("collapsed")]
+    [JsonConverter(typeof(LossyBoolConverter))]
+    public bool? Collapsed { get; init; }
 }
 
 /// <summary>Decodes a watermark LOSSILY: any invalid value becomes null instead of throwing (see

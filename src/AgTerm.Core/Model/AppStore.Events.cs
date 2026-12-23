@@ -29,7 +29,11 @@ public sealed partial class AppStore
         // so it is where the session's pane-focus baseline is taken
         WatchPaneFocus(session);
         EmitControlEvent(ControlEventKind.SessionCreated, workspace, session.Id,
-            new ControlEventPayload { Name = session.DisplayName });
+            new ControlEventPayload
+            {
+                Name = session.DisplayName,
+                Parent = session.ParentId?.ToString("D").ToUpperInvariant(),
+            });
         ScheduleTreeChanged();
     }
 

@@ -122,6 +122,10 @@ public sealed record ControlEventPayload
     /// <summary>The message event's message id; the body is never carried.</summary>
     [JsonPropertyName("messageID")]
     public string? MessageId { get; init; }
+
+    /// <summary>The parent session's id on a companion's session.created; absent for any other session.</summary>
+    [JsonPropertyName("parent")]
+    public string? Parent { get; init; }
 }
 
 /// <summary>One entry in the event ring.</summary>

@@ -47,7 +47,8 @@ The event kinds and payloads are:
   including when desktop banners are disabled.
 - `session.created` / `session.closed`: session `name`, emitted when the session enters or leaves a
   visible window tree. Undo emits a new `session.created`; grace-period finalization does not emit a
-  second close.
+  second close. A companion's `session.created` also carries `parent`, the parent's id; the human line
+  reads `HH:MM:SS session.created NAME parent=ID`.
 - `tree.changed`: an empty payload and the affected window id. Name, membership, and ordering changes
   emit it, and so does a `session tint` or `workspace tint` that changes the row's tint. Opening or closing a session overlay and opening, closing or expiring a HUD also emit it. A `session info` set or clear that changes the line, and an info line that expires, emit it too.
   Read `tree --json` for the current snapshot.
@@ -127,6 +128,9 @@ forever on an app that does not answer. A missing pipe means the app quit and ex
 `agtermctl tree [--json] [--window W]` — the workspace/session tree. Wire: `tree`. Each session node:
 `id`, `name`, `cwd`, `title` (the raw OSC terminal title — e.g. a remote host over SSH — omitted
 when none reported; distinct from `name`, the derived sidebar label), `active` (selected),
+`parent` (a companion's parent session id, the read side of `session new --parent`; omitted for a
+top-level session), `collapsed` (true only for a parent whose companions are folded, the read side of
+`session collapse`/`expand`; omitted otherwise),
 `split` (split shown), `hasSplit` (whether a second pane exists at all, shown or hidden; omitted when there
 is none — read THIS to decide whether a session has a split, because a hidden split reports `split: false`
 while its pane stays alive, and it is present exactly when `splitRatio`/`splitFocused` can be),
@@ -204,7 +208,7 @@ so a script can zoom them without changing split/scratch visibility first. Cavea
 derive from the session's own flags, not from zoom — and `visible` reads false for a pane behind a
 FLOATING overlay even though it is visually on screen; address by `id`/`kind`, and read the zoom state
 from the top-level `zoomedSurface`. Workspace nodes carry
-`id`, `name`, `active`, `sessions`, `focused` (whether this workspace is in the sidebar's marked focus set — the read side of `workspace focus`, distinct from `active` the
+`id`, `name`, `active`, `sessions` (a flat list, each companion right after its parent), `focused` (whether this workspace is in the sidebar's marked focus set — the read side of `workspace focus`, distinct from `active` the
 SELECTED workspace; omitted unless marked, so it is absent entirely when the set is empty; the set can hold several workspaces),
 and `collapsed` (whether this workspace is COLLAPSED in the sidebar tree — the read side of
 `workspace collapse`/`workspace expand` and `workspace new --collapsed`; `true` when collapsed, omitted
@@ -322,7 +326,34 @@ All are read-only projections of GUI state.
   `--create-workspace` create does not clear a focused-workspace filter either (it leaves the sidebar view
   put instead of revealing the new workspace). `--tint COLOR` creates the session with a row tint and
   `--tint-on` places it as `session tint --on` does (default icon); `--tint-on` without `--tint` is
-  refused, and an invalid value creates nothing.
+  refused, and an invalid value creates nothing. `--parent SID` creates a companion session instead; see
+  the next entry.
+- `session new --parent SID [--cwd DIR] [--command CMD [--wait]] [--name NAME] [--no-select] [--tint COLOR [--tint-on PARTS]] [--window W]`
+  — create a companion session: an ordinary session that belongs for life to the parent SID (id / unique
+  prefix / `active`). Wire: `session.companion.new`, with the parent as target. A companion SID means its
+  parent, so the new one becomes a sibling. It lands in the parent's workspace right after the parent and
+  its earlier companions. `--cwd` defaults to the parent's focused-pane directory; the other options work
+  as on `session new`. `--parent` refuses `--workspace`, `--workspace-name`, `--create-workspace`,
+  `--after` and `--before`; a raw pipe request carrying them gets
+  `a companion takes no workspace or placement: it lands under its parent`. Returns `result.id` (the new
+  companion; the human output prints it) and `result.parent` (the parent id). Against an app too old for
+  companions the CLI prints `error: the running app is too old for companions`, exits 1, and nothing was
+  created. Read-back: the tree session node's `parent`.
+  Use it to keep a related program next to a session:
+  `agtermctl session new --parent active --command "ping -t localhost" --name net`.
+  Status, notify, type, split, rename, flag and close act on a companion as on any session, and closing one
+  closes only it. Moving the parent carries its companions, and closing it closes them; one undo restores
+  the group. If the parent's shell exits while it has companions, a fresh shell starts in the same directory
+  instead of the session closing (a parent created with `--command` comes back as a plain shell). A shell
+  that exits within 2 seconds of such a restart closes the group.
+  In this version the sidebar lists a companion as a plain row after its parent, with no indent.
+- `session collapse [--target] [--window W]` — fold a parent's companions; returns the session id. Wire:
+  `session.collapse`. Saved across a restart. A session without companions errors
+  `session has no companions`. Read-back: the tree session node's `collapsed`. In this version the sidebar
+  does not hide the folded rows yet; the command only stores the state. `sidebar expand|collapse` and
+  `workspace collapse|expand` act on workspaces only.
+- `session expand [--target] [--window W]` — unfold a parent's companions, with the same return, error and
+  read-back. Wire: `session.expand`.
 - `session duplicate [--target] [--window W]` — create a fresh session in the SAME workspace as the
   target, inserted directly AFTER it, rooted at the target's focused-pane working directory (the live
   cwd the sidebar row shows); selects + focuses the new session and
@@ -347,6 +378,8 @@ All are read-only projections of GUI state.
   `--undoable` the close takes the grace window when the setting allows it and the result adds `undoable`
   (`true` when it can be undone, `false` when the setting is off): `{"id":…,"undoable":true}` for one target,
   `{"affected":N,"undoable":…}` for a batch. Without `--undoable` the field is left out.
+  Every ok reply carries `result.closed`, the ids it closed. Closing a parent closes its companions too and
+  sets `result.affected` to the group size, so a parent with two companions prints `3 sessions`.
 - `session wait --until STATUS [--until STATUS ...] [--timeout SECONDS] [--target]` — block
   until the session's agent status is one of the given values (`idle`, `active`, `completed`, `blocked`).
   It is a CLI-side loop over `events.read` and `tree`, not a wire command, and it searches every open
@@ -381,7 +414,9 @@ All are read-only projections of GUI state.
   Repeat `--target` for a batch move with the workspace and after/before placement forms; the sessions
   move as one ordered block after all sources are removed. Repeated `--target` is rejected with
   `--to up|down|top|bottom` because relative reorder is per-session. Batch moves return `result.affected`,
-  counting only sessions whose position/workspace changed.
+  counting only sessions whose position/workspace changed. Moving a parent carries its companions; a move
+  that would take a companion out of its group errors `a companion moves only among its siblings`, while a
+  move that changes nothing still answers ok.
 - `session type <text> [--stdin] [--select] [--pane left|right|scratch] [--pane-id TOKEN] [--target] [--window W]` — inject text
   as real keystrokes (printable runs plus Return for each newline; no bracketed-paste markers). Wire:
   `session.type`. On success `result.pane` names the pane it typed into (`left|right|scratch`).
@@ -1828,7 +1863,10 @@ workspaces and drops the oldest silently.
   when no id is given. Wire: `recent.open`. The entry comes back with its split, flag, context and
   restore pins. It goes to `--window`, or the frontmost window, unless another window already holds its
   session or its workspace. The window is not raised. `result.recentOpen` carries `item`, `window` (where
-  it went) and `complete`. An entry whose restore was incomplete stays in the list.
+  it went) and `complete`. An entry whose restore was incomplete stays in the list. A closed parent comes
+  back with the companions that closed with it. A companion that closed alone comes back under its parent;
+  when the parent is not open, the parent's own entry is reopened first. When the parent is neither open nor
+  in the list, the error is `parent session is not open or in Recent Closed`.
 - `agtermctl recent clear` — empty the list. Wire: `recent.clear`.
 
 ## clipboard

@@ -35,9 +35,12 @@ public sealed partial class AppStore
     public const double PendingCloseGraceInterval = 3;
 
     /// <summary>Hide a session from the visible tree but keep its surfaces alive for a short undo
-    /// window. If the grace expires, FinalizePendingClose performs the same teardown as CloseSession.</summary>
+    /// window. If the grace expires, FinalizePendingClose performs the same teardown as CloseSession.
+    /// A parent takes its companions along as one undo.</summary>
     public bool SoftCloseSession(Guid sessionId, double grace = PendingCloseGraceInterval)
     {
+        var companions = Companions(sessionId);
+        if (companions.Count > 0) return SoftCloseSessions([sessionId, .. companions.Select(s => s.Id)], grace);
         if (LocationOfSession(sessionId) is not { } location) return false;
         var workspace = Workspaces[location.WorkspaceIndex];
         var wasActive = SelectedSessionId == sessionId;
@@ -83,6 +86,7 @@ public sealed partial class AppStore
     public bool SoftCloseSessions(IReadOnlyList<Guid> sessionIds, double grace = PendingCloseGraceInterval)
     {
         var targetIds = new HashSet<Guid>(sessionIds);
+        foreach (var id in sessionIds) targetIds.UnionWith(Companions(id).Select(s => s.Id));
         if (targetIds.Count <= 1)
         {
             if (sessionIds.Count == 0) return false;
@@ -125,10 +129,16 @@ public sealed partial class AppStore
                 || sessions[close.SessionIndex].Id != close.Session.Id) continue;
             sessions.RemoveAt(close.SessionIndex);
         }
+        var closingIds = closes.Select(c => c.Session.Id).ToHashSet();
         foreach (var close in closes)
         {
-            RecordRecentClosedSession(close.Session, close.WorkspaceId, close.WorkspaceName,
-                close.WorkspaceIndex, close.SessionIndex, close.RecentId);
+            // a companion closing with its parent rides in the parent's entry
+            if (close.Session.ParentId is not { } parentId || !closingIds.Contains(parentId))
+            {
+                RecordRecentClosedSession(close.Session, close.WorkspaceId, close.WorkspaceName,
+                    close.WorkspaceIndex, close.SessionIndex, close.RecentId,
+                    [.. closes.Select(c => c.Session).Where(s => s.ParentId == close.Session.Id)]);
+            }
             EmitSessionClosed(close.Session, close.WorkspaceId);
         }
         if (removingActive)
@@ -263,6 +273,72 @@ public sealed partial class AppStore
         }
         if (PendingCloseSummary?.Id == id) PromotePendingCloseSummary();
         if (save) Save();
+    }
+
+    /// <summary>Makes one soft-closed session's close final, with its own parked companions, and leaves
+    /// the rest of its record, and every other record, inside their undo window. False when the session
+    /// is not pending.</summary>
+    public bool FinalizePendingCloseOfSession(Guid sessionId)
+    {
+        if (!FinalizePendingMember(sessionId)) return false;
+        FinalizeParkedCompanions([sessionId]);
+        return true;
+    }
+
+    private bool FinalizePendingMember(Guid sessionId)
+    {
+        if (PendingCloseIdContainingSession(sessionId) is not { } id) return false;
+        Session member;
+        switch (PendingCloseRecords[id])
+        {
+            case PendingCloseRecord.Sessions { Close: var close }:
+                if (close.Sessions.Count == 1)
+                {
+                    FinalizePendingClose(id);
+                    return true;
+                }
+                var leaving = close.Sessions.First(c => c.Session.Id == sessionId);
+                member = leaving.Session;
+                // a later session of the same workspace was saved one slot too far down for a group without this one
+                PendingCloseRecords[id] = new PendingCloseRecord.Sessions(new PendingSessionsClose(
+                [
+                    .. close.Sessions.Where(c => c != leaving).Select(c =>
+                        c.WorkspaceId == leaving.WorkspaceId && c.SessionIndex > leaving.SessionIndex
+                            ? c with { SessionIndex = c.SessionIndex - 1 } : c),
+                ], close.SelectedSessionId == sessionId ? null : close.SelectedSessionId));
+                break;
+            case PendingCloseRecord.Workspace { Close: var close }:
+                if (close.Workspace.Sessions.Count == 1)
+                {
+                    FinalizePendingClose(id);
+                    return true;
+                }
+                member = close.Workspace.Sessions.First(s => s.Id == sessionId);
+                close.Workspace.Sessions.Remove(member);
+                if (close.SelectedSessionId == sessionId)
+                    PendingCloseRecords[id] = new PendingCloseRecord.Workspace(close with { SelectedSessionId = null });
+                break;
+            default:
+                return false;
+        }
+        HardFinalizePendingSession(member);
+        if (PendingCloseSummary?.Id == id) ShowPendingCloseSummary(id);
+        Save();
+        return true;
+    }
+
+    /// <summary>The live session a pending close holds under this id, or null.</summary>
+    public Session? PendingCloseSession(Guid sessionId) =>
+        PendingCloseMemberSessions().FirstOrDefault(s => s.Id == sessionId);
+
+    /// <summary>Ends the undo of every parked companion of parents that are closing for good: undone, one
+    /// would come back with no parent to sit under.</summary>
+    private void FinalizeParkedCompanions(IEnumerable<Guid> parentIds)
+    {
+        var parents = parentIds.ToHashSet();
+        var parked = PendingCloseMemberSessions()
+            .Where(s => s.ParentId is { } id && parents.Contains(id)).Select(s => s.Id).ToArray();
+        foreach (var id in parked) FinalizePendingCloseOfSession(id);
     }
 
     public void FinalizeAllPendingCloses()
@@ -455,10 +531,14 @@ public sealed partial class AppStore
         return new Workspace(id, name);
     }
 
-    private void RestorePendingSession(PendingSessionClose close)
+    /// <summary>Puts one session back and returns the workspace it landed in. A companion whose parent
+    /// moved since the close follows the parent.</summary>
+    private Workspace RestorePendingSession(PendingSessionClose close)
     {
         int workspaceIndex;
-        var existing = Workspaces.FindIndex(w => w.Id == close.WorkspaceId);
+        var existing = close.Session.ParentId is { } parentId && LocationOfSession(parentId) is { } parent
+            ? parent.WorkspaceIndex
+            : Workspaces.FindIndex(w => w.Id == close.WorkspaceId);
         if (existing >= 0)
         {
             workspaceIndex = existing;
@@ -469,20 +549,20 @@ public sealed partial class AppStore
             Workspaces.Insert(insertWorkspaceAt, RebuiltWorkspaceShell(close.WorkspaceId, close.WorkspaceName));
             workspaceIndex = insertWorkspaceAt;
         }
-        var insertAt = Math.Max(0, Math.Min(close.SessionIndex, Workspaces[workspaceIndex].Sessions.Count));
-        Workspaces[workspaceIndex].Sessions.Insert(insertAt, close.Session);
+        var workspace = Workspaces[workspaceIndex];
+        workspace.Sessions.Insert(InsertionIndex(close.Session, close.SessionIndex, workspace.Sessions), close.Session);
         // the live host does not watch a session outside the tree, so the zoom that spared a stillborn
         // pane overlay slot can end unobserved. Reconcile the same object being reinserted.
         close.Session.DropUnrealizedPaneOverlays(ZoomClaim);
-        EmitSessionCreated(close.Session, close.WorkspaceId);
+        EmitSessionCreated(close.Session, workspace.Id);
+        return workspace;
     }
 
     private void RestorePendingSessions(PendingSessionsClose close, Guid? requestedSessionId)
     {
-        foreach (var session in close.Sessions)
-        {
-            RestorePendingSession(session);
-        }
+        var destinations = close.Sessions.Select(RestorePendingSession).ToHashSet();
+        // a companion can come back before its parent does, so its group is rebuilt once all are in
+        foreach (var workspace in destinations) RegroupCompanions(workspace);
         var target = (requestedSessionId is { } requested
                 && close.Sessions.Any(c => c.Session.Id == requested) ? requested : (Guid?)null)
             ?? (close.SelectedSessionId is { } selected
@@ -506,6 +586,7 @@ public sealed partial class AppStore
             var live = Workspaces.SelectMany(w => w.Sessions).Select(s => s.Id).ToHashSet();
             var restored = close.Workspace.Sessions.Where(s => !live.Contains(s.Id)).ToList();
             Workspaces[existing].Sessions.AddRange(restored);
+            RegroupCompanions(Workspaces[existing]);
             foreach (var session in restored)
             {
                 session.DropUnrealizedPaneOverlays(ZoomClaim); // reinserted live objects, as in RestorePendingSession

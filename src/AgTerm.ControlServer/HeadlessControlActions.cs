@@ -643,6 +643,26 @@ public sealed partial class HeadlessControlActions : IControlActions
         });
     }
 
+    public ControlResponse CreateCompanion(string? target, CompanionOptions options, string? window)
+    {
+        return ResolveSession(target, window, (store, id) =>
+        {
+            if (store.AddCompanion(id, options) is not { ParentId: { } parentId } companion)
+                return Err("could not create companion");
+            return new ControlResponse
+            {
+                Ok = true,
+                Result = new ControlResult { Id = Uuid(companion.Id), Parent = Uuid(parentId) },
+            };
+        });
+    }
+
+    public ControlResponse SetSessionExpansion(string? target, string? window, bool expanded)
+    {
+        return ResolveSession(target, window, (store, id) =>
+            store.SetSessionExpanded(id, expanded) ? OkId(id) : Err("session has no companions"));
+    }
+
     public ControlResponse SelectSession(string? target, string? window)
     {
         return ResolveSession(target, window, (store, id) =>
@@ -665,27 +685,38 @@ public sealed partial class HeadlessControlActions : IControlActions
 
     public ControlResponse CloseSession(string? target, string? window, bool undoable = false)
     {
-        return ResolveSession(target, window, (store, id) => CloseOne(store, id, undoable));
+        return ResolveSession(target, window, (store, id) =>
+            CloseOne(store, id, undoable && CloseGraceUndoEnabled, undoable));
     }
 
-    private ControlResponse CloseOne(AppStore store, Guid id, bool undoable)
+    private static ControlResponse CloseOne(AppStore store, Guid id, bool soft, bool undoable)
     {
-        if (undoable && CloseGraceUndoEnabled)
+        var closed = ClosingGroup(store, [id]);
+        if (soft)
         {
             if (!store.SoftCloseSession(id)) return Err("could not close session");
-            return new ControlResponse
-            {
-                Ok = true,
-                Result = new ControlResult { Id = Uuid(id), Undoable = true },
-            };
         }
-        store.CloseSession(id);
+        else
+        {
+            store.CloseSession(id);
+        }
         return new ControlResponse
         {
             Ok = true,
-            Result = new ControlResult { Id = Uuid(id), Undoable = undoable ? false : null },
+            Result = new ControlResult
+            {
+                Id = Uuid(id),
+                // a parent's group count; a lone session keeps the bare receipt
+                Affected = closed.Count > 1 ? closed.Count : null,
+                Undoable = undoable ? soft : null,
+                Closed = [.. closed.Select(Uuid)],
+            },
         };
     }
+
+    /// <summary>Every session a close of <paramref name="ids"/> ends, each parent before its companions.</summary>
+    private static List<Guid> ClosingGroup(AppStore store, IReadOnlyList<Guid> ids) =>
+        [.. store.CloseRoots(ids).SelectMany(id => store.Companions(id).Select(s => s.Id).Prepend(id))];
 
     public ControlResponse CloseSessions(IReadOnlyList<string> targets, string? window, bool undoable = false)
     {
@@ -694,33 +725,28 @@ public sealed partial class HeadlessControlActions : IControlActions
             if (ids.Count <= 1)
             {
                 if (ids.Count == 0) return Err("session.close requires at least one --target");
-                return CloseOne(store, ids[0], undoable);
+                return CloseOne(store, ids[0], undoable && CloseGraceUndoEnabled, undoable);
             }
-            int affected;
             var soft = CloseGraceUndoEnabled;
+            var closed = ClosingGroup(store, ids);
             if (soft)
             {
                 // one grouped grace record, the upstream default. The headless default is OFF (see
                 // PLATFORM-NOTES): the grace timer finalizes off the host's dispatch lock.
-                affected = store.SoftCloseSessions(ids) ? ids.Count : 0;
+                if (!store.SoftCloseSessions(ids)) closed.Clear();
             }
             else
             {
-                affected = 0;
-                foreach (var id in ids)
-                {
-                    if (store.SessionWithId(id) is null) continue;
-                    store.CloseSession(id);
-                    affected += 1;
-                }
+                foreach (var id in store.CloseRoots(ids)) store.CloseSession(id);
             }
             return new ControlResponse
             {
                 Ok = true,
                 Result = new ControlResult
                 {
-                    Affected = affected,
-                    Undoable = undoable ? soft && affected > 0 : null,
+                    Affected = closed.Count,
+                    Undoable = undoable ? soft && closed.Count > 0 : null,
+                    Closed = [.. closed.Select(Uuid)],
                 },
             };
         });
@@ -875,6 +901,13 @@ public sealed partial class HeadlessControlActions : IControlActions
 
     // MARK: - session.move
 
+    private const string CompanionMoveError = "a companion moves only among its siblings";
+
+    /// <summary>Whether a batch that moved nothing was refused for its companions. A batch with a top-level
+    /// session in it is an ordinary no-op.</summary>
+    private static bool RefusesCompanionMove(AppStore store, IReadOnlyList<Guid> ids) =>
+        ids.All(id => store.SessionWithId(id)?.ParentId is not null);
+
     public ControlResponse MoveSession(string? target, string? window, ControlSessionMove move)
     {
         switch (move)
@@ -892,8 +925,8 @@ public sealed partial class HeadlessControlActions : IControlActions
                     Resolve(workspace.Name, store.Workspaces.Select(w => w.Id).ToArray(),
                         store.CurrentWorkspaceId, "workspace", workspaceId =>
                         {
-                            store.MoveSession(sessionId, workspaceId);
-                            return OkId(sessionId);
+                            return store.MoveSession(sessionId, workspaceId)
+                                ? OkId(sessionId) : Err(CompanionMoveError);
                         }));
             case ControlSessionMove.Place place:
                 return PlaceSession(target, window, place.Anchor, place.After);
@@ -914,6 +947,7 @@ public sealed partial class HeadlessControlActions : IControlActions
                         store.CurrentWorkspaceId, "workspace", workspaceId =>
                         {
                             var affected = store.MoveSessions(ids, workspaceId);
+                            if (affected == 0 && RefusesCompanionMove(store, ids)) return Err(CompanionMoveError);
                             return new ControlResponse
                             {
                                 Ok = true, Result = new ControlResult { Affected = affected },
@@ -935,8 +969,9 @@ public sealed partial class HeadlessControlActions : IControlActions
             return ResolveAnchorLocation(anchor, store, anchorLoc =>
             {
                 // a null resolution (anchor==self / already in place) is a successful no-op.
-                if (ResolveRelativeDrop((source.Workspace, source.Index), anchorLoc, after) is { } resolution)
-                    store.MoveSession(sessionId, resolution.Workspace, resolution.Destination);
+                if (ResolveRelativeDrop((source.Workspace, source.Index), anchorLoc, after) is { } resolution
+                    && !store.MoveSession(sessionId, resolution.Workspace, resolution.Destination))
+                    return Err(CompanionMoveError);
                 return OkId(sessionId);
             });
         });
@@ -956,9 +991,12 @@ public sealed partial class HeadlessControlActions : IControlActions
             }
             return ResolveAnchorLocation(anchor, store, anchorLoc =>
             {
-                var affected = ResolveSessionsDrop(sources, anchorLoc, after) is { } resolution
-                    ? store.MoveSessions(ids, resolution.Workspace, resolution.Destination)
-                    : 0;
+                var affected = 0;
+                if (ResolveSessionsDrop(sources, anchorLoc, after) is { } resolution)
+                {
+                    affected = store.MoveSessions(ids, resolution.Workspace, resolution.Destination);
+                    if (affected == 0 && RefusesCompanionMove(store, ids)) return Err(CompanionMoveError);
+                }
                 return new ControlResponse { Ok = true, Result = new ControlResult { Affected = affected } };
             });
         });
@@ -2767,6 +2805,14 @@ public sealed partial class HeadlessControlActions : IControlActions
         var resolved = RecentClosedTarget.Resolve(Trimmed(target), items);
         if (resolved.Error is { } error) return Err(error);
         var item = items.First(i => i.Id == resolved.Id);
+        // a companion comes back only under its parent, so the parent's own entry goes first
+        if (item.ParentSessionId is { } parentId && _store.SessionWithId(parentId) is null)
+        {
+            if (items.FirstOrDefault(i => i.HoldsTopLevelSession(parentId)) is not { } parentItem)
+                return Err("parent session is not open or in Recent Closed");
+            if (_store.RestoreRecentClosed(parentItem, new HashSet<Guid>()).Complete)
+                _recentClosed?.Remove(parentItem.Id);
+        }
         var outcome = _store.RestoreRecentClosed(item, new HashSet<Guid>());
         if (!outcome.Restored) return Err($"could not reopen {Uuid(item.Id)}");
         if (outcome.Complete) _recentClosed?.Remove(item.Id);

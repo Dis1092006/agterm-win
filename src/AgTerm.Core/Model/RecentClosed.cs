@@ -42,6 +42,17 @@ public sealed record RecentClosedItem
 
     [JsonPropertyName("workspace")]
     public RecentClosedWorkspace? Workspace { get; init; }
+
+    /// <summary>The parent of a companion that closed on its own, null for every other entry. It can come
+    /// back only under that parent.</summary>
+    [JsonIgnore]
+    public Guid? ParentSessionId => Session?.Snapshot.ParentId;
+
+    /// <summary>Whether reopening this entry brings back the session <paramref name="id"/> as a top-level
+    /// one, so that its companions can come back under it.</summary>
+    public bool HoldsTopLevelSession(Guid id) => Kind == RecentClosedKind.Session
+        ? Session?.Snapshot is { ParentId: null } snapshot && snapshot.Id == id
+        : Workspace?.Snapshot.Sessions.Any(s => s.Id == id && s.ParentId is null) == true;
 }
 
 public sealed record RecentClosedSession
@@ -61,6 +72,11 @@ public sealed record RecentClosedSession
 
     [JsonPropertyName("snapshot")]
     public required SessionSnapshot Snapshot { get; init; }
+
+    /// <summary>The companions that closed with this parent; reopening it brings them back under it.
+    /// Null when it had none and in every entry written before the field existed.</summary>
+    [JsonPropertyName("companions")]
+    public SessionSnapshot[]? Companions { get; init; }
 }
 
 public sealed record RecentClosedWorkspace

@@ -28,6 +28,7 @@ public class SnapshotTests
         BackgroundWatermark = new BackgroundWatermark { Kind = WatermarkKind.Text, Text = "wip" },
         PaneBackgrounds = new PaneBackgrounds { Left = new BackgroundWatermark { Kind = WatermarkKind.Text, Text = "DRIVER" } },
         RestoreCommand = "make watch", SplitRestoreCommand = "", LastSelectedAt = 1_700_000_000.5,
+        ParentId = Guid.Parse("00000000-0000-0000-0000-0000000000AA"), Collapsed = true,
     };
 
     [Fact]

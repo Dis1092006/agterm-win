@@ -23,7 +23,7 @@ public class TreeNodeTests
         RestoreCommand = "make", SplitRestoreCommand = "",
         Status = "blocked", StatusPane = "left", StatusBlink = true,
         StatusColor = "#ff0000", StatusShape = "star", StatusChangedAt = 1_700_000_000.25,
-                LastSelectedAt = 1_700_000_100.5, Tint = "red", TintOn = ["name"],
+                LastSelectedAt = 1_700_000_100.5, Tint = "red", TintOn = ["name"], Parent = "p", Collapsed = true,
                 Info = "3 agents", InfoMarkdown = false, InfoHideAfter = 30,
                 Background = new BackgroundWatermark { Kind = WatermarkKind.Text, Text = "wip" },
                 PaneBackgrounds = new PaneBackgrounds { Right = new BackgroundWatermark { Kind = WatermarkKind.Text, Text = "PEER" } },

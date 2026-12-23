@@ -450,13 +450,38 @@ public sealed partial class LiveApplicationHost : IDisposable
 
     private readonly record struct RecentReopen(bool Restored, Guid Window, bool Complete);
 
+    /// <summary>The open window where the session is a live row; a pending close does not count.</summary>
+    private Guid? WindowShowingSession(Guid sessionId)
+    {
+        LiveWindowHost[] open;
+        lock (_gate) open = _openWindows.Values.ToArray();
+        return open.FirstOrDefault(host => host.CaptureSessionIds().Contains(sessionId))?.WindowId;
+    }
+
+    /// <summary>The entry that brings a companion's parent back, or null when the parent is open or
+    /// the entry is no companion. <paramref name="orphaned"/> is set when there is no such entry
+    /// either, so the companion has no row to go under.</summary>
+    private RecentClosedItem? ClosedParentEntry(RecentClosedItem item, out bool orphaned)
+    {
+        orphaned = false;
+        if (item.ParentSessionId is not { } parentId || WindowShowingSession(parentId) is not null) return null;
+        var entry = _recentClosedStore.Load().FirstOrDefault(i => i.HoldsTopLevelSession(parentId));
+        orphaned = entry is null;
+        return entry;
+    }
+
     /// <summary>Restore an entry into the window that should own it: the one already holding its
-    /// session (live or kept by a pending close), else the one holding its workspace, else
-    /// <paramref name="requestedWindowId"/>. A window never rebuilds a session another open window
-    /// holds. The entry is consumed only when the restore placed every session. Call under
+    /// session (live or kept by a pending close), else the one showing its parent, else the one
+    /// holding its workspace, else <paramref name="requestedWindowId"/>. A companion's closed parent
+    /// comes back first. A window never rebuilds a session another open window holds. The entry is
+    /// consumed only when the restore placed every session. Call under
     /// <see cref="_recentClosedGate"/>.</summary>
     private RecentReopen ReopenRecentClosed(RecentClosedItem item, Guid requestedWindowId)
     {
+        if (ClosedParentEntry(item, out var orphaned) is { } parentEntry)
+            ReopenRecentClosed(parentEntry, requestedWindowId);
+        if (orphaned) return new RecentReopen(false, requestedWindowId, false);
+
         Dictionary<Guid, LiveWindowHost> open;
         lock (_gate) open = new Dictionary<Guid, LiveWindowHost>(_openWindows);
         var held = new Dictionary<Guid, HashSet<Guid>>();
@@ -470,7 +495,9 @@ public sealed partial class LiveApplicationHost : IDisposable
         }
 
         var entrySessionIds = item.Kind == RecentClosedKind.Session
-            ? item.Session is { } session ? new[] { session.Snapshot.Id } : Array.Empty<Guid>()
+            ? item.Session is { } session
+                ? [session.Snapshot.Id, .. (session.Companions ?? []).Select(s => s.Id)]
+                : Array.Empty<Guid>()
             : item.Workspace?.Snapshot.Sessions.Select(s => s.Id).ToArray() ?? Array.Empty<Guid>();
         Guid? entryWorkspaceId = item.Kind == RecentClosedKind.Session
             ? item.Session?.WorkspaceId
@@ -480,6 +507,7 @@ public sealed partial class LiveApplicationHost : IDisposable
         var ordered = open.Keys.OrderBy(id => id == requestedWindowId ? 0 : 1).ThenBy(id => id).ToArray();
         var destination = ordered.Where(id => entrySessionIds.Any(held[id].Contains))
                 .Select(id => (Guid?)id).FirstOrDefault()
+            ?? (item.ParentSessionId is { } parentId ? WindowShowingSession(parentId) : null)
             ?? ordered.Where(id => entryWorkspaceId is { } w && workspaces[id].Contains(w))
                 .Select(id => (Guid?)id).FirstOrDefault()
             ?? requestedWindowId;
@@ -556,6 +584,9 @@ public sealed partial class LiveApplicationHost : IDisposable
             return new ControlResponse { Ok = false, Error = resolveError };
         var item = items.First(i => i.Id == resolved.Id);
 
+        ClosedParentEntry(item, out var orphaned);
+        if (orphaned)
+            return new ControlResponse { Ok = false, Error = "parent session is not open or in Recent Closed" };
         var reopened = ReopenRecentClosed(item, requested);
         if (!reopened.Restored)
             return new ControlResponse { Ok = false, Error = $"could not reopen {item.Id.ToString("D").ToUpperInvariant()}" };
@@ -2190,6 +2221,9 @@ public sealed partial class LiveApplicationHost : IDisposable
 
     internal static bool UsesSingleSessionTarget(Command command) => command is
         Command.SessionDuplicate
+        or Command.SessionCompanionNew
+        or Command.SessionCollapse
+        or Command.SessionExpand
         or Command.KeymapRun
         or Command.AskOpen
         or Command.SessionHudOpen

@@ -268,7 +268,7 @@ public sealed class SidebarController : IDisposable
 
     public void CloseSessions(IReadOnlyList<Guid> sessionIds) => Mutate(store =>
     {
-        foreach (var id in sessionIds) store.CloseSession(id);
+        foreach (var id in store.CloseRoots(sessionIds)) store.CloseSession(id);
     });
 
     public async Task CloseSessionsAsync(
@@ -277,18 +277,13 @@ public sealed class SidebarController : IDisposable
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(sessionIds);
-        var sessions = await _coordinator.ReadAsync(store => sessionIds
-            .Distinct()
-            .Select(store.SessionWithId)
-            .OfType<Session>()
-            .Select(session => new SessionCloseSnapshot(
-                session.Id, session.DisplayName, session.HiddenOverlayNames.Count > 0))
-            .ToArray(), cancellationToken);
+        var (sessions, companions) = await _coordinator.ReadAsync(
+            store => SnapshotClose(store, sessionIds), cancellationToken);
         if (sessions.Length == 0) return;
 
         if (options.Confirm)
         {
-            var request = CloseConfirmation(sessions, options.GraceUndo);
+            var request = CloseConfirmation(sessions, companions, options.GraceUndo);
             if (!await _confirm(request)) return;
         }
 
@@ -299,11 +294,16 @@ public sealed class SidebarController : IDisposable
                 .Select(session => session.Id)
                 .ToArray();
             if (existingIds.Length != sessions.Length) return;
+            // the user agreed to the companions the dialog named, not to one opened behind it
+            if (options.Confirm
+                && SnapshotClose(store, existingIds).Companions.Select(c => c.Id)
+                    .Except(companions.Select(c => c.Id)).Any())
+                return;
 
             if (options.GraceUndo)
                 store.SoftCloseSessions(existingIds);
             else
-                foreach (var id in existingIds) store.CloseSession(id);
+                foreach (var id in store.CloseRoots(existingIds)) store.CloseSession(id);
         }, cancellationToken);
     }
 
@@ -508,11 +508,29 @@ public sealed class SidebarController : IDisposable
     public void UndoClose(Guid pendingCloseId) =>
         Mutate(store => store.UndoPendingClose(pendingCloseId));
 
-    private static SidebarConfirmationRequest CloseConfirmation(
-        IReadOnlyList<SessionCloseSnapshot> sessions, bool graceUndo)
+    /// <summary>The sessions to close, and the companions that go with them without being named.</summary>
+    private static (SessionCloseSnapshot[] Sessions, SessionCloseSnapshot[] Companions) SnapshotClose(
+        AppStore store, IReadOnlyList<Guid> sessionIds)
     {
+        static SessionCloseSnapshot Snapshot(Session session) =>
+            new(session.Id, session.DisplayName, session.HiddenOverlayNames.Count > 0);
+
+        var selected = sessionIds.ToHashSet();
+        return (
+            [.. selected.Select(store.SessionWithId).OfType<Session>().Select(Snapshot)],
+            [.. selected.SelectMany(store.Companions).Where(s => !selected.Contains(s.Id)).Select(Snapshot)]);
+    }
+
+    private static SidebarConfirmationRequest CloseConfirmation(
+        IReadOnlyList<SessionCloseSnapshot> sessions,
+        IReadOnlyList<SessionCloseSnapshot> companions,
+        bool graceUndo)
+    {
+        var companionText = companions.Count == 0
+            ? ""
+            : $" Companions close too: {string.Join(", ", companions.Select(c => c.DisplayName))}.";
         // a hidden overlay is out of sight, so the alert is the last place it can be noticed
-        var hidden = sessions.Any(session => session.HasHiddenOverlay);
+        var hidden = sessions.Concat(companions).Any(session => session.HasHiddenOverlay);
         if (sessions.Count == 1)
         {
             return new SidebarConfirmationRequest(
@@ -521,7 +539,10 @@ public sealed class SidebarController : IDisposable
                 (graceUndo
                     ? "The session will close after a short undo window."
                     : "The session will close immediately and can be reopened from File > Open Recent.")
-                + (hidden ? " Its hidden overlays close with it." : ""),
+                + companionText
+                + (!hidden ? ""
+                    : companions.Count > 0 ? " Their hidden overlays close with them."
+                    : " Its hidden overlays close with it."),
                 "Close");
         }
 
@@ -531,6 +552,7 @@ public sealed class SidebarController : IDisposable
             (graceUndo
                 ? "The sessions will close after a short undo window."
                 : "The sessions will close immediately and can be reopened from File > Open Recent.")
+            + companionText
             + (hidden ? " Their hidden overlays close with them." : ""),
             "Close");
     }

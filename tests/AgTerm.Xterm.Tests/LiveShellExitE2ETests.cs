@@ -158,6 +158,30 @@ public sealed class LiveShellExitE2ETests : IDisposable
     }
 
     [Fact]
+    public async Task A_parent_shell_that_exits_gets_a_fresh_shell_and_keeps_its_companions()
+    {
+        WaitForText(">");
+        var parent = ReadStore(store => store.ActiveSession!.Id);
+        var first = ReadStore(store => store.SessionWithId(parent)!.Surface!.PaneToken);
+        var companion = Guid.Parse(CtlOk("session", "new", "--parent", "active", "--no-select").Trim());
+        CtlOk("session", "type", "echo before-exit\n");
+        WaitForText("before-exit");
+        // a shell that ends right after its start closes the group instead
+        await Task.Delay(TimeSpan.FromSeconds(2.5));
+
+        CtlOk("session", "type", "exit\n");
+        await WaitUntilAsync(store => store.SessionWithId(parent)?.Surface is { } surface
+                && surface.PaneToken is not null && surface.PaneToken != first,
+            "the parent did not get a fresh shell");
+
+        WaitForText(">");
+        CtlOk("session", "type", "echo after-exit\n");
+        WaitForText("after-exit");
+        Assert.DoesNotContain("before-exit", CtlOk("session", "text", "--all"));
+        Assert.Equal(parent, ReadStore(store => store.SessionWithId(companion)!.ParentId));
+    }
+
+    [Fact]
     public async Task A_command_session_without_wait_still_closes_when_its_command_fails()
     {
         WaitForText(">");

@@ -69,7 +69,20 @@ public sealed partial class Session
     /// ToSnapshot(), but a bare cd does not trigger a save.</summary>
     public string? CurrentCwd { get; set; }
 
-    public string InitialCwd { get; }
+    public string InitialCwd { get; internal set; }
+
+    /// <summary>The session this one is a companion of: it is listed under that parent and closes with
+    /// it. Null for a top-level session. Persisted.</summary>
+    public Guid? ParentId { get; internal set; }
+
+    /// <summary>Whether the sidebar shows this parent's companions. Persisted when folded.</summary>
+    public bool IsExpanded { get; internal set; } = true;
+
+    /// <summary>How many times this parent's exited shell was replaced by a fresh one. Transient; the
+    /// host compares it to know a new surface belongs in the pane.</summary>
+    public int PrimaryRespawns { get; internal set; }
+
+    internal DateTimeOffset? LastRespawnAt { get; set; }
 
     /// <summary>The terminal title from the latest OSC 0/1/2 report. Ephemeral.</summary>
     public string? OscTitle { get; set; }
@@ -680,6 +693,8 @@ public sealed partial class Session
         RestoreCommand = RestoreCommand,
         SplitRestoreCommand = SplitRestoreCommand,
         LastSelectedAt = LastSelectedAt?.ToUnixTimeMilliseconds() / 1000.0,
+        ParentId = ParentId,
+        Collapsed = IsExpanded ? null : true,
     };
 
     /// <summary>The longest context the control API stores, in UTF-8 bytes.</summary>

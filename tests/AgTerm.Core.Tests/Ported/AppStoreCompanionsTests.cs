@@ -1,0 +1,572 @@
+using AgTerm.Core.Model;
+
+namespace AgTerm.Core.Tests.Ported;
+
+/// <summary>Ported from agtermCore AppStoreCompanionsTests.swift (remote, page and
+/// duplicate-as-companion cases left out: the port has none of them).</summary>
+public class AppStoreCompanionsTests
+{
+    private const double Grace = 60;
+
+    /// <summary>Workspace "work" holding parent, its two companions and an unrelated session.</summary>
+    private sealed class CompanionGroup
+    {
+        public AppStore Store { get; } = AppStoreFixtures.MakeStore();
+        public Workspace Work { get; }
+        public Workspace Personal { get; }
+        public Session Parent { get; }
+        public Session First { get; }
+        public Session Second { get; }
+        public Session After { get; }
+
+        public CompanionGroup()
+        {
+            Work = Store.AddWorkspace("work");
+            Personal = Store.AddWorkspace("personal");
+            Parent = Store.AddSession(Work.Id, "/parent")!;
+            After = Store.AddSession(Work.Id, "/after")!;
+            First = Store.AddCompanion(Parent.Id)!;
+            Second = Store.AddCompanion(Parent.Id)!;
+        }
+
+        public Guid[] Order => Ids(Work);
+    }
+
+    private static Guid[] Ids(Workspace workspace) => [.. workspace.Sessions.Select(s => s.Id)];
+
+    [Fact]
+    public void A_companion_lands_after_the_parents_last_companion()
+    {
+        var g = new CompanionGroup();
+
+        Assert.Equal([g.Parent.Id, g.First.Id, g.Second.Id, g.After.Id], g.Order);
+        Assert.Equal(g.Parent.Id, g.First.ParentId);
+        Assert.Equal([g.First.Id, g.Second.Id], g.Store.Companions(g.Parent.Id).Select(s => s.Id));
+        Assert.Empty(g.Store.Companions(g.First.Id));
+        Assert.Same(g.Parent, g.Store.ParentOf(g.First));
+        Assert.Null(g.Store.ParentOf(g.Parent));
+    }
+
+    [Fact]
+    public void A_companion_takes_its_creation_tint()
+    {
+        var g = new CompanionGroup();
+        var tint = new SidebarTint(TintColor.Blue);
+
+        var tinted = g.Store.AddCompanion(g.Parent.Id, new CompanionOptions { Tint = tint })!;
+
+        Assert.Equal(tint, tinted.Tint);
+    }
+
+    [Fact]
+    public void A_companion_of_a_companion_becomes_a_sibling()
+    {
+        var g = new CompanionGroup();
+
+        var third = g.Store.AddCompanion(g.First.Id)!;
+
+        Assert.Equal(g.Parent.Id, third.ParentId);
+        Assert.Equal([g.Parent.Id, g.First.Id, g.Second.Id, third.Id, g.After.Id], g.Order);
+    }
+
+    [Fact]
+    public void A_companion_starts_in_the_parents_cwd_unless_given_one()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var parent = store.AddSession(store.AddWorkspace("work").Id, "/parent/dir")!;
+
+        var companion = store.AddCompanion(parent.Id, new CompanionOptions { Command = "lazygit", Name = "git", Wait = true })!;
+
+        Assert.Equal("/parent/dir", companion.InitialCwd);
+        Assert.Equal("lazygit", companion.InitialCommand);
+        Assert.Equal("git", companion.CustomName);
+        Assert.True(companion.CommandWait);
+        Assert.Equal(companion.Id, store.SelectedSessionId);
+        Assert.Equal("/given", store.AddCompanion(parent.Id, new CompanionOptions { Cwd = "/given" })!.InitialCwd);
+    }
+
+    [Fact]
+    public void A_background_companion_keeps_the_selection()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var parent = store.AddSession(store.AddWorkspace("work").Id, "/parent")!;
+
+        store.AddCompanion(parent.Id, new CompanionOptions { Select = false });
+
+        Assert.Equal(parent.Id, store.SelectedSessionId);
+    }
+
+    [Fact]
+    public void An_unknown_parent_is_refused()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var workspace = store.AddWorkspace("work");
+
+        Assert.Null(store.AddCompanion(Guid.NewGuid()));
+        Assert.Empty(workspace.Sessions);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_top_level_session_inserted_inside_a_group_lands_after_it(int index)
+    {
+        var g = new CompanionGroup();
+
+        var inserted = g.Store.AddSession(g.Work.Id, "/new", at: index)!;
+
+        Assert.Equal([g.Parent.Id, g.First.Id, g.Second.Id, inserted.Id, g.After.Id], g.Order);
+    }
+
+    [Fact]
+    public void Insertion_before_the_parent_stays_before_the_group()
+    {
+        var g = new CompanionGroup();
+
+        var inserted = g.Store.AddSession(g.Work.Id, "/new", at: 0)!;
+
+        Assert.Equal([inserted.Id, g.Parent.Id, g.First.Id, g.Second.Id, g.After.Id], g.Order);
+    }
+
+    [Fact]
+    public void A_plain_duplicate_of_a_parent_lands_after_its_group()
+    {
+        var g = new CompanionGroup();
+
+        var duplicate = g.Store.DuplicateSession(g.Parent.Id)!;
+
+        Assert.Null(duplicate.ParentId);
+        Assert.Equal([g.Parent.Id, g.First.Id, g.Second.Id, duplicate.Id, g.After.Id], g.Order);
+    }
+
+    [Fact]
+    public void An_undone_close_of_a_top_level_session_lands_outside_a_group_that_grew_into_its_slot()
+    {
+        var g = new CompanionGroup();
+        Assert.True(g.Store.SoftCloseSession(g.After.Id, Grace));
+        var third = g.Store.AddCompanion(g.Parent.Id)!;
+
+        Assert.True(g.Store.UndoPendingClose());
+
+        Assert.Equal([g.Parent.Id, g.First.Id, g.Second.Id, third.Id, g.After.Id], g.Order);
+    }
+
+    [Fact]
+    public void Closing_a_parent_closes_its_companions_and_records_one_group_entry()
+    {
+        var (store, recent, _) = AppStoreFixtures.MakeStoreWithRecentClosed();
+        var workspace = store.AddWorkspace("work");
+        var parent = store.AddSession(workspace.Id, "/parent")!;
+        var other = store.AddSession(workspace.Id, "/other")!;
+        var first = store.AddCompanion(parent.Id)!;
+        var second = store.AddCompanion(parent.Id)!;
+        store.SelectSession(second.Id);
+
+        store.CloseSession(parent.Id);
+
+        Assert.Equal([other.Id], Ids(workspace));
+        Assert.Equal(other.Id, store.SelectedSessionId);
+        var item = Assert.Single(recent.Load());
+        Assert.Equal(parent.Id, item.Session!.Snapshot.Id);
+        Assert.Equal([first.Id, second.Id], item.Session.Companions!.Select(s => s.Id));
+    }
+
+    [Fact]
+    public void Closing_a_companion_closes_only_it()
+    {
+        var g = new CompanionGroup();
+
+        g.Store.CloseSession(g.First.Id);
+
+        Assert.Equal([g.Parent.Id, g.Second.Id, g.After.Id], g.Order);
+    }
+
+    [Fact]
+    public void Soft_closing_a_parent_is_one_undo_for_the_whole_group()
+    {
+        var (store, recent, _) = AppStoreFixtures.MakeStoreWithRecentClosed();
+        var workspace = store.AddWorkspace("work");
+        var parent = store.AddSession(workspace.Id, "/parent")!;
+        var after = store.AddSession(workspace.Id, "/after")!;
+        var first = store.AddCompanion(parent.Id)!;
+        var second = store.AddCompanion(parent.Id)!;
+
+        Assert.True(store.SoftCloseSession(parent.Id, Grace));
+        Assert.Equal([after.Id], Ids(workspace));
+        Assert.Equal([first.Id, second.Id], Assert.Single(recent.Load()).Session!.Companions!.Select(s => s.Id));
+
+        Assert.True(store.UndoPendingClose());
+        Assert.Equal([parent.Id, first.Id, second.Id, after.Id], Ids(workspace));
+        Assert.Equal(parent.Id, first.ParentId);
+        Assert.Equal(parent.Id, second.ParentId);
+        Assert.Empty(recent.Load());
+    }
+
+    [Fact]
+    public void A_batch_close_naming_a_parent_takes_its_companions()
+    {
+        var g = new CompanionGroup();
+
+        Assert.True(g.Store.SoftCloseSessions([g.Parent.Id, g.After.Id], Grace));
+        Assert.Empty(g.Order);
+
+        Assert.True(g.Store.UndoPendingClose());
+        Assert.Equal([g.Parent.Id, g.First.Id, g.Second.Id, g.After.Id], g.Order);
+    }
+
+    [Fact]
+    public void Only_a_parent_with_companions_folds()
+    {
+        var g = new CompanionGroup();
+
+        Assert.True(g.Store.SetSessionExpanded(g.Parent.Id, false));
+        Assert.False(g.Parent.IsExpanded);
+        Assert.False(g.Store.SetSessionExpanded(g.After.Id, false));
+        Assert.True(g.After.IsExpanded);
+        Assert.False(g.Store.SetSessionExpanded(g.First.Id, false));
+        Assert.True(g.First.IsExpanded);
+    }
+
+    [Fact]
+    public void Blocked_completed_and_unread_companions_need_attention()
+    {
+        var g = new CompanionGroup();
+        var third = g.Store.AddCompanion(g.Parent.Id)!;
+        var fourth = g.Store.AddCompanion(g.Parent.Id)!;
+        g.Store.SetAgentIndicator(new AgentIndicator { Status = AgentStatus.Blocked }, g.First.Id);
+        g.Store.SetAgentIndicator(new AgentIndicator { Status = AgentStatus.Active }, g.Second.Id);
+        g.Store.SetAgentIndicator(new AgentIndicator { Status = AgentStatus.Completed }, third.Id);
+        fourth.UnseenCount = 2;
+        g.Store.SetAgentIndicator(new AgentIndicator { Status = AgentStatus.Blocked }, g.Parent.Id);
+
+        Assert.Equal([g.First.Id, third.Id, fourth.Id],
+            g.Store.CompanionsNeedingAttention(g.Parent.Id).Select(s => s.Id));
+        Assert.Empty(g.Store.CompanionsNeedingAttention(g.After.Id));
+    }
+
+    [Fact]
+    public void Only_a_move_inside_its_group_is_offered_for_a_companion()
+    {
+        var g = new CompanionGroup();
+
+        Assert.True(g.Store.CanMoveSessions([g.Second.Id], g.Work.Id, 1));
+        Assert.True(g.Store.CanMoveSessions([g.Second.Id], g.Work.Id));
+        Assert.False(g.Store.CanMoveSessions([g.Second.Id], g.Work.Id, 0));
+        Assert.False(g.Store.CanMoveSessions([g.Second.Id], g.Work.Id, 3));
+        Assert.False(g.Store.CanMoveSessions([g.Second.Id], g.Personal.Id, 0));
+        Assert.True(g.Store.CanMoveSessions([g.Parent.Id], g.Personal.Id));
+    }
+
+    [Fact]
+    public void A_parent_moves_with_its_companions()
+    {
+        var g = new CompanionGroup();
+
+        Assert.True(g.Store.MoveSession(g.Parent.Id, g.Personal.Id));
+
+        Assert.Equal([g.After.Id], g.Order);
+        Assert.Equal([g.Parent.Id, g.First.Id, g.Second.Id], Ids(g.Personal));
+    }
+
+    [Fact]
+    public void A_companion_moves_only_among_its_siblings()
+    {
+        var g = new CompanionGroup();
+
+        Assert.False(g.Store.MoveSession(g.First.Id, g.Personal.Id));
+        Assert.False(g.Store.MoveSession(g.First.Id, g.Work.Id, 0));
+        Assert.Equal([g.Parent.Id, g.First.Id, g.Second.Id, g.After.Id], g.Order);
+
+        Assert.True(g.Store.MoveSession(g.First.Id, g.Work.Id));
+        Assert.Equal([g.Parent.Id, g.Second.Id, g.First.Id, g.After.Id], g.Order);
+    }
+
+    [Fact]
+    public void A_top_level_move_never_lands_inside_a_group()
+    {
+        var g = new CompanionGroup();
+        var last = g.Store.AddSession(g.Work.Id, "/last")!;
+
+        Assert.True(g.Store.MoveSession(last.Id, g.Work.Id, 1));
+
+        Assert.Equal([g.Parent.Id, g.First.Id, g.Second.Id, last.Id, g.After.Id], g.Order);
+    }
+
+    [Fact]
+    public void Reordering_steps_over_whole_groups_and_a_companion_inside_its_own()
+    {
+        var g = new CompanionGroup();
+
+        g.Store.ReorderSession(g.Parent.Id, ReorderDirection.Down);
+        Assert.Equal([g.After.Id, g.Parent.Id, g.First.Id, g.Second.Id], g.Order);
+        g.Store.ReorderSession(g.After.Id, ReorderDirection.Down);
+        Assert.Equal([g.Parent.Id, g.First.Id, g.Second.Id, g.After.Id], g.Order);
+        g.Store.ReorderSession(g.After.Id, ReorderDirection.Up);
+        Assert.Equal([g.After.Id, g.Parent.Id, g.First.Id, g.Second.Id], g.Order);
+        g.Store.ReorderSession(g.After.Id, ReorderDirection.Bottom);
+        Assert.Equal([g.Parent.Id, g.First.Id, g.Second.Id, g.After.Id], g.Order);
+
+        g.Store.ReorderSession(g.Second.Id, ReorderDirection.Up);
+        Assert.Equal([g.Parent.Id, g.Second.Id, g.First.Id, g.After.Id], g.Order);
+        g.Store.ReorderSession(g.Second.Id, ReorderDirection.Up);
+        Assert.Equal([g.Parent.Id, g.Second.Id, g.First.Id, g.After.Id], g.Order);
+        g.Store.ReorderSession(g.Second.Id, ReorderDirection.Bottom);
+        Assert.Equal([g.Parent.Id, g.First.Id, g.Second.Id, g.After.Id], g.Order);
+    }
+
+    [Fact]
+    public void A_batch_move_carries_groups_and_drops_companions_named_beside_a_parent()
+    {
+        var g = new CompanionGroup();
+
+        Assert.Equal(4, g.Store.MoveSessions([g.After.Id, g.Second.Id, g.Parent.Id], g.Personal.Id));
+
+        Assert.Empty(g.Order);
+        Assert.Equal([g.Parent.Id, g.First.Id, g.Second.Id, g.After.Id], Ids(g.Personal));
+    }
+
+    [Fact]
+    public void A_companion_batched_with_a_session_already_there_is_not_offered_that_workspace()
+    {
+        var g = new CompanionGroup();
+        var resident = g.Store.AddSession(g.Personal.Id, "/q")!;
+
+        Assert.False(g.Store.CanMoveSessions([g.First.Id, resident.Id], g.Personal.Id));
+        Assert.Equal(0, g.Store.MoveSessions([g.First.Id, resident.Id], g.Personal.Id));
+    }
+
+    [Fact]
+    public void An_undone_companion_close_follows_a_parent_that_moved_away()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var home = store.AddWorkspace("home");
+        var away = store.AddWorkspace("away");
+        var parent = store.AddSession(home.Id, "/parent")!;
+        var companion = store.AddCompanion(parent.Id)!;
+        Assert.True(store.SoftCloseSession(companion.Id, Grace));
+        Assert.True(store.MoveSession(parent.Id, away.Id));
+
+        Assert.True(store.UndoPendingClose());
+
+        Assert.Equal(parent.Id, companion.ParentId);
+        Assert.Equal([parent.Id, companion.Id], Ids(away));
+        Assert.Empty(home.Sessions);
+    }
+
+    // a companion parked by a soft close would come back top level after its parent closed for good
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_parents_hard_removal_ends_the_undo_of_its_parked_companions(bool byWorkspace)
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var doomed = store.AddWorkspace("doomed");
+        var kept = store.AddWorkspace("kept");
+        var parent = store.AddSession(doomed.Id, "/parent")!;
+        var other = store.AddSession(kept.Id, "/other")!;
+        var parked = store.AddCompanion(parent.Id)!;
+        var mate = store.AddCompanion(other.Id)!;
+        Assert.True(store.SoftCloseSessions([parked.Id, mate.Id], Grace));
+
+        if (byWorkspace) store.RemoveWorkspace(doomed.Id);
+        else store.CloseSession(parent.Id);
+
+        Assert.Null(store.PendingCloseSession(parked.Id));
+        Assert.True(store.UndoPendingClose());
+        Assert.Null(store.SessionWithId(parked.Id));
+        Assert.Equal(other.Id, mate.ParentId);
+        Assert.NotNull(store.SessionWithId(mate.Id));
+    }
+
+    [Fact]
+    public void Finalizing_a_parked_parent_ends_the_undo_of_its_parked_companions()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var workspace = store.AddWorkspace("work");
+        var parent = store.AddSession(workspace.Id, "/parent")!;
+        var companion = store.AddCompanion(parent.Id)!;
+        var other = store.AddSession(workspace.Id, "/other")!;
+        Assert.True(store.SoftCloseSessions([parent.Id, companion.Id, other.Id], Grace));
+
+        Assert.True(store.FinalizePendingCloseOfSession(parent.Id));
+
+        Assert.Null(store.PendingCloseSession(companion.Id));
+        Assert.True(store.UndoPendingClose());
+        Assert.Null(store.SessionWithId(companion.Id));
+        Assert.NotNull(store.SessionWithId(other.Id));
+    }
+
+    [Fact]
+    public void A_parents_last_pane_exit_starts_a_fresh_shell_in_its_last_cwd()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var parent = store.AddSession(store.AddWorkspace("work").Id, "/start", command: "lazygit", wait: true)!;
+        store.AddCompanion(parent.Id);
+        var surface = new SpySurface();
+        parent.Surface = surface;
+        parent.CurrentCwd = "/moved";
+        parent.PendingRestoreCommand = "htop";
+        parent.ForegroundCommand = ["htop"];
+        parent.OscTitle = "lazygit";
+        store.SetAgentIndicator(new AgentIndicator { Status = AgentStatus.Blocked }, parent.Id);
+        var identity = parent.PaneIdentity;
+
+        Assert.Equal(PrimaryPaneExit.Respawned, store.ClosePrimaryPane(parent.Id));
+
+        Assert.NotNull(store.SessionWithId(parent.Id));
+        Assert.Equal(1, surface.TeardownCount);
+        Assert.Null(parent.Surface);
+        Assert.Equal(identity, parent.PaneIdentity);
+        Assert.Equal("/moved", parent.InitialCwd);
+        Assert.Null(parent.InitialCommand);
+        Assert.False(parent.CommandWait);
+        Assert.Null(parent.PendingRestoreCommand);
+        Assert.Null(parent.ForegroundCommand);
+        Assert.Null(parent.OscTitle);
+        Assert.Equal(AgentStatus.Idle, parent.AgentIndicator.Status);
+        Assert.Equal(1, parent.PrimaryRespawns);
+    }
+
+    // a shell exiting as soon as it started would respawn forever, saving the store on every turn
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_respawned_shell_that_exits_at_once_closes_the_group(bool throughSplitSlot)
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var parent = store.AddSession(store.AddWorkspace("work").Id, "/start")!;
+        var companion = store.AddCompanion(parent.Id)!;
+        var start = DateTimeOffset.FromUnixTimeSeconds(1_000);
+
+        parent.Surface = new SpySurface();
+        Assert.Equal(PrimaryPaneExit.Respawned, store.ClosePrimaryPane(parent.Id, start));
+        parent.Surface = new SpySurface();
+        var exit = throughSplitSlot
+            ? store.CloseSplitPane(parent.Id, start.AddSeconds(1))
+            : store.ClosePrimaryPane(parent.Id, start.AddSeconds(1));
+
+        Assert.Equal(PrimaryPaneExit.Closed, exit);
+        Assert.Null(store.SessionWithId(parent.Id));
+        Assert.Null(store.SessionWithId(companion.Id));
+    }
+
+    [Fact]
+    public void A_respawned_shell_that_ran_a_while_respawns_again()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var parent = store.AddSession(store.AddWorkspace("work").Id, "/start")!;
+        store.AddCompanion(parent.Id);
+        var start = DateTimeOffset.FromUnixTimeSeconds(1_000);
+
+        parent.Surface = new SpySurface();
+        Assert.Equal(PrimaryPaneExit.Respawned, store.ClosePrimaryPane(parent.Id, start));
+        parent.Surface = new SpySurface();
+        Assert.Equal(PrimaryPaneExit.Respawned, store.ClosePrimaryPane(parent.Id, start.AddSeconds(60)));
+        Assert.Equal(2, parent.PrimaryRespawns);
+    }
+
+    [Fact]
+    public void A_primary_exit_promotes_a_live_split_before_any_respawn()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var parent = store.AddSession(store.AddWorkspace("work").Id, "/start")!;
+        store.AddCompanion(parent.Id);
+        store.ToggleSplit(parent.Id);
+        parent.Surface = new SpySurface();
+        parent.SplitSurface = new SpySurface();
+
+        Assert.Equal(PrimaryPaneExit.Promoted, store.ClosePrimaryPane(parent.Id));
+        Assert.Equal(0, parent.PrimaryRespawns);
+
+        Assert.Equal(PrimaryPaneExit.Respawned, store.ClosePrimaryPane(parent.Id));
+        Assert.NotNull(store.SessionWithId(parent.Id));
+        Assert.Equal(1, parent.PrimaryRespawns);
+    }
+
+    [Fact]
+    public void A_session_without_companions_still_closes_on_its_last_pane_exit()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var session = store.AddSession(store.AddWorkspace("work").Id, "/start")!;
+        session.Surface = new SpySurface();
+
+        Assert.Equal(PrimaryPaneExit.Closed, store.ClosePrimaryPane(session.Id));
+        Assert.Null(store.SessionWithId(session.Id));
+    }
+
+    [Fact]
+    public void Regrouping_drops_links_without_a_top_level_parent_and_rebuilds_order()
+    {
+        var parent = new Session("/p");
+        var companion = new Session("/c") { ParentId = parent.Id };
+        var orphan = new Session("/o") { ParentId = Guid.NewGuid() };
+        var chained = new Session("/x") { ParentId = companion.Id };
+        var other = new Session("/other");
+
+        var regrouped = AppStore.RegroupedCompanions([companion, other, orphan, parent, chained]);
+
+        Assert.Equal([other.Id, orphan.Id, parent.Id, companion.Id, chained.Id], regrouped.Select(s => s.Id));
+        Assert.Null(orphan.ParentId);
+        Assert.Null(chained.ParentId);
+        Assert.Equal(parent.Id, companion.ParentId);
+    }
+
+    [Fact]
+    public void Links_and_the_fold_survive_a_relaunch()
+    {
+        var (store, _, persistence) = AppStoreFixtures.MakeStoreWithRecentClosed();
+        var workspace = store.AddWorkspace("work");
+        var parent = store.AddSession(workspace.Id, "/parent")!;
+        var companion = store.AddCompanion(parent.Id)!;
+        store.SetSessionExpanded(parent.Id, false);
+
+        var saved = persistence.Load().Workspaces[0].Sessions;
+        Assert.Equal(parent.Id, saved[1].ParentId);
+        Assert.True(saved[0].Collapsed);
+        Assert.Null(saved[1].Collapsed);
+
+        var relaunched = AppStoreFixtures.MakeStore();
+        relaunched.Restore(persistence.Load());
+
+        Assert.False(relaunched.SessionWithId(parent.Id)!.IsExpanded);
+        Assert.Equal([companion.Id], relaunched.Companions(parent.Id).Select(s => s.Id));
+    }
+
+    [Fact]
+    public void Reopening_a_closed_parent_rebuilds_its_group()
+    {
+        var (store, recent, _) = AppStoreFixtures.MakeStoreWithRecentClosed();
+        var workspace = store.AddWorkspace("work");
+        var parent = store.AddSession(workspace.Id, "/parent")!;
+        var after = store.AddSession(workspace.Id, "/after")!;
+        var first = store.AddCompanion(parent.Id)!;
+        var second = store.AddCompanion(parent.Id)!;
+        store.CloseSession(parent.Id);
+
+        Assert.True(store.RestoreRecentClosed(recent.Load()[0]));
+
+        Assert.Equal([parent.Id, first.Id, second.Id, after.Id], Ids(workspace));
+        Assert.Equal([first.Id, second.Id], store.Companions(parent.Id).Select(s => s.Id));
+        Assert.Equal(parent.Id, store.SelectedSessionId);
+    }
+
+    [Fact]
+    public void Reopening_a_lone_companion_needs_its_parent_and_lands_under_it()
+    {
+        var (store, recent, _) = AppStoreFixtures.MakeStoreWithRecentClosed();
+        var home = store.AddWorkspace("home");
+        var away = store.AddWorkspace("away");
+        var parent = store.AddSession(home.Id, "/parent")!;
+        var companion = store.AddCompanion(parent.Id)!;
+        store.CloseSession(companion.Id);
+        var item = recent.Load()[0];
+        store.MoveSession(parent.Id, away.Id);
+
+        Assert.True(store.RestoreRecentClosed(item));
+        Assert.Equal([parent.Id, companion.Id], Ids(away));
+
+        store.CloseSession(parent.Id);
+        Assert.False(store.RestoreRecentClosed(item));
+    }
+}

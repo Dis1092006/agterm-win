@@ -154,6 +154,17 @@ session (and a split focused on its primary pane); for a split focused off its p
 `tree.cwd` reports the primary while the duplicate carries the focused pane's directory, so compare against
 the pane you duplicated from.
 
+## Keep a program next to a session (a companion)
+
+```powershell
+$logs = agtermctl session new --parent active --command "ping -t localhost" --name net --no-select
+agtermctl session new --parent active --name scratchpad     # a second companion, a plain shell
+agtermctl tree --json | jq '.result.tree.workspaces[].sessions[] | select(.parent) | {name, parent}'
+agtermctl session close --target $logs                      # closes only this companion
+```
+
+Closing the parent closes its companions too, and `agtermctl recent open` brings the whole group back.
+
 ## Build a small layout
 
 ```bash
