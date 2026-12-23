@@ -339,7 +339,7 @@ public sealed partial class MainWindow : Window
                     break;
                 case TerminalLayout.Empty:
                     SetAcceptedPane(null);
-                    ShowSessionTitle(null);
+                    ShowSessionTitle(_selection.IsPage ? _selection.DisplayName : null);
                     AppTitleBar.Subtitle = string.Empty;
                     break;
             }
@@ -1074,7 +1074,8 @@ public sealed partial class MainWindow : Window
                 PaneBackgrounds: PaneBackgroundAssignment.For(store),
                 SplitAxis: selectedSession?.SplitAxis,
                 OverlayWidth: selectedSession?.OverlayPoints.Width,
-                OverlayHeight: selectedSession?.OverlayPoints.Height);
+                OverlayHeight: selectedSession?.OverlayPoints.Height,
+                IsPage: selectedSession?.Content == SessionContent.Page);
 
             var committedSurfaces = store.Workspaces
                 .SelectMany(workspace => workspace.Sessions)
@@ -1140,6 +1141,8 @@ public sealed partial class MainWindow : Window
 
         bool HasSelectedSession() => _selectedSessionId is not null;
 
+        bool HasSelectedTerminal() => HasSelectedSession() && !_selection.IsPage;
+
         _commandRouter = new WindowCommandRouter(new Dictionary<BuiltinAction, WindowCommandHandler>
         {
             [BuiltinAction.NewWindow] = Async(
@@ -1188,7 +1191,7 @@ public sealed partial class MainWindow : Window
             [BuiltinAction.ResetFontSize] = Async(HasSelectedSession, () => host.PerformFontActionAsync("reset_font_size", _hotkeySourcePaneId)),
             [BuiltinAction.ToggleSidebar] = Sync(() => true, sidebar.ToggleSidebarVisible),
             [BuiltinAction.ToggleSplit] = Async(
-                HasSelectedSession,
+                HasSelectedTerminal,
                 () =>
                 {
                     if (_selection.SessionId is not { } selectedSessionId)
@@ -1197,7 +1200,7 @@ public sealed partial class MainWindow : Window
                     return host.StoreCoordinator.MutateAsync(store => store.ToggleSplit(selectedSessionId, SplitAxis.LeftRight));
                 }),
             [BuiltinAction.ToggleHorizontalSplit] = Async(
-                HasSelectedSession,
+                HasSelectedTerminal,
                 () =>
                 {
                     if (_selection.SessionId is not { } selectedSessionId)
@@ -1206,7 +1209,7 @@ public sealed partial class MainWindow : Window
                     return host.StoreCoordinator.MutateAsync(store => store.ToggleSplit(selectedSessionId, SplitAxis.TopBottom));
                 }),
             [BuiltinAction.ToggleScratch] = Async(
-                HasSelectedSession,
+                HasSelectedTerminal,
                 () =>
                 {
                     if (_selection.SessionId is not { } selectedSessionId)
@@ -1217,9 +1220,10 @@ public sealed partial class MainWindow : Window
             [BuiltinAction.ToggleTerminalZoom] = Async(
                 () => true,
                 () => host.ToggleTerminalZoomAsync()),
-            // upstream 7f450d17: listed only while the session has an overlay, shown or hidden
+            // upstream 7f450d17: listed only while the session has an overlay, shown or hidden; the page of
+            // a page companion is the session itself, so it does not hide
             [BuiltinAction.ToggleOverlay] = Async(
-                () => _selection.OverlayActive,
+                () => _selection.OverlayActive && !_selection.IsPage,
                 () =>
                 {
                     if (_selection.SessionId is not { } selectedSessionId)
@@ -1228,7 +1232,7 @@ public sealed partial class MainWindow : Window
                     return host.StoreCoordinator.MutateAsync(store => store.ToggleOverlaysHidden(selectedSessionId, null));
                 }),
             [BuiltinAction.ToggleSearch] = Async(
-                HasSelectedSession,
+                HasSelectedTerminal,
                 () =>
                 {
                     if (_selection.SessionId is not { } selectedSessionId)
@@ -1656,40 +1660,60 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Keyboard focus never lives in the sidebar (upstream): after a row gesture, return
-    /// it to the visible terminal pane.</summary>
+    /// it to the visible terminal pane, or to the page of a page companion, which has no pane.</summary>
     private void FocusActiveTerminal()
     {
-        if (_acceptedPaneId is { Length: > 0 } paneId)
+        if (ShownRowPage is { } page)
+        {
+            FocusRowPage(page);
+        }
+        else if (_acceptedPaneId is { Length: > 0 } paneId)
         {
             FocusTerminal(paneId);
         }
     }
 
+    /// <summary>The page on screen that is the selected row itself: a page companion's.</summary>
+    private Guid? ShownRowPage =>
+        _selection.IsPage && _shownHtmlOverlay is { } page && HtmlOverlayPanel.ShownPage == page.Id ? page.Id : null;
+
+    private void FocusRowPage(Guid page) => RequestKeyboard(() => HtmlOverlayPanel.FocusPage(page));
+
     private void FocusTerminal(string paneId)
     {
-        if (_applicationHost.Quick.HoldsKey) return;
-        if (AskOverlay.IsOpen)
-        {
-            // keys in the WebView2 would reach the shell and the page's chords while the question is modal
-            if (_windowIsActive)
-                AskOverlay.FocusPanel();
-            return;
-        }
-        // the palette is modal for the keyboard; its close returns focus to the accepted pane
-        if (AnyPaletteOpen || KeybindingsOverlay.IsOpen)
-            return;
-        _terminalFocus.Request(_windowIsActive, () => TerminalView.Focus(FocusState.Programmatic),
-            modalOpen: UiAutoFollowSuppressed
-                || !WindowsTaskbarFlash.IsForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)));
-        if (!_windowIsActive || UiAutoFollowSuppressed) return;
-        var foreground = WindowsTaskbarFlash.IsForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
-        if (!foreground) return;
+        if (!RequestKeyboard(() => TerminalView.Focus(FocusState.Programmatic))) return;
         if (_surfaces.TryGetValue(paneId, out var surface))
         {
             ObserveTaskFault(
                 surface.Pane.Terminal.FocusAsync(),
                 "Focus active terminal failed");
         }
+    }
+
+    /// <summary>Runs focus now, or when the window becomes active, unless something modal has the
+    /// keyboard. Returns whether focus ran.</summary>
+    private bool RequestKeyboard(Action focus)
+    {
+        if (_applicationHost.Quick.HoldsKey) return false;
+        if (AskOverlay.IsOpen)
+        {
+            // keys in the WebView2 would reach the shell and the page's chords while the question is modal
+            if (_windowIsActive)
+                AskOverlay.FocusPanel();
+            return false;
+        }
+        // the palette is modal for the keyboard; its close returns focus to the accepted pane
+        if (AnyPaletteOpen || KeybindingsOverlay.IsOpen)
+            return false;
+        var ran = false;
+        _terminalFocus.Request(_windowIsActive, () =>
+            {
+                focus();
+                ran = true;
+            },
+            modalOpen: UiAutoFollowSuppressed
+                || !WindowsTaskbarFlash.IsForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)));
+        return ran;
     }
 
     // MARK: - sidebar divider drag (persist on release, clamp 160…560 in the controller)
@@ -2054,7 +2078,8 @@ public sealed partial class MainWindow : Window
                 done.SetResult(OverlayHtmlError.NotRealized);
             return done.Task;
         };
-        // a strip click hands the keys back to the terminal: the page takes them only when clicked
+        // a strip click hands the keys back to the terminal: the page takes them only when clicked. The page
+        // of a page companion keeps them, since its row has no terminal
         HtmlOverlayPanel.NavigateRequested += (id, navigation) =>
         {
             registry.Navigate(id, navigation);
@@ -2081,7 +2106,12 @@ public sealed partial class MainWindow : Window
         };
         HtmlOverlayPanel.CloseRequested += id =>
         {
-            ObserveTaskFault(host.StoreCoordinator.MutateAsync(store => store.CloseHtmlOverlay(id)), "HTML page close failed");
+            // a page companion is its page, so it closes as its row does, with the confirmation and the undo
+            if (_selection.IsPage && _selection.HtmlOverlay?.Id == id && _selection.SessionId is { } companion
+                && _sidebar is { } sidebar)
+                ObserveTaskFault(sidebar.CloseSessionsAsync([companion], CurrentSidebarCloseOptions()), "Page companion close failed");
+            else
+                ObserveTaskFault(host.StoreCoordinator.MutateAsync(store => store.CloseHtmlOverlay(id)), "HTML page close failed");
             FocusActiveTerminal();
         };
         HtmlOverlayPanel.StripPressed += FocusActiveTerminal;
@@ -2148,8 +2178,8 @@ public sealed partial class MainWindow : Window
     });
 
     /// <summary>Shows the selected session's pages: the page in its overlay slot, unless the dashboard or
-    /// a zoomed pane covers the slot, and the pages on its panes. A page never takes the keyboard by
-    /// itself; a click in it does.</summary>
+    /// a zoomed pane covers the slot, and the pages on its panes. A page over a terminal never takes the
+    /// keyboard by itself; a click in it does. The page of a page companion takes it when it shows.</summary>
     private void PresentHtmlOverlay(LiveSelectionSnapshot snapshot)
     {
         if (_htmlPages is not { } registry) return;
@@ -2171,7 +2201,8 @@ public sealed partial class MainWindow : Window
             var live = registry.Existing(overlay.Id);
             HtmlOverlayPanel.Present(overlay.Id, HtmlStrip(overlay, live),
                 HtmlPageTheme.From(_rendererSettings, snapshot.OverlayBackgroundColor), snapshot.OverlaySizePercent,
-                new OverlayPointSize(snapshot.OverlayWidth, snapshot.OverlayHeight), overlay.Chrome);
+                new OverlayPointSize(snapshot.OverlayWidth, snapshot.OverlayHeight), overlay.Chrome,
+                canHide: !snapshot.IsPage);
             if (live is not null)
                 live.SetOnScreen(true);
             else
@@ -2180,6 +2211,9 @@ public sealed partial class MainWindow : Window
         }
         PresentPanePages(registry, snapshot);
         if (focused is { } focusedPage && !HtmlOverlayPanel.IsOnScreen(focusedPage)) FocusActiveTerminal();
+        // a page that is still opening gets the keyboard from RealizeHtmlPageAsync
+        else if (ShownRowPage is { } rowPage && rowPage != previous)
+            FocusActiveTerminal();
     }
 
     // the window draws a floating session page, so the terminal page has to be told to mute under it
@@ -2264,6 +2298,8 @@ public sealed partial class MainWindow : Window
         page.Changed += () => UpdateHtmlStrip(page);
         page.SetOnScreen(HtmlOverlayPanel.IsOnScreen(page.Id));
         UpdateHtmlStrip(page);
+        if (ShownRowPage == page.Id)
+            FocusActiveTerminal();
     }
 
     // the shown overlay's copy gives the strip its target; the live page gives its load state
@@ -3832,14 +3868,14 @@ public sealed partial class MainWindow : Window
         DividerAfterA.Visibility = VisibleIf(dividers.AfterA);
 
         ScratchButton.Visibility = VisibleIf(showScratch);
-        ScratchButton.IsEnabled = state.HasActiveSession;
+        ScratchButton.IsEnabled = state.HasActiveTerminal;
         ScratchFill.Visibility = VisibleIf(state.ScratchActive);
         ToolTipService.SetToolTip(ScratchButton, WindowsShortcutText.Hint(
             state.ScratchActive ? "Hide scratch terminal" : "Show scratch terminal",
             _keymap, BuiltinAction.ToggleScratch));
 
         SplitButton.Visibility = VisibleIf(showSplit);
-        SplitButton.IsEnabled = state.HasActiveSession;
+        SplitButton.IsEnabled = state.HasActiveTerminal;
         var horizontalSplit = state.SplitAxis == SplitAxis.TopBottom;
         SplitLeftFill.Visibility = VisibleIf(!horizontalSplit && state.Split is TitleBarSplit.Both or TitleBarSplit.Left);
         SplitRightFill.Visibility = VisibleIf(!horizontalSplit && state.Split is TitleBarSplit.Both or TitleBarSplit.Right);

@@ -657,6 +657,25 @@ public sealed partial class HeadlessControlActions : IControlActions
         });
     }
 
+    public ControlResponse CreatePageCompanion(string? target, string? window, ControlSessionOverlayOpenOptions options)
+    {
+        return ResolveSession(target, window, (store, id) =>
+        {
+            if (options.Page is not { } source) return Err(OverlayHtmlError.CompanionNeedsPage);
+            if (PersistentStoreFailure(options) is { } storeFailure)
+                return Err("session.companion.page: " + storeFailure);
+            var overlay = HtmlPage(source, options);
+            if (store.AddPageCompanion(id, overlay, select: options.Follow, backgroundColor: options.BackgroundColor)
+                is not { ParentId: { } parentId } page)
+                return Err("could not create page companion");
+            return new ControlResponse
+            {
+                Ok = true,
+                Result = new ControlResult { Id = Uuid(page.Id), PageId = Uuid(overlay.Id), Parent = Uuid(parentId) },
+            };
+        });
+    }
+
     public ControlResponse SetSessionExpansion(string? target, string? window, bool expanded)
     {
         return ResolveSession(target, window, (store, id) =>
@@ -2108,9 +2127,7 @@ public sealed partial class HeadlessControlActions : IControlActions
             if (options.Page is HtmlSource.Markdown markdown && !MarkdownProbe.Check(markdown.Path, out var refusal))
                 return Err("session.overlay.open: " + refusal);
             // the reason a saved store cannot be used reaches the caller before the page is accepted
-            if (options.Persistent
-                && (PersistentBrowser is { } browser ? browser.Failure() : OverlayHtmlError.PersistentUnavailable)
-                    is { } storeFailure)
+            if (PersistentStoreFailure(options) is { } storeFailure)
                 return Err("session.overlay.open: " + storeFailure);
             if (options.Page is { } source)
                 return OpenHtmlPage(store, id, source, options);
@@ -2135,14 +2152,20 @@ public sealed partial class HeadlessControlActions : IControlActions
         });
     }
 
+    private string? PersistentStoreFailure(ControlSessionOverlayOpenOptions options) =>
+        !options.Persistent ? null
+        : PersistentBrowser is { } browser ? browser.Failure() : OverlayHtmlError.PersistentUnavailable;
+
+    private static HtmlOverlay HtmlPage(HtmlSource source, ControlSessionOverlayOpenOptions options) => new(source)
+    {
+        Navigation = options.Navigation, Javascript = options.Javascript, Browse = options.Browse,
+        Persistent = options.Persistent, Chromeless = options.Chromeless,
+    };
+
     private static ControlResponse OpenHtmlPage(AppStore store, Guid id, HtmlSource source,
                                                 ControlSessionOverlayOpenOptions options)
     {
-        var page = new HtmlOverlay(source)
-        {
-            Navigation = options.Navigation, Javascript = options.Javascript, Browse = options.Browse,
-            Persistent = options.Persistent, Chromeless = options.Chromeless,
-        };
+        var page = HtmlPage(source, options);
         if (store.OpenHtmlOverlay(id, page, options.SizePercent, options.Points, options.BackgroundColor, options.Pane)
             is { } failure)
             return Err(failure.Message(options.Pane));

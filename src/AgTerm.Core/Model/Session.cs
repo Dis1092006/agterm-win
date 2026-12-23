@@ -46,6 +46,9 @@ public interface IRealizableSurface
     bool IsRealized { get; }
 }
 
+/// <summary>What a session's row shows: a terminal, or one page with no shell under it.</summary>
+public enum SessionContent { Terminal, Page }
+
 /// <summary>
 /// One shell session: a sidebar row owning a main pane, an optional split pane, an ephemeral
 /// scratch shell, and an ephemeral overlay. Pure model state — surfaces are opaque host handles.
@@ -53,14 +56,23 @@ public interface IRealizableSurface
 /// </summary>
 public sealed partial class Session
 {
-    public Session(string initialCwd, Guid? id = null, string? customName = null)
+    public Session(string initialCwd, Guid? id = null, string? customName = null,
+                   SessionContent content = SessionContent.Terminal)
     {
+        Content = content;
         Id = id ?? Guid.NewGuid();
         InitialCwd = initialCwd;
         CustomName = customName;
     }
 
     public Guid Id { get; }
+
+    /// <summary>What the row shows. Set at creation, because adding a session saves the store at once
+    /// and a page must stay out of that save.</summary>
+    public SessionContent Content { get; }
+
+    /// <summary>Whether the session is saved at quit and archived in Recent Closed: a page companion is not.</summary>
+    public bool IsPersistable => Content == SessionContent.Terminal;
 
     /// <summary>Manual rename; wins in DisplayName. A blank rename is stored as null.</summary>
     public string? CustomName { get; set; }
@@ -405,7 +417,8 @@ public sealed partial class Session
 
     /// <summary>Whether the detail area lays this pane out now: both panes while the split is
     /// shown, else the focused one.</summary>
-    public bool RendersPane(OverlayPane pane) => IsSplit || pane == FocusedPane;
+    public bool RendersPane(OverlayPane pane) =>
+        Content == SessionContent.Terminal && (IsSplit || pane == FocusedPane);
 
     /// <summary>The session's pending terminal question, independent of the overlay slot.
     /// AppStore owns every change, so the registry retains the outcome before the slot clears.</summary>
@@ -454,7 +467,8 @@ public sealed partial class Session
     public HudSessionMetrics? HudMetrics { get; internal set; }
 
     /// <summary>
-    /// The sidebar label: a non-blank CustomName wins; otherwise the non-blank terminal title of the
+    /// The sidebar label: a non-blank CustomName wins; then, for a page companion, the page's file name
+    /// or origin; otherwise the non-blank terminal title of the
     /// focused pane; otherwise the basename of the focused pane's cwd. Both name sources are trimmed,
     /// so a whitespace-only value falls through. Basename pins: root "/" → "/"; a trailing slash is
     /// ignored ("/a/b/" → "b"); an empty path → "~".
@@ -464,6 +478,7 @@ public sealed partial class Session
         get
         {
             if (TrimmedOrNull(CustomName) is { } custom) return custom;
+            if (Content == SessionContent.Page && TrimmedOrNull(HtmlOverlay?.Identity) is { } page) return page;
             if (TrimmedOrNull(FocusedOscTitle) is { } title) return title;
             var path = FocusedCwd;
             return path.Length == 0 ? "~" : LastPathComponent(path);

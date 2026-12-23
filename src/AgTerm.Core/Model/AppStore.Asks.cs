@@ -16,7 +16,7 @@ public sealed partial class AppStore
     public bool OpenAsk(Guid sessionId, PendingAsk ask, Guid? paneIdentity, Guid windowId)
     {
         ArgumentNullException.ThrowIfNull(ask);
-        if (SessionWithId(sessionId) is not { } session || session.AskPending is not null) return false;
+        if (SessionWithId(sessionId) is not { Content: SessionContent.Terminal, AskPending: null } session) return false;
         if (!Asks.Register(ask.Id, new AskOwner.Session(sessionId, windowId))) return false;
         session.AskPending = ask;
         session.AskDraft = new AskDraft(ask.Form);

@@ -437,6 +437,8 @@ public sealed partial class AppStore
     public bool ResizeOverlay(Guid sessionId, int? sizePercent, OverlayPointSize points = default)
     {
         if (SessionWithId(sessionId) is not { } session || !session.OverlayActive) return false;
+        // a page companion's page is the row, so it stays full size
+        if (session.Content == SessionContent.Page && sizePercent is not null) return false;
         session.OverlaySizePercent = sizePercent is { } percent ? Math.Min(100, Math.Max(1, percent)) : null;
         session.OverlayPoints = sizePercent is null ? default : points;
         NotifySidebar();
@@ -452,8 +454,7 @@ public sealed partial class AppStore
         if (!session.OverlayActive) return OverlayPointResizeFailure.NoOverlay;
         if (sizePercent is not null)
         {
-            ResizeOverlay(sessionId, sizePercent, points);
-            return null;
+            return ResizeOverlay(sessionId, sizePercent, points) ? null : OverlayPointResizeFailure.NotFloating;
         }
         if (session.OverlaySizePercent is null) return OverlayPointResizeFailure.NotFloating;
         session.OverlayPoints = session.OverlayPoints.Merging(points);
@@ -474,6 +475,12 @@ public sealed partial class AppStore
     public bool CloseOverlay(Guid sessionId)
     {
         if (SessionWithId(sessionId) is not { } session || !session.OverlayActive) return false;
+        // a page companion is its page: every way the page closes ends the row, which releases the page once
+        if (session is { Content: SessionContent.Page, HtmlOverlay: not null })
+        {
+            CloseSession(sessionId);
+            return true;
+        }
         if (session.OverlayExitCode is null &&
             session.OverlaySurface is ICompletedExitCodeSurface { CompletedExitCode: { } exitCode })
         {

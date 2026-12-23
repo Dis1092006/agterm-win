@@ -34,12 +34,13 @@ public sealed partial class Session
         pane is { } p ? PaneOverlay(p)?.Hidden ?? false : OverlayHidden;
 
     /// <summary>The slots pane scopes that hold a program or page, null standing for the session-wide
-    /// slot; every slot of the session for a null pane. A HUD holds nothing that can be hidden.</summary>
+    /// slot; every slot of the session for a null pane. A HUD holds nothing that can be hidden, and a page
+    /// companion's page is the row itself.</summary>
     public IReadOnlyList<OverlayPane?> HideableOverlaySlots(OverlayPane? pane)
     {
         if (pane is { } p) return PaneOverlay(p) is null ? [] : [p];
         var slots = new List<OverlayPane?>();
-        if (CoverOverlayActive) slots.Add(null);
+        if (CoverOverlayActive && Content == SessionContent.Terminal) slots.Add(null);
         foreach (var open in OpenPaneOverlays) slots.Add(open);
         return slots;
     }

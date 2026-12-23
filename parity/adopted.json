@@ -47,7 +47,8 @@
     { "wire": "session.overlay.text", "upstream": "85a07bbf" },
     { "wire": "session.companion.new", "upstream": "ae558e69" },
     { "wire": "session.collapse", "upstream": "ae558e69" },
-    { "wire": "session.expand", "upstream": "ae558e69" }
+    { "wire": "session.expand", "upstream": "ae558e69" },
+    { "wire": "session.companion.page", "upstream": "ae558e69" }
   ],
   "args": [
     { "name": "items", "upstream": "6b6323ed" },
@@ -160,7 +161,8 @@
     { "name": "paneBackgrounds", "upstream": "72c1efdf" },
     { "name": "paneOverlays", "upstream": "4b161c90" },
     { "name": "parent", "upstream": "ae558e69" },
-    { "name": "collapsed", "upstream": "ae558e69" }
+    { "name": "collapsed", "upstream": "ae558e69" },
+    { "name": "content", "upstream": "ae558e69" }
   ],
   "workspaceNode": [
     { "name": "tint", "upstream": "f3fea57b" },

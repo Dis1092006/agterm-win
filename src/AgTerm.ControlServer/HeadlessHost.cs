@@ -326,7 +326,7 @@ public sealed class HeadlessHost : IDisposable
     {
         lock (_gate)
         {
-            var response = _dispatcher.Dispatch(request).GetAwaiter().GetResult();
+            var response = Actions.PageCompanionRefusal(request) ?? _dispatcher.Dispatch(request).GetAwaiter().GetResult();
             Actions.ReconcileAskAnchor();
             return Task.FromResult(response);
         }
@@ -341,7 +341,7 @@ public sealed class HeadlessHost : IDisposable
         ControlResponse? response;
         lock (_gate)
         {
-            response = _dispatcher.Dispatch(request).GetAwaiter().GetResult();
+            response = Actions.PageCompanionRefusal(request) ?? _dispatcher.Dispatch(request).GetAwaiter().GetResult();
             Actions.ReconcileAskAnchor();
         }
 

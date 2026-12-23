@@ -25,7 +25,7 @@ public sealed partial class AppStore
         var seen = new HashSet<DashboardMember>();
         foreach (var target in targets)
         {
-            if (SessionWithId(target.Session) is not { } session) continue;
+            if (SessionWithId(target.Session) is not { Content: SessionContent.Terminal } session) continue;
             var cells = new List<DashboardMember> { new(target.Session, target.Pane ?? TerminalZoomSurface.Primary) };
             if (target.Pane is null && session.HasSplit)
                 cells.Add(new DashboardMember(target.Session, TerminalZoomSurface.Split));

@@ -178,9 +178,9 @@ public sealed class SidebarRowNestingSourceTests
     }
 
     [Fact]
-    public void The_session_icon_shape_follows_the_split_and_its_axis()
+    public void The_session_icon_shape_follows_the_split_its_axis_and_a_page()
     {
-        Assert.Contains("SidebarSessionIcon.PathData(_row.HasSplit, _row.SplitAxis)",
+        Assert.Contains("SidebarSessionIcon.PathData(_row.HasSplit, _row.SplitAxis, _row.IsPage)",
             Between(Source("SidebarRowViewModel.cs"), "public string IconData =>", ";"), StringComparison.Ordinal);
     }
 

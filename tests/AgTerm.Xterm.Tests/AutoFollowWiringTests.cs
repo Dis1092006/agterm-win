@@ -21,15 +21,15 @@ public sealed class AutoFollowWiringTests
         accepted = accepted[..accepted.IndexOf("\n    }", StringComparison.Ordinal)];
         Assert.Contains("FocusActiveTerminal();", accepted);
         Assert.DoesNotContain("if (_windowIsActive", accepted);
-        var focus = source[source.IndexOf("private void FocusTerminal(", StringComparison.Ordinal)..];
+        var focus = source[source.IndexOf("private bool RequestKeyboard(", StringComparison.Ordinal)..];
         focus = focus[..focus.IndexOf("\n    }", StringComparison.Ordinal)];
         Assert.Contains("modalOpen: UiAutoFollowSuppressed", focus);
         Assert.Contains("WindowsTaskbarFlash.IsForegroundWindow(", focus);
-        Assert.Contains("if (!foreground) return;", focus);
-        var defer = focus.IndexOf("_terminalFocus.Request(", StringComparison.Ordinal);
-        var guard = focus.IndexOf("if (!_windowIsActive || UiAutoFollowSuppressed) return;", StringComparison.Ordinal);
-        var chromium = focus.IndexOf("surface.Pane.Terminal.FocusAsync()", StringComparison.Ordinal);
-        Assert.True(defer >= 0 && guard > defer && chromium > guard);
+        Assert.Contains("_terminalFocus.Request(_windowIsActive,", focus);
+        var terminal = source[source.IndexOf("private void FocusTerminal(", StringComparison.Ordinal)..];
+        var guard = terminal.IndexOf("if (!RequestKeyboard(() => TerminalView.Focus(FocusState.Programmatic))) return;", StringComparison.Ordinal);
+        var chromium = terminal.IndexOf("surface.Pane.Terminal.FocusAsync()", StringComparison.Ordinal);
+        Assert.True(guard >= 0 && chromium > guard);
         Assert.Contains("DispatcherQueue.TryEnqueue(RestorePendingTerminalFocus)", source);
     }
 

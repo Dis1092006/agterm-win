@@ -115,21 +115,8 @@ internal static class SessionCommands
                 throw new CliValidationException("--wait requires --command");
         }
 
-        /// <summary>An app from before companions refuses the command by name, so that answer is
-        /// replaced with one that says what to do about it.</summary>
-        public int Execute(CliEnvironment env)
-        {
-            if (Parent is null) return this.DefaultRun(env);
-            var request = MakeRequest();
-            var reply = env.Send(Options.PipeName(env.GetEnv), request);
-            if (!Options.Json && reply.Response.RefusesUnknown(request.Cmd))
-            {
-                env.Error.WriteLine("error: the running app is too old for companions");
-                return 1;
-            }
-            ClientOutput.PrintResponse(env, reply, Options.Json, EchoesResultId);
-            return reply.Response.Ok ? 0 : 1;
-        }
+        public int Execute(CliEnvironment env) =>
+            Parent is null ? this.DefaultRun(env) : CompanionRequest.Run(env, Options, MakeRequest());
 
         public ControlRequest MakeRequest() => Parent is { } parent
             ? new ControlRequest
@@ -1963,6 +1950,7 @@ internal static class SessionCommands
             public string? Cwd { get; init; }
             public bool Wait { get; init; }
             public bool Block { get; init; }
+            public bool Companion { get; init; }
             public bool Follow { get; init; }
             public int? SizePercent { get; init; }
             public int? Width { get; init; }
@@ -1977,14 +1965,18 @@ internal static class SessionCommands
             // so it's a clean usage error and is unit-testable without a socket.
             public void Validate()
             {
+                if (Companion && Html is null && Url is null)
+                    throw new CliValidationException("--companion requires --html or --url");
+                if (Companion && (Pane is not null || SizePercent is not null || Width is not null || Height is not null))
+                    throw new CliValidationException("--companion is full size: it takes no --pane, --size-percent, --width or --height");
                 if (Block && Wait)
                     throw new CliValidationException("--block cannot be combined with --wait");
                 if (new[] { Command, Html, Url, Image, Markdown }.Count(value => value is not null) != 1)
                     throw new CliValidationException("provide exactly one of COMMAND, --html, --url, --image or --markdown");
                 if (Image is not null && (Block || Wait || Navigation || Javascript || Chromeless || Persistent || Browse || Cwd is not null))
-                    throw new CliValidationException("--image takes no --block, --wait, --navigation, --js, --chromeless, --persistent, --browse or --cwd");
+                    throw new CliValidationException("--image takes no --companion, --block, --wait, --navigation, --js, --chromeless, --persistent, --browse or --cwd");
                 if (Markdown is not null && (Block || Wait || Navigation || Javascript || Chromeless || Persistent || Browse || Cwd is not null))
-                    throw new CliValidationException("--markdown takes no --block, --wait, --navigation, --js, --chromeless, --persistent, --browse or --cwd");
+                    throw new CliValidationException("--markdown takes no --companion, --block, --wait, --navigation, --js, --chromeless, --persistent, --browse or --cwd");
                 if (Command is null && (Wait || (Url is not null && Block)))
                     throw new CliValidationException("a page takes no --wait, and a --url page no --block");
                 if (Navigation && Command is not null)
@@ -2022,7 +2014,7 @@ internal static class SessionCommands
             // the app never learns the caller's directory, so a page and its grant go absolute here
             public ControlRequest MakeRequest() => new()
             {
-                Cmd = WireCommand.SessionOverlayOpen,
+                Cmd = Companion ? WireCommand.SessionCompanionPage : WireCommand.SessionOverlayOpen,
                 Target = Target.Target,
                 Args = Client.WithWindow(new ControlArgs
                 {
@@ -2045,6 +2037,7 @@ internal static class SessionCommands
 
             public int Execute(CliEnvironment env)
             {
+                if (Companion && !Block) return CompanionRequest.Run(env, Options, MakeRequest());
                 if (!Block) return this.DefaultRun(env);
                 if (Html is not null) return HtmlPageRunner.Block(env, Options, MakeRequest());
                 var pipeName = Options.PipeName(env.GetEnv);
@@ -2534,6 +2527,11 @@ internal static class SessionCommands
                 + "program's own output file). With --html, wait for the page to submit or close, print its outcome JSON, and "
                 + "exit 0 when submitted, 2 when dismissed, 1 on error.",
         };
+        var companion = new Option<bool>("--companion")
+        {
+            Description = "Open the --html/--url page as a page companion under the target session: a sidebar row of its own, "
+                + "full size, that closes with its page. Refuses --pane, --size-percent, --width and --height.",
+        };
         var follow = new Option<bool>("--follow")
         {
             Description = "Select (switch to) the target session after opening the overlay (default: open without switching).",
@@ -2569,6 +2567,7 @@ internal static class SessionCommands
         cmd.Options.Add(cwd);
         cmd.Options.Add(wait);
         cmd.Options.Add(block);
+        cmd.Options.Add(companion);
         cmd.Options.Add(follow);
         cmd.Options.Add(sizePercent);
         cmd.Options.Add(width);
@@ -2592,6 +2591,7 @@ internal static class SessionCommands
             Cwd = result.GetValue(cwd),
             Wait = result.GetValue(wait),
             Block = result.GetValue(block),
+            Companion = result.GetValue(companion),
             Follow = result.GetValue(follow),
             SizePercent = result.GetValue(sizePercent),
             Width = result.GetValue(width),

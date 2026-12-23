@@ -499,7 +499,7 @@ public sealed class PaletteViewSourceTests
         var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "AgTerm.App", "MainWindow.xaml.cs"));
 
         Assert.Matches(
-            @"private void FocusTerminal\(string paneId\)\s*\{\s*if \(_applicationHost\.Quick\.HoldsKey\) return;\s*if \(AskOverlay\.IsOpen\)\s*\{[^}]*\}\s*(//[^\r\n]*\s*)*if \(AnyPaletteOpen \|\| KeybindingsOverlay\.IsOpen\)\s*return;\s*_terminalFocus\.Request\(",
+            @"private bool RequestKeyboard\(Action focus\)\s*\{\s*if \(_applicationHost\.Quick\.HoldsKey\) return false;\s*if \(AskOverlay\.IsOpen\)\s*\{[^}]*\}\s*(//[^\r\n]*\s*)*if \(AnyPaletteOpen \|\| KeybindingsOverlay\.IsOpen\)\s*return false;\s*var ran = false;\s*_terminalFocus\.Request\(",
             source);
     }
 

@@ -45,14 +45,34 @@ public sealed partial class AppStore
     /// sibling, because groups are one level deep. Null when no session has the id.</summary>
     public Session? AddCompanion(Guid targetId, CompanionOptions? options = null)
     {
+        if (CompanionSlot(targetId) is not { } slot) return null;
+        options ??= new CompanionOptions();
+        return AddSession(slot.Workspace, options.Cwd ?? slot.Parent.FocusedCwd, options.Command, options.Name,
+            options.Wait, at: slot.Index, select: options.Select, tint: options.Tint, parentId: slot.Parent.Id);
+    }
+
+    /// <summary>Creates a page companion showing overlay full size, with no shell under it. Null when no
+    /// session has the id; a page the slot refuses removes the row again.</summary>
+    public Session? AddPageCompanion(Guid targetId, HtmlOverlay overlay, string? name = null, bool select = true,
+                                     string? backgroundColor = null)
+    {
+        if (CompanionSlot(targetId) is not { } slot
+            || AddSession(slot.Workspace, slot.Parent.FocusedCwd, name: name, at: slot.Index, select: select,
+                parentId: slot.Parent.Id, content: SessionContent.Page) is not { } page)
+            return null;
+        if (OpenHtmlOverlay(page.Id, overlay, sizePercent: null, backgroundColor: backgroundColor) is null) return page;
+        CloseSession(page.Id);
+        return null;
+    }
+
+    /// <summary>Where a new companion of the target goes: after the last companion of its parent.</summary>
+    private (Guid Workspace, Session Parent, int Index)? CompanionSlot(Guid targetId)
+    {
         if (SessionWithId(targetId) is not { } target) return null;
         var parent = ParentOf(target) ?? target;
         if (LocationOfSession(parent.Id) is not { } location) return null;
         var workspace = Workspaces[location.WorkspaceIndex];
-        options ??= new CompanionOptions();
-        return AddSession(workspace.Id, options.Cwd ?? parent.FocusedCwd, options.Command, options.Name,
-            options.Wait, at: GroupEnd(location.SessionIndex, workspace.Sessions), select: options.Select,
-            tint: options.Tint, parentId: parent.Id);
+        return (workspace.Id, parent, GroupEnd(location.SessionIndex, workspace.Sessions));
     }
 
     /// <summary>Folds or unfolds a parent's companions. False when the session is unknown or has none.</summary>

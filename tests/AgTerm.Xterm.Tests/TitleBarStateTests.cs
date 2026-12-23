@@ -55,6 +55,23 @@ public sealed class TitleBarStateTests
         Assert.Equal("", TitleBarText.Subtitle(null, null, settings));
     }
 
+    // a page companion has no pane to split or cover, and its page cannot be hidden
+    [Fact]
+    public void A_page_companion_offers_no_terminal_buttons()
+    {
+        var parent = Add(@"C:\main");
+        Assert.True(TitleBarState.Project(_store).HasActiveTerminal);
+
+        var page = _store.AddPageCompanion(parent.Id, new HtmlOverlay(new HtmlSource.File(@"C:\tmp\x.html", null)))!;
+        Assert.Equal(page.Id, _store.SelectedSessionId);
+
+        var state = TitleBarState.Project(_store);
+        Assert.True(state.HasActiveSession);
+        Assert.False(state.HasActiveTerminal);
+        Assert.Equal(TitleBarOverlay.None, state.Overlay);
+        Assert.False(TitleBarState.Project(TestStores.Scratch()).HasActiveTerminal);
+    }
+
     [Fact]
     public void Context_follows_the_active_session()
     {

@@ -131,6 +131,8 @@ when none reported; distinct from `name`, the derived sidebar label), `active` (
 `parent` (a companion's parent session id, the read side of `session new --parent`; omitted for a
 top-level session), `collapsed` (true only for a parent whose companions are folded, the read side of
 `session collapse`/`expand`; omitted otherwise),
+`content` (`"page"` for a page companion, the read side of `session overlay open --companion`; omitted for a
+terminal session),
 `split` (split shown), `hasSplit` (whether a second pane exists at all, shown or hidden; omitted when there
 is none — read THIS to decide whether a session has a split, because a hidden split reports `split: false`
 while its pane stays alive, and it is present exactly when `splitRatio`/`splitFocused` can be),
@@ -349,6 +351,8 @@ All are read-only projections of GUI state.
   In the sidebar tree a companion row nests one level under its parent. The palettes, the session switcher
   and the flagged view label it `parent › name`. The user creates one with New Companion in the session's
   row menu, or from the command palette (the action `new_companion`, for the active session).
+  A page companion shows an HTML page instead of a terminal and never starts a shell; it is created with
+  `session overlay open --html|--url --companion`.
 - `session collapse [--target] [--window W]` — fold a parent's companions; returns the session id. Wire:
   `session.collapse`. Saved across a restart. A session without companions errors
   `session has no companions`. Read-back: the tree session node's `collapsed`. The sidebar hides
@@ -894,7 +898,7 @@ All are read-only projections of GUI state.
   directory. Without a size the panel takes the picture's shape: its natural size on this display, scaled
   up to 240 points wide when narrower and down to fit 80% of the session when larger, the picture filling
   it. A later resize replaces that size. The page embeds the file: no script, no other file access. It
-  takes no `COMMAND`, `--html`, `--url`, `--wait`, `--block`, `--navigation`, `--js`, `--chromeless`, `--browse` or `--cwd`. The file
+  takes no `COMMAND`, `--html`, `--url`, `--wait`, `--block`, `--companion`, `--navigation`, `--js`, `--chromeless`, `--browse` or `--cwd`. The file
   is read when the command runs, so one on slow or network storage holds the reply until it is read.
   Everything else is as for `--html`: the result, the slot, `reload` (which reads the file again) and
   `htmlOverlays` on `tree`, where the page shows as `image` (the absolute path) instead of `file` and
@@ -916,7 +920,7 @@ All are read-only projections of GUI state.
   resolved first; any other picture, and any past the first 256, shows its alt text and nothing is fetched.
   Raw HTML stays text and the page runs no script of its own; a web link opens in the browser after the
   confirmation, a `#heading` link scrolls, any other link is plain text. It takes no `COMMAND`, `--html`,
-  `--url`, `--image`, `--wait`, `--block`, `--navigation`, `--js`, `--chromeless`, `--browse` or `--cwd`, so its strip shows only the
+  `--url`, `--image`, `--wait`, `--block`, `--companion`, `--navigation`, `--js`, `--chromeless`, `--browse` or `--cwd`, so its strip shows only the
   file name, Hide and Close. The file is checked when the command runs and read when the page loads.
   Everything else is as for `--html`: the result, the slot, `reload` (which reads the file again) and
   `htmlOverlays` on `tree`, where the page shows as `markdown` (the absolute path) instead of `file` and
@@ -928,6 +932,32 @@ All are read-only projections of GUI state.
   followed by `unreadable markdown file: <path>` (not a regular readable file) or
   `markdown file too large (over 4 MB): <path>`. A file that is not UTF-8 text opens and fails with
   `not a UTF-8 text file: <path>`.
+- `session overlay open --html FILE|--url URL --companion [page flags] [--follow] [--target] [--window W]`
+  — open the page as a page companion of the target instead of in its overlay slot: a companion session
+  (see `session new --parent`) that shows the page and never starts a shell. Its row sits under the parent,
+  labelled with the page's file name or origin (a rename wins), with a page icon. The page flags of
+  `--html` and `--url` apply (`--navigation`, `--chromeless`, `--js`, `--persistent`, `--browse`,
+  `--background-color`, `--cwd` for `--html`); `--follow` selects the new row. `--companion` requires
+  `--html` or `--url` and refuses `--pane`, `--size-percent`, `--width` and `--height`; an `--html` companion
+  takes `--block`, which waits on the page's outcome as for any page. Wire: `session.companion.page`, with
+  the parent as target (a companion target means its parent); the parent's own overlay slot is never
+  touched. Returns `result.id` (the new companion; the human output prints it), `result.parent`, and
+  `result.pageID` for `session overlay result --page`. Against an app too old for companions the CLI prints
+  `error: the running app is too old for companions` and exits 1, with nothing created.
+  Unlike a page in the overlay slot, the page takes the keyboard when the user selects its row.
+  The page and the row end together: when the page closes itself (`window.close()`, a submit) or
+  `session overlay close` runs on it, the row closes at once. The strip's Close button and Alt+W close it like
+  any session, with the close confirmation setting and the grace-period undo. A page companion is never
+  saved: it is gone after a restart and is not in Recent Closed, so recreate it from an `on app.launched`
+  hook. `session overlay hide`/`toggle` answer `no overlay`, `show` succeeds and changes nothing,
+  and the strip has no Hide button. Terminal commands and anything that would cover, float or replace the
+  page are refused with `<cmd>: not available on a page companion`: `session.type`, `.text`, `.copy`,
+  `.paste`, `.selectall`, `.search`, `.background`, `.swap`, `.focus`, `.resize`, `.split`,
+  `.split.close`, `.scratch`, `.restore`, `session.overlay.open`, `session.hud.open`, a floating
+  `session.overlay.resize`, a terminal-style `ask.open` (the default), and `surface.zoom`/`surface.cursor` aimed at
+  the page explicitly. Close, rename, flag, tint, status, notify, and the page's own reload, navigate,
+  result and submit keep working. The dashboard leaves page companions out. Read it back as the tree node's
+  `content`.
 - `session overlay reload [--current] [--pane left|right] [--target] [--window W]` — reload the page in the
   overlay slot: the file it opened with, or with `--current` the page shown now. Wire:
   `session.overlay.reload` (`current`). Returns the session id. `--pane` reloads the page on that pane.

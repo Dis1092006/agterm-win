@@ -90,6 +90,11 @@ public sealed partial class HtmlPageFrame : UserControl
         return null;
     }
 
+    public void FocusPage(Guid id)
+    {
+        if (_controls.TryGetValue(id, out var control)) control.Focus(FocusState.Programmatic);
+    }
+
     /// <summary>Shows page id. wash is the opacity of the theme-colored wash over the frame; 0 draws none.</summary>
     public void Show(Guid id, HtmlOverlayStrip strip, HtmlOverlayTheme theme, double wash = 0)
     {

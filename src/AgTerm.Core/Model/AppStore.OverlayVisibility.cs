@@ -27,9 +27,11 @@ public sealed partial class AppStore
         return SetOverlaysHidden(sessionId, pane, hidden: session.AnyOverlayShown(pane));
     }
 
-    /// <summary>Runs a control mode against the scoped overlays.</summary>
+    /// <summary>Runs a control mode against the scoped overlays. A page companion's page is always shown,
+    /// so asking to show it succeeds.</summary>
     public OverlayVisibilityFailure? ApplyOverlayVisibility(Guid sessionId, OverlayPane? pane, OverlayVisibilityMode mode) =>
-        mode switch
+        mode == OverlayVisibilityMode.Show && pane is null
+        && SessionWithId(sessionId)?.Content == SessionContent.Page ? null : mode switch
         {
             OverlayVisibilityMode.Hide => SetOverlaysHidden(sessionId, pane, hidden: true),
             OverlayVisibilityMode.Show => SetOverlaysHidden(sessionId, pane, hidden: false),

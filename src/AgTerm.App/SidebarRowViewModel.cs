@@ -314,8 +314,8 @@ public sealed class SidebarRowViewModel : INotifyPropertyChanged
         IsWorkspace && _row.Focused ? Visibility.Visible : Visibility.Collapsed;
 
     // session base icon: upstream's terminal / rectangle.split.2x1 / rectangle.split.1x2 by the split
-    // and its axis, filled when flagged (+.fill), drawn as Path so no icon-font gamble
-    public string IconData => PathMarkup.OrEmpty(SidebarSessionIcon.PathData(_row.HasSplit, _row.SplitAxis));
+    // and its axis, or list.bullet.rectangle for a page companion, filled when flagged (+.fill), drawn as Path so no icon-font gamble
+    public string IconData => PathMarkup.OrEmpty(SidebarSessionIcon.PathData(_row.HasSplit, _row.SplitAxis, _row.IsPage));
 
     /// <summary>The fill of a flagged default row's icon. The sidebar shares one brush in the theme
     /// foreground across its rows and recolors it with the theme.</summary>

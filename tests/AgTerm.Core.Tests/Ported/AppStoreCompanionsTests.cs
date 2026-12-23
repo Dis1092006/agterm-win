@@ -1,9 +1,10 @@
 using AgTerm.Core.Model;
+using AgTerm.Core.Protocol;
 
 namespace AgTerm.Core.Tests.Ported;
 
-/// <summary>Ported from agtermCore AppStoreCompanionsTests.swift (remote, page and
-/// duplicate-as-companion cases left out: the port has none of them).</summary>
+/// <summary>Ported from agtermCore AppStoreCompanionsTests.swift (remote and duplicate-as-companion
+/// cases left out: the port has none of them).</summary>
 public class AppStoreCompanionsTests
 {
     private const double Grace = 60;
@@ -568,5 +569,192 @@ public class AppStoreCompanionsTests
 
         store.CloseSession(parent.Id);
         Assert.False(store.RestoreRecentClosed(item));
+    }
+
+    // MARK: - page companions
+
+    private static PendingAsk Ask => new("ask-1", "t", null, [], null, null, ControlAskStyle.Terminal,
+        ControlAskAlignment.Right, null);
+
+    private static HtmlOverlay Page(string path = "/tmp/p.html") => new(new HtmlSource.File(path, null));
+
+    [Fact]
+    public void A_page_companion_shows_its_page_full_size_under_the_parent()
+    {
+        var g = new CompanionGroup();
+        var overlay = Page("/tmp/a/page.html");
+
+        var page = g.Store.AddPageCompanion(g.First.Id, overlay, name: "docs")!;
+
+        Assert.Equal(SessionContent.Page, page.Content);
+        Assert.Equal(g.Parent.Id, page.ParentId);
+        Assert.Equal("docs", page.DisplayName);
+        Assert.Equal([g.Parent.Id, g.First.Id, g.Second.Id, page.Id, g.After.Id], g.Order);
+        Assert.Same(overlay, page.HtmlOverlay);
+        Assert.Null(page.OverlaySizePercent);
+        Assert.Empty(page.HideableOverlaySlots(null));
+        Assert.Equal(page.Id, g.Store.SelectedSessionId);
+    }
+
+    [Fact]
+    public void A_background_page_companion_keeps_the_selection_and_its_color()
+    {
+        var g = new CompanionGroup();
+        var selected = g.Store.SelectedSessionId;
+
+        var page = g.Store.AddPageCompanion(g.Parent.Id, Page(), select: false, backgroundColor: "#102030")!;
+
+        Assert.Equal(selected, g.Store.SelectedSessionId);
+        Assert.Equal("#102030", page.OverlayBackgroundColor);
+        Assert.Null(g.Store.AddPageCompanion(Guid.NewGuid(), Page()));
+    }
+
+    [Fact]
+    public void A_page_companion_is_named_for_its_page_and_reports_its_parents_cwd()
+    {
+        var g = new CompanionGroup();
+        var page = g.Store.AddPageCompanion(g.Parent.Id, Page("/tmp/a/report.html"))!;
+
+        Assert.Equal("report.html", page.DisplayName);
+        g.Store.RenameSession(page.Id, "notes");
+        Assert.Equal("notes", page.DisplayName);
+
+        g.Parent.CurrentCwd = "/parent/moved";
+        var nodes = g.Store.ControlTree().Workspaces.SelectMany(w => w.Sessions).ToList();
+        Assert.Equal("/parent/moved", nodes.Single(n => n.Id == page.Id.ToString("D").ToUpperInvariant()).Cwd);
+    }
+
+    [Fact]
+    public void The_tree_marks_a_page_companion_and_leaves_a_terminal_out()
+    {
+        var g = new CompanionGroup();
+        var page = g.Store.AddPageCompanion(g.Parent.Id, Page())!;
+
+        var nodes = g.Store.ControlTree().Workspaces.SelectMany(w => w.Sessions).ToList();
+
+        Assert.Equal("page", nodes.Single(n => n.Id == page.Id.ToString("D").ToUpperInvariant()).Content);
+        Assert.Null(nodes.Single(n => n.Id == g.Parent.Id.ToString("D").ToUpperInvariant()).Content);
+    }
+
+    [Fact]
+    public void A_page_companion_refuses_everything_that_would_cover_float_or_hide_its_page()
+    {
+        var g = new CompanionGroup();
+        var page = g.Store.AddPageCompanion(g.Parent.Id, Page())!;
+
+        Assert.False(g.Store.OpenOverlay(page.Id, "top"));
+        Assert.NotNull(g.Store.OpenPaneOverlay(page.Id, OverlayPane.Left, "top"));
+        Assert.False(g.Store.ResizeOverlay(page.Id, 50));
+        Assert.True(g.Store.ResizeOverlay(page.Id, null));
+        Assert.NotNull(g.Store.ResizeOverlayInPoints(page.Id, 50, new OverlayPointSize(300, null)));
+        Assert.Null(page.OverlaySizePercent);
+        Assert.NotNull(g.Store.ApplyOverlayVisibility(page.Id, null, OverlayVisibilityMode.Hide));
+        Assert.NotNull(g.Store.ApplyOverlayVisibility(page.Id, null, OverlayVisibilityMode.Toggle));
+        Assert.Null(g.Store.ApplyOverlayVisibility(page.Id, null, OverlayVisibilityMode.Show));
+        Assert.False(page.OverlayHiddenOf(null));
+        Assert.False(g.Store.OpenAsk(page.Id, Ask, null, Guid.NewGuid()));
+        Assert.NotNull(page.HtmlOverlay);
+    }
+
+    [Fact]
+    public void A_page_companion_is_never_persisted_or_archived()
+    {
+        var (store, recent, _) = AppStoreFixtures.MakeStoreWithRecentClosed();
+        var workspace = store.AddWorkspace("work");
+        var parent = store.AddSession(workspace.Id, "/parent")!;
+        var page = store.AddPageCompanion(parent.Id, Page())!;
+
+        Assert.DoesNotContain(store.Snapshot().Workspaces.SelectMany(w => w.Sessions), s => s.Id == page.Id);
+        Assert.DoesNotContain(workspace.ToSnapshot().Sessions, s => s.Id == page.Id);
+        store.CloseSession(page.Id);
+        Assert.Empty(recent.Load());
+
+        store.AddPageCompanion(parent.Id, Page());
+        store.CloseSession(parent.Id);
+        Assert.Null(Assert.Single(recent.Load()).Session!.Companions);
+    }
+
+    // naming the page would restore a window with no session selected
+    [Fact]
+    public void A_snapshot_never_names_a_page_companion()
+    {
+        var g = new CompanionGroup();
+        var page = g.Store.AddPageCompanion(g.Parent.Id, Page(), select: false)!;
+        g.Store.SetFlag(true, page.Id);
+        g.Store.SetFlag(true, g.First.Id);
+        g.Store.SelectSession(g.After.Id);
+        g.Store.SelectSession(g.Second.Id);
+        g.Store.SelectSession(page.Id);
+        g.Store.SessionRecency.Push(page.Id);
+
+        var snapshot = g.Store.Snapshot();
+
+        Assert.Equal(snapshot.SessionRecency![0], snapshot.SelectedSessionId);
+        Assert.NotEqual(page.Id, snapshot.SelectedSessionId);
+        Assert.DoesNotContain(page.Id, snapshot.SessionRecency!);
+        Assert.Equal([g.First.Id], snapshot.FlaggedOrder!);
+    }
+
+    [Fact]
+    public void A_snapshot_without_recency_names_the_first_saved_session()
+    {
+        var g = new CompanionGroup();
+        g.Store.AddPageCompanion(g.Parent.Id, Page());
+        foreach (var id in g.Order) g.Store.SessionRecency.Remove(id);
+
+        Assert.Equal(g.Store.Workspaces[0].Sessions[0].Id, g.Store.Snapshot().SelectedSessionId);
+    }
+
+    [Fact]
+    public void A_closed_workspace_records_only_what_reopen_restores()
+    {
+        var (store, recent, _) = AppStoreFixtures.MakeStoreWithRecentClosed();
+        store.AddWorkspace("kept");
+        var workspace = store.AddWorkspace("work");
+        var parent = store.AddSession(workspace.Id, "/parent")!;
+        var page = store.AddPageCompanion(parent.Id, Page())!;
+        Assert.Equal(page.Id, store.SelectedSessionId);
+
+        store.RemoveWorkspace(workspace.Id);
+
+        var item = Assert.Single(recent.Load());
+        Assert.Equal("1 session", item.Subtitle);
+        Assert.Null(item.Workspace!.SelectedSessionId);
+    }
+
+    [Fact]
+    public void Closing_the_page_closes_its_companion_and_releases_the_page_once()
+    {
+        var g = new CompanionGroup();
+        var released = new List<Guid>();
+        g.Store.HtmlOverlayReleased = released.Add;
+        var overlay = Page();
+        var page = g.Store.AddPageCompanion(g.Parent.Id, overlay)!;
+
+        Assert.True(g.Store.CloseOverlay(page.Id));
+
+        Assert.Null(g.Store.SessionWithId(page.Id));
+        Assert.NotNull(g.Store.SessionWithId(g.Parent.Id));
+        Assert.Equal([overlay.Id], released);
+    }
+
+    [Fact]
+    public void A_page_companion_has_no_dashboard_cell_and_no_terminal()
+    {
+        var g = new CompanionGroup();
+        var realized = new List<Guid>();
+        g.Store.EagerSurfaceRealization = true;
+        g.Store.SurfaceRealizer = session =>
+        {
+            realized.Add(session.Id);
+            return null;
+        };
+        var page = g.Store.AddPageCompanion(g.Parent.Id, Page())!;
+        g.Store.SelectSession(g.Parent.Id);
+        g.Store.SelectSession(page.Id);
+        g.Store.RealizeAllSessions();
+
+        Assert.DoesNotContain(page.Id, realized);
+        Assert.Equal([g.Parent.Id], g.Store.DashboardPaneCells([page.Id, g.Parent.Id]).Select(m => m.Session));
     }
 }

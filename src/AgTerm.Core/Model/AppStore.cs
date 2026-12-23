@@ -221,10 +221,10 @@ public sealed partial class AppStore
     /// the notify arm's unseen bump).</summary>
     public void NotifySidebar() => SidebarChanged?.Invoke();
 
-    /// <summary>Realize the shown session's main pane through the host seam, once.</summary>
+    /// <summary>Realize the shown session's main pane through the host seam, once. A page companion has none.</summary>
     private void RealizeIfShown(Session session)
     {
-        if (session.Surface is null && SurfaceRealizer is { } realize)
+        if (session is { Surface: null, Content: SessionContent.Terminal } && SurfaceRealizer is { } realize)
             session.Surface = realize(session);
     }
 
@@ -343,12 +343,14 @@ public sealed partial class AppStore
                 {
                     Id = session.Id.ToString("D").ToUpperInvariant(),
                     Name = session.DisplayName,
-                    Cwd = session.EffectiveCwd,
+                    Cwd = (session.Content == SessionContent.Page ? ParentOf(session) : null)?.EffectiveCwd
+                        ?? session.EffectiveCwd,
                     SplitCwd = session.HasSplit ? session.CwdFor(AgTerm.Core.Keymap.CommandContext.Pane.Right) : null,
                     Title = session.OscTitle,
                     Active = session.Id == activeId,
                     Parent = session.ParentId?.ToString("D").ToUpperInvariant(),
                     Collapsed = !session.IsExpanded && Companions(session.Id).Count > 0 ? true : null,
+                    Content = session.Content == SessionContent.Page ? "page" : null,
                     Split = session.IsSplit,
                     HasSplit = session.HasSplit ? true : null,
                     SplitAxis = session.HasSplit ? SplitAxes.Wire(session.SplitAxis) : null,
@@ -567,15 +569,16 @@ public sealed partial class AppStore
     /// = the auto basename). index null appends (default); set inserts at the clamped position,
     /// backing session.new --after/--before; a place inside another session's group moves past that
     /// group. An optional tint is set before the first save (session.new --tint). parentId makes the
-    /// session a companion. Returns null if no workspace matches.</summary>
+    /// session a companion, and content says what its row shows. Returns null if no workspace matches.</summary>
     public Session? AddSession(Guid toWorkspace, string cwd, string? command = null,
                                string? name = null, bool wait = false, int? at = null, bool select = true,
-                               SidebarTint? tint = null, Guid? parentId = null)
+                               SidebarTint? tint = null, Guid? parentId = null,
+                               SessionContent content = SessionContent.Terminal)
     {
         var wsIndex = Workspaces.FindIndex(w => w.Id == toWorkspace);
         if (wsIndex < 0) return null;
         var session = new Session(TerminalText.Sanitized(cwd),
-            customName: name is null ? null : Session.TrimmedOrNull(TerminalText.Sanitized(name)))
+            customName: name is null ? null : Session.TrimmedOrNull(TerminalText.Sanitized(name)), content: content)
         {
             InitialCommand = command,
             CommandWait = wait,
@@ -1133,7 +1136,7 @@ public sealed partial class AppStore
         {
             Id = workspace.Id,
             Name = workspace.Name,
-            Sessions = workspace.Sessions.Select(SessionSnapshot).ToArray(),
+            Sessions = workspace.Sessions.Where(s => s.IsPersistable).Select(SessionSnapshot).ToArray(),
             // only a collapsed workspace writes the flag; an expanded one omits it (null) so an
             // all-expanded tree serializes identically to a legacy snapshot.
             Collapsed = workspace.IsExpanded ? null : true,
@@ -1141,9 +1144,11 @@ public sealed partial class AppStore
             Theme = workspace.ThemeName,
             Icon = workspace.IconName,
         }).ToArray();
+        var saved = workspaceSnapshots.SelectMany(w => w.Sessions).Select(s => s.Id).ToHashSet();
+        var recency = SessionRecency.Items.Where(saved.Contains).ToArray();
         return new Snapshot
         {
-            SelectedSessionId = SelectedSessionId,
+            SelectedSessionId = SavedSelection(saved, recency),
             Workspaces = workspaceSnapshots,
             SidebarWidth = SidebarWidth,
             SidebarVisible = SidebarVisible,
@@ -1152,14 +1157,23 @@ public sealed partial class AppStore
                 ? null
                 : Workspaces.Where(w => FocusedWorkspaceIds.Contains(w.Id)).Select(w => w.Id).ToArray(),
             FocusEnabled = FocusEnabled ? true : null,
-            SessionRecency = SessionRecency.Items.ToArray(),
-            FlaggedOrder = FlaggedOrderReadbackIds(),
+            SessionRecency = recency,
+            FlaggedOrder = FlaggedOrderReadbackIds(saved),
         };
     }
 
-    private Guid[]? FlaggedOrderReadbackIds()
+    // a page companion is not in the snapshot, so naming it would restore a window with nothing selected
+    private Guid? SavedSelection(HashSet<Guid> saved, Guid[] recency)
     {
-        var ids = OrderedFlaggedSessions.Select(s => s.Id).ToArray();
+        if (SelectedSessionId is not { } selected) return null;
+        if (saved.Contains(selected)) return selected;
+        return recency.Length > 0 ? recency[0]
+            : Workspaces.SelectMany(w => w.Sessions).FirstOrDefault(s => saved.Contains(s.Id))?.Id;
+    }
+
+    private Guid[]? FlaggedOrderReadbackIds(HashSet<Guid> saved)
+    {
+        var ids = OrderedFlaggedSessions.Select(s => s.Id).Where(saved.Contains).ToArray();
         return ids.Length == 0 ? null : ids;
     }
 

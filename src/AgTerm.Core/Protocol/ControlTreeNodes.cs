@@ -184,6 +184,10 @@ public sealed record ControlSessionNode
     [JsonPropertyName("collapsed")]
     public bool? Collapsed { get; init; }
 
+    /// <summary>"page" for a page companion; absent for a terminal session.</summary>
+    [JsonPropertyName("content")]
+    public string? Content { get; init; }
+
     /// <summary>The session info line's source, as session.info set it; null when there is no line.</summary>
     [JsonPropertyName("info")]
     public string? Info { get; init; }

@@ -715,6 +715,19 @@ public sealed class SidebarControllerTests : IDisposable
         Assert.Equal(SidebarSurfaceStatus.Failed, Latest.SurfaceStatuses[sessionId]);
     }
 
+    // a page row never has a terminal, so its missing surface is not a failed start
+    [Fact]
+    public void A_page_companion_is_ready_without_a_surface()
+    {
+        var parentId = Latest.SelectedSessionId!.Value;
+        Guid pageId = default;
+
+        Mutate(store => pageId = store.AddPageCompanion(parentId,
+            new HtmlOverlay(new HtmlSource.File(@"C:\tmp\x.html", null)))!.Id);
+
+        Assert.Equal(SidebarSurfaceStatus.Ready, Latest.SurfaceStatuses[pageId]);
+    }
+
     // =========================================================================
     // Lifecycle and async snapshot ordering — driven by a fake ILiveStoreCoordinator
     // =========================================================================
@@ -1013,6 +1026,15 @@ public sealed class SidebarKeyboardGesturePolicyIsSelectedTests
 
 public sealed class SidebarAutomationTextTests
 {
+    [Fact]
+    public void A_page_companion_row_says_it_is_a_page()
+    {
+        var row = new SidebarRow(SidebarRowKind.Session, Guid.NewGuid(), "report") { IsCompanion = true, IsPage = true };
+
+        Assert.Contains("report, companion, page", SidebarAutomationText.Row(row, SidebarSurfaceStatus.Ready));
+        Assert.DoesNotContain("page", SidebarAutomationText.Row(row with { IsPage = false }, SidebarSurfaceStatus.Ready));
+    }
+
     // -------------------------------------------------------------------------
     // Surface(SidebarSurfaceStatus)
     // -------------------------------------------------------------------------

@@ -632,7 +632,7 @@ public sealed class SidebarController : IDisposable
                 surfaceStatuses[session.Id] = session.Surface switch
                 {
                     PendingTerminalSurface => SidebarSurfaceStatus.Pending,
-                    null => SidebarSurfaceStatus.Failed,
+                    null when session.Content == SessionContent.Terminal => SidebarSurfaceStatus.Failed,
                     _ => SidebarSurfaceStatus.Ready,
                 };
             }

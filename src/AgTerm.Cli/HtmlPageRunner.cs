@@ -16,10 +16,11 @@ internal static class HtmlPageRunner
     {
         var pipe = options.PipeName(env.GetEnv);
         var opened = env.Send(pipe, open);
+        if (open.Cmd == WireCommand.SessionCompanionPage && CompanionRequest.SaidTooOld(env, options, open, opened)) return 1;
         if (!opened.Response.Ok) return Fail(env, opened, options.Json);
         if (opened.Response.Result?.PageId is not { } pageId)
         {
-            env.Error.WriteLine("error: session.overlay.open result missing pageID");
+            env.Error.WriteLine($"error: {open.Cmd.ToWire()} result missing pageID");
             return 1;
         }
         for (var pendingPolls = 0; ; pendingPolls++)
