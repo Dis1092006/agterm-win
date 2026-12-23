@@ -147,4 +147,40 @@ public class ControlKeymapTests
     {
         Assert.Equal(expected, WindowsChordShadowing.Spelling(new PhysicalChord(ctrl, alt, shift, key)));
     }
+
+    [Fact]
+    public void Repeats_is_reported_only_where_a_sequence_survived()
+    {
+        var keymap = Project("""
+            map cmd+opt+down|ctrl+a>ctrl+l --repeat next_session
+            map cmd+shift+e --repeat toggle_split
+            map f5|f6 --repeat previous_session
+            command "Grow" ctrl+a>x --repeat ./grow.sh
+            command "x" cmd+g --repeat ./s
+            command "palette" --repeat ./p
+            """);
+
+        Assert.DoesNotContain(keymap.Diagnostics, d => d.Line > 0);
+        Assert.Equal(["next_session"], keymap.Actions.Where(a => a.Repeats is not null).Select(a => a.Action));
+        Assert.True(keymap.Actions.Single(a => a.Action == "next_session").Repeats);
+        Assert.Equal([true, false, false], keymap.Commands.Select(c => c.Repeats));
+        var json = ControlJson.Serialize(new ControlResponse { Ok = true, Result = new ControlResult { Keymap = keymap } });
+        Assert.Contains("\"alternates\":[\"ctrl+a>ctrl+l\"],\"repeats\":true}", json.Replace("\\u003E", ">"));
+    }
+
+    [Fact]
+    public void Repeats_goes_with_the_sequence_a_conflict_dropped()
+    {
+        var keymap = Project("map cmd+alt+f9|ctrl+a>g --repeat next_session\ncommand \"A\" ctrl+a>g ./a");
+
+        Assert.All(keymap.Actions, a => Assert.Null(a.Repeats));
+    }
+
+    [Theory]
+    [InlineData("map ctrl+a>g --repeat", "map requires a chord and an action")]
+    [InlineData("map ctrl+a>g --repeat --repeat next_session", "unknown action '--repeat next_session'")]
+    public void A_map_line_takes_repeat_once_before_the_action(string line, string message)
+    {
+        Assert.Equal(message, Project(line).Diagnostics[0].Message);
+    }
 }

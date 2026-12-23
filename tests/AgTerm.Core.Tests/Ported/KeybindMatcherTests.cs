@@ -122,4 +122,72 @@ public class KeybindMatcherTests
         Assert.Equal(MatchResult.Unmatched, matcher.Advance(CtrlA));
         Assert.False(matcher.IsArmed);
     }
+
+    [Fact]
+    public void RepeatingSequenceFiresAgainOnItsLastChordAlone()
+    {
+        var id = Guid.NewGuid();
+        var matcher = new KeybindMatcher([(new[] { CtrlA, B }, id)], [id]);
+        Assert.Equal(MatchResult.Armed, matcher.Advance(CtrlA));
+        Assert.False(matcher.IsRepeatTail(B)); // armed, not repeating
+        Assert.Equal(MatchResult.Fired(id), matcher.Advance(B));
+        Assert.True(matcher.IsRepeating);
+        Assert.False(matcher.IsArmed);
+        Assert.True(matcher.IsRepeatTail(B));
+        Assert.False(matcher.IsRepeatTail(CtrlA));
+        Assert.Equal(MatchResult.Fired(id), matcher.Advance(B));
+        Assert.Equal(MatchResult.Fired(id), matcher.Advance(B));
+    }
+
+    [Fact]
+    public void RepeatWindowSwitchesBetweenRepeatingSiblingsOnly()
+    {
+        var (next, previous, once) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var d = new Chord(Modifiers.None, "d");
+        var matcher = new KeybindMatcher(
+            [(new[] { CtrlA, B }, next), (new[] { CtrlA, C }, previous), (new[] { CtrlA, d }, once)], [next, previous]);
+        matcher.Advance(CtrlA);
+        Assert.Equal(MatchResult.Fired(next), matcher.Advance(B));
+        Assert.Equal(MatchResult.Fired(previous), matcher.Advance(C));
+        Assert.Equal(MatchResult.Unmatched, matcher.Advance(d));
+        Assert.False(matcher.IsRepeating);
+    }
+
+    [Fact]
+    public void KeyOutsideTheRepeatWindowIsMatchedAfresh()
+    {
+        var (next, simple) = (Guid.NewGuid(), Guid.NewGuid());
+        var matcher = new KeybindMatcher([(new[] { CtrlA, B }, next), (new[] { CmdShiftU }, simple)], [next]);
+        matcher.Advance(CtrlA);
+        matcher.Advance(B);
+        Assert.Equal(MatchResult.Fired(simple), matcher.Advance(CmdShiftU));
+        Assert.Equal(MatchResult.Unmatched, matcher.Advance(B));
+
+        matcher.Advance(CtrlA);
+        matcher.Advance(B);
+        Assert.Equal(MatchResult.Armed, matcher.Advance(CtrlA)); // a leader inside the window starts a new sequence
+    }
+
+    [Fact]
+    public void ResetClosesTheRepeatWindow()
+    {
+        var id = Guid.NewGuid();
+        var matcher = new KeybindMatcher([(new[] { CtrlA, B }, id)], [id]);
+        matcher.Advance(CtrlA);
+        matcher.Advance(B);
+        matcher.Reset();
+        Assert.Equal(MatchResult.Unmatched, matcher.Advance(B));
+    }
+
+    [Fact]
+    public void SingleChordAndNonRepeatingSequenceOpenNoWindow()
+    {
+        var (simple, sequence) = (Guid.NewGuid(), Guid.NewGuid());
+        var matcher = new KeybindMatcher([(new[] { CmdShiftU }, simple), (new[] { CtrlA, B }, sequence)], [simple]);
+        Assert.Equal(MatchResult.Fired(simple), matcher.Advance(CmdShiftU));
+        Assert.False(matcher.IsRepeating);
+        matcher.Advance(CtrlA);
+        Assert.Equal(MatchResult.Fired(sequence), matcher.Advance(B));
+        Assert.False(matcher.IsRepeating);
+    }
 }

@@ -11,12 +11,14 @@ namespace AgTerm.Core.Keymap;
 /// Grammar (kitty-flavored): line-based; blank lines and #-comment lines are ignored; a trailing
 /// inline comment is stripped when a # is preceded by whitespace AND lies outside any quoted span
 /// (single or double). Verbs:
-/// - map &lt;chord&gt; &lt;action&gt; — the whole binding set of a built-in; a later line replaces it.
+/// - map &lt;chord&gt; [--repeat] &lt;action&gt; — the whole binding set of a built-in; a later line replaces it.
 ///   The first single chord is the menu chord, every other alternative is matched like a custom shortcut.
-/// - command "&lt;name&gt;" [chord] [error options] &lt;shell...&gt; — a custom command; the token after the
-///   closing quote is the chord iff it parses AND starts with a modifier or a function key; the error options
-///   (--error-hud, --error-position POS, --error-pane left|right) are a prefix of the shell line;
+/// - command "&lt;name&gt;" [chord] [options] &lt;shell...&gt; — a custom command; the token after the
+///   closing quote is the chord iff it parses AND starts with a modifier or a function key; the options
+///   (--repeat, --error-hud, --error-position POS, --error-pane left|right) are a prefix of the shell line;
 ///   the shell line keeps {AGT_X} tokens verbatim.
+/// --repeat keeps the prefix of a fired leader sequence live, so its last chord fires again alone; it means
+/// nothing beside single chords.
 /// A chord token holds one or more `|` alternatives, each a `&gt;` sequence of `+` chords. After all lines, a
 /// single cross-section pass drops the alternatives that collide with an active built-in chord, a reserved
 /// chord, or each other. No result depends on the order of the lines, except that the last map line of an
@@ -83,17 +85,24 @@ public static class KeymapParser
         {
             command.Shortcut = string.Join('|',
                 survivors.Where(s => s.Target == KeybindTarget.Command(command.Id)).Select(s => s.Alternative.Raw));
+            command.Repeats = command.Repeats && KeptSequence(survivors, KeybindTarget.Command(command.Id));
         }
+        var repeating = latest.Values
+            .Where(line => line.Repeats && KeptSequence(survivors, KeybindTarget.Builtin(line.Action)))
+            .Select(line => line.Action).ToHashSet();
         RestoreStrandedDefaults(unbound, overrides, survivors);
 
-        return (new Keymap(overrides, commandLines.ConvertAll(line => line.Command), globalHotkey, unbound, sequences),
-            diagnostics);
+        return (new Keymap(overrides, commandLines.ConvertAll(line => line.Command), globalHotkey, unbound, sequences,
+            repeating), diagnostics);
     }
+
+    private static bool KeptSequence(List<MonitorAlternative> survivors, KeybindTarget target) =>
+        survivors.Exists(s => s.Target == target && s.Alternative.Keybind.Length > 1);
 
     /// <summary>One valid map line: its menu chord if it has one, and the alternatives matched outside the
     /// menu path.</summary>
     private sealed record ParsedMapLine(BuiltinAction Action, Chord? Chord,
-        IReadOnlyList<KeybindAlternative> Alternatives, int Line)
+        IReadOnlyList<KeybindAlternative> Alternatives, bool Repeats, int Line)
     {
         public bool HasSiblings => Chord is not null || Alternatives.Count > 1;
     }
@@ -345,7 +354,7 @@ public static class KeymapParser
         return result.ToString();
     }
 
-    /// <summary>Parse the remainder of a map line: &lt;chord&gt; &lt;action&gt;. On failure appends a
+    /// <summary>Parse the remainder of a map line: &lt;chord&gt; [--repeat] &lt;action&gt;. On failure appends a
     /// diagnostic and leaves the lines untouched; duplicate detection is deferred to the final pass.</summary>
     private static void ParseMapLine(string rest, int line, List<ParsedMapLine> mapLines,
         List<KeymapDiagnostic> diagnostics)
@@ -355,6 +364,8 @@ public static class KeymapParser
         while (chordEnd < rest.Length && !char.IsWhiteSpace(rest[chordEnd])) chordEnd++;
         var chordText = rest[..chordEnd];
         var actionName = rest[chordEnd..].Trim();
+        var repeats = string.Concat(actionName.TakeWhile(ch => !char.IsWhiteSpace(ch))) == RepeatOption;
+        if (repeats) actionName = actionName[RepeatOption.Length..].Trim();
         if (chordText.Length == 0 || actionName.Length == 0)
         {
             diagnostics.Add(new KeymapDiagnostic(line, "map requires a chord and an action"));
@@ -373,7 +384,7 @@ public static class KeymapParser
             diagnostics.Add(new KeymapDiagnostic(line, $"unknown action '{actionName}'"));
             return;
         }
-        mapLines.Add(new ParsedMapLine(action, chord, alternatives, line));
+        mapLines.Add(new ParsedMapLine(action, chord, alternatives, repeats, line));
     }
 
     /// <summary>
@@ -418,7 +429,7 @@ public static class KeymapParser
         return (menuChord, alternatives);
     }
 
-    /// <summary>Parse the remainder of a command line: "&lt;name&gt;" [chord] &lt;shell...&gt;. On failure
+    /// <summary>Parse the remainder of a command line: "&lt;name&gt;" [chord] [options] &lt;shell...&gt;. On failure
     /// appends a diagnostic and leaves the commands untouched.</summary>
     private static void ParseCommandLine(string rest, int line, List<ParsedCommandLine> commandLines,
         List<KeymapDiagnostic> diagnostics)
@@ -478,9 +489,11 @@ public static class KeymapParser
         commandLines.Add(new ParsedCommandLine(command, kept));
     }
 
+    private const string RepeatOption = "--repeat";
+
     private static readonly string[] ErrorOptions = { "--error-hud", "--error-position", "--error-pane" };
 
-    /// <summary>Consume the contiguous --error-* prefix of the shell line. The first other token (or a
+    /// <summary>Consume the contiguous --repeat and --error-* prefix of the shell line. The first other token (or a
     /// "--" terminator, which is consumed) ends it, so later text, quoting and spacing stay the shell's.
     /// Returns null after adding a diagnostic when the line must be skipped.</summary>
     private static CustomCommand? ParseCommandOptions(string body, string name, int line,
@@ -514,6 +527,13 @@ public static class KeymapParser
             {
                 TakeToken();
                 break;
+            }
+            if (option == RepeatOption)
+            {
+                if (command.Repeats) return Reject($"repeats option '{option}'");
+                TakeToken();
+                command.Repeats = true;
+                continue;
             }
             if (!option.StartsWith("--error-", StringComparison.Ordinal)) break;
             if (Array.IndexOf(ErrorOptions, option) < 0) return Reject($"has unknown option '{option}'");

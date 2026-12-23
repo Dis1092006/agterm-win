@@ -30,8 +30,9 @@
 //     agterm.showPane(paneId), agterm.closePane(paneId), agterm.applyLayout(layout), and the per-pane reads/writes:
 //     text/selection/selectAll/serialize/serializeForRestore/fit/search/searchClose/paste/setFontSize/getFontSize/focus —
 //     each takes paneId first; every call on an unknown paneId returns null. Page-global:
-//     agterm.setHotkeyManifest({generation,leaderTimeoutMs,builtinSingles,customBindings,
-//       builtinSequences:[{action,chords,layoutStep?}],zoomPassthroughSingles,dashboardPassthroughSingles,
+//     agterm.setHotkeyManifest({generation,leaderTimeoutMs,repeatTimeoutMs?,builtinSingles,
+//       customBindings:[{commandId,chords,repeats?}],
+//       builtinSequences:[{action,chords,layoutStep?,repeats?}],zoomPassthroughSingles,dashboardPassthroughSingles,
 //       layoutChords:[{ctrl,alt,shift,key,step}]}) — atomic hotkey table.
 //     agterm.setChords([{ctrl,alt,shift,key}]) — compatibility built-in-only hotkey table.
 //     agterm.setSwitcherActive(bool): whether the window's Ctrl-Tab switch is still in progress.
@@ -73,12 +74,20 @@ let layoutChords = []; // [{ctrl, alt, shift, key, step}] — the builtin chords
 // a Ctrl-Tab switch in progress: assumed from the page's own Ctrl+Tab, cleared by the Ctrl release or
 // by the host (a switch that did not begin, or one that ended in the window)
 let switcherActive = false;
-let customHotkeyBindings = []; // [{commandId, chords}] and the builtin leader sequences, [{action, layoutStep, chords}]
+let customHotkeyBindings = []; // [{commandId, chords, repeats}] and the builtin leader sequences, [{action, layoutStep, chords, repeats}]
 let zoomPassthroughChords = [];
 let dashboardPassthroughChords = [];
 let armedCustomChords = [];
-let customLeaderTimer = null;
+let customLeaderTimer = null; // of the armed leader or of the repeat window: only one of them is open
 let customLeaderTimeoutMs = 1500;
+// a fired --repeat sequence leaves its prefix here, so the last chord of any --repeat sequence under it
+// fires again alone. The window times out only after the release of that key: the first autorepeat of a
+// held key can come later than the timeout.
+let repeatPrefix = null;
+let repeatTimeoutMs = 500;
+let heldRepeatKey = null;
+// the keys whose press a leader, a sequence or a custom chord took, until their release
+const consumedKeys = new Set();
 const container = document.getElementById("panes");
 const searchBarEl = document.getElementById("search-bar");
 const searchInputEl = document.getElementById("search-input");
@@ -1208,13 +1217,12 @@ function onDashboardKeyDown(ev) {
     ? { ctrl: ev.ctrlKey, alt: ev.altKey, shift: ev.shiftKey, key }
     : null;
   const paneId = visibleLayout.highlightedPaneId;
-  const customWasArmed = armedCustomChords.length > 0;
+  const customFirst = armedCustomChords.length > 0 || repeatPrefix !== null;
   let handled = false;
-  if (ev.key === "Escape" && customWasArmed) {
-    resetCustomLeader();
+  if (abandonLeader(ev)) {
     handled = true;
-  } else if (chord && customWasArmed) {
-    handled = processCustomChord(paneId, chord, true, true);
+  } else if (chord && customFirst) {
+    handled = processCustomChord(ev, paneId, chord, true);
   }
   if (
     !handled &&
@@ -1234,8 +1242,8 @@ function onDashboardKeyDown(ev) {
       key: chord.key,
     });
     handled = true;
-  } else if (!handled && chord && !customWasArmed) {
-    handled = processCustomChord(paneId, chord, true, true);
+  } else if (!handled && chord && !customFirst) {
+    handled = processCustomChord(ev, paneId, chord, true);
   }
   if (!handled && directions[ev.key]) {
     moveDashboardHighlight(directions[ev.key]);
@@ -3112,8 +3120,11 @@ function isChordPrefix(prefix, chords) {
   );
 }
 
+// Drops the half-typed leader and closes the repeat window.
 function resetCustomLeader() {
   armedCustomChords = [];
+  repeatPrefix = null;
+  heldRepeatKey = null;
   if (customLeaderTimer !== null) clearTimeout(customLeaderTimer);
   customLeaderTimer = null;
 }
@@ -3124,8 +3135,76 @@ function armCustomLeader(chords) {
   customLeaderTimer = setTimeout(resetCustomLeader, customLeaderTimeoutMs);
 }
 
-function processCustomChord(paneId, chord, allowRootRetry, dashboard = false) {
-  const candidate = [...armedCustomChords, chord];
+const keyId = (ev) => ev.code || ev.key;
+
+// Escape drops a half-typed leader and goes no further.
+function abandonLeader(ev) {
+  if (ev.key !== "Escape" || armedCustomChords.length === 0) return false;
+  resetCustomLeader();
+  consumedKeys.add(keyId(ev));
+  return true;
+}
+
+function isRepeatTail(ev) {
+  const key = keymapKey(ev);
+  if (repeatPrefix === null || key === null) return false;
+  const candidate = [...repeatPrefix, { ctrl: ev.ctrlKey, alt: ev.altKey, shift: ev.shiftKey, key }];
+  return customHotkeyBindings.some(
+    (binding) =>
+      binding.repeats &&
+      binding.chords.length === candidate.length &&
+      isChordPrefix(candidate, binding.chords),
+  );
+}
+
+const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "AltGraph", "Meta", "CapsLock"]);
+
+// Runs before every other key handler, whichever element has the keys. After it an open repeat window
+// means that the key is a live tail or a bare modifier.
+document.addEventListener(
+  "keydown",
+  (ev) => {
+    const inTerminal =
+      visibleLayout?.type === "dashboard" ||
+      !!ev.target?.classList?.contains("xterm-helper-textarea");
+    if (!inTerminal) resetCustomLeader();
+    const liveTail = isRepeatTail(ev);
+    if (ev.repeat && consumedKeys.has(keyId(ev))) {
+      if (liveTail) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      return;
+    }
+    // a release can happen outside the page, so a fresh press starts anew
+    consumedKeys.delete(keyId(ev));
+    if (repeatPrefix !== null && !liveTail && !MODIFIER_KEYS.has(ev.key)) resetCustomLeader();
+  },
+  true,
+);
+
+document.addEventListener(
+  "keyup",
+  (ev) => {
+    if (heldRepeatKey === null || heldRepeatKey !== keyId(ev)) return;
+    heldRepeatKey = null;
+    customLeaderTimer = setTimeout(resetCustomLeader, repeatTimeoutMs);
+  },
+  true,
+);
+
+// the release of a held tail never arrives from another window
+window.addEventListener("blur", () => {
+  if (repeatPrefix !== null) resetCustomLeader();
+});
+
+function processCustomChord(ev, paneId, chord, dashboard = false) {
+  const handled = matchCustomChord(ev, paneId, chord, true, dashboard);
+  if (handled) consumedKeys.add(keyId(ev));
+  return handled;
+}
+
+function matchCustomChord(ev, paneId, chord, allowRootRetry, dashboard) {
+  const candidate = [...(repeatPrefix ?? armedCustomChords), chord];
   const exact = customHotkeyBindings.find(
     (binding) =>
       binding.chords.length === candidate.length &&
@@ -3133,6 +3212,10 @@ function processCustomChord(paneId, chord, allowRootRetry, dashboard = false) {
   );
   if (exact) {
     resetCustomLeader();
+    if (exact.repeats && candidate.length > 1) {
+      repeatPrefix = candidate.slice(0, -1);
+      heldRepeatKey = keyId(ev);
+    }
     if (exact.action) {
       const term = panes.get(paneId)?.term;
       if (exact.layoutStep && term && !dashboard) postLayoutStep(paneId, term, exact.layoutStep);
@@ -3168,7 +3251,7 @@ function processCustomChord(paneId, chord, allowRootRetry, dashboard = false) {
   const wasArmed = armedCustomChords.length > 0;
   resetCustomLeader();
   return wasArmed && allowRootRetry
-    ? processCustomChord(paneId, chord, false, dashboard)
+    ? matchCustomChord(ev, paneId, chord, false, dashboard)
     : false;
 }
 
@@ -3191,6 +3274,9 @@ function validateLayoutChord(chord) {
   );
 }
 
+const validateRepeats = (binding) =>
+  [undefined, null, true, false].includes(binding.repeats);
+
 function validateBuiltinSequence(sequence) {
   return (
     sequence &&
@@ -3199,6 +3285,7 @@ function validateBuiltinSequence(sequence) {
     Array.isArray(sequence.chords) &&
     sequence.chords.length > 0 &&
     sequence.chords.every(validatePhysicalChord) &&
+    validateRepeats(sequence) &&
     [undefined, null, "convert", "revert"].includes(sequence.layoutStep)
   );
 }
@@ -3211,6 +3298,9 @@ function setHotkeyManifest(manifest) {
   if (
     !Number.isSafeInteger(manifest.leaderTimeoutMs) ||
     manifest.leaderTimeoutMs <= 0 ||
+    (manifest.repeatTimeoutMs !== undefined &&
+      (!Number.isSafeInteger(manifest.repeatTimeoutMs) ||
+        manifest.repeatTimeoutMs <= 0)) ||
     !Array.isArray(manifest.builtinSingles) ||
     !manifest.builtinSingles.every(validatePhysicalChord) ||
     (manifest.zoomPassthroughSingles !== undefined &&
@@ -3237,18 +3327,32 @@ function setHotkeyManifest(manifest) {
       binding.commandId.length === 0 ||
       !Array.isArray(binding.chords) ||
       binding.chords.length === 0 ||
-      !binding.chords.every(validatePhysicalChord)
+      !binding.chords.every(validatePhysicalChord) ||
+      !validateRepeats(binding)
     )
       return false;
     customBindings.push({
       commandId: binding.commandId,
+      repeats: !!binding.repeats,
       chords: binding.chords.map((chord) => ({ ...chord })),
     });
   }
 
-  resetCustomLeader();
+  const bindings = customBindings.concat(
+    (manifest.builtinSequences || []).map(({ action, chords, layoutStep, repeats }) => ({
+      action,
+      layoutStep,
+      repeats: !!repeats,
+      chords: chords.map((chord) => ({ ...chord })),
+    })),
+  );
+  // the host also sends the manifest when an action enters or leaves the zoom: such an action keeps
+  // its repeat window
+  if (repeatPrefix === null || JSON.stringify(bindings) !== JSON.stringify(customHotkeyBindings))
+    resetCustomLeader();
   hotkeyGeneration = manifest.generation;
   customLeaderTimeoutMs = manifest.leaderTimeoutMs;
+  repeatTimeoutMs = manifest.repeatTimeoutMs ?? 500;
   interceptChords = manifest.builtinSingles.map((chord) => ({ ...chord }));
   zoomPassthroughChords = (manifest.zoomPassthroughSingles || []).map(
     (chord) => ({ ...chord }),
@@ -3257,13 +3361,7 @@ function setHotkeyManifest(manifest) {
     (chord) => ({ ...chord }),
   );
   layoutChords = (manifest.layoutChords || []).map((chord) => ({ ...chord }));
-  customHotkeyBindings = customBindings.concat(
-    (manifest.builtinSequences || []).map(({ action, chords, layoutStep }) => ({
-      action,
-      layoutStep,
-      chords: chords.map((chord) => ({ ...chord })),
-    })),
-  );
+  customHotkeyBindings = bindings;
   return true;
 }
 
@@ -3908,7 +4006,11 @@ function openPane(paneId, opts) {
   // app hotkeys never reach the shell: a keydown matching the host-pushed chord table goes
   // back as a chord message instead (the host's KeybindMatcher dispatches it)
   term.attachCustomKeyEventHandler((ev) => {
-    if (ev.type === "keyup") return releaseRewrittenKey(ev);
+    if (ev.type === "keyup") {
+      // the action can have moved the focus here from the pane that took the press
+      if (consumedKeys.delete(keyId(ev))) pane.rewrittenKeys.set(ev.code, "");
+      return releaseRewrittenKey(ev);
+    }
     if (ev.type !== "keydown") return true;
     if (routeKeyboardShortcuts(ev)) return false;
     // a new press replaces any release left over from an earlier press of the same key
@@ -3917,8 +4019,7 @@ function openPane(paneId, opts) {
       if (ev.preventDefault) ev.preventDefault();
       return false;
     }
-    if (ev.key === "Escape" && armedCustomChords.length > 0) {
-      resetCustomLeader();
+    if (abandonLeader(ev)) {
       if (ev.preventDefault) ev.preventDefault();
       return false;
     }
@@ -3936,9 +4037,9 @@ function openPane(paneId, opts) {
       shift: ev.shiftKey,
       key,
     };
-    const customWasArmed = armedCustomChords.length > 0;
-    let handled = customWasArmed
-      ? processCustomChord(paneId, chord, true)
+    const customFirst = armedCustomChords.length > 0 || repeatPrefix !== null;
+    let handled = customFirst
+      ? processCustomChord(ev, paneId, chord)
       : false;
     const builtinHit =
       !handled &&
@@ -3966,8 +4067,8 @@ function openPane(paneId, opts) {
         });
       }
       handled = true;
-    } else if (!handled && !customWasArmed) {
-      handled = processCustomChord(paneId, chord, true);
+    } else if (!handled && !customFirst) {
+      handled = processCustomChord(ev, paneId, chord);
     }
     // the program never saw the press, so it must not see the release; after a layout step a release
     // record would also end the series in the journal

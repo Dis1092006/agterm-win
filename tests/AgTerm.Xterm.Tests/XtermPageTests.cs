@@ -414,6 +414,7 @@ public class XtermPageTests
         var script = Assert.Single(_host.Scripts, item => item.Contains("agterm.setHotkeyManifest"));
         Assert.Contains("\"builtinSequences\":[{\"action\":\"toggle_scratch\",\"chords\":[{\"ctrl\":false", script);
         Assert.Contains("\"layoutStep\":\"convert\"", script);
+        Assert.Contains("\"repeatTimeoutMs\":500", script);
 
         var observed = new List<AgTerm.Core.Keymap.BuiltinSequenceEvent>();
         page.BuiltinSequencePressed += observed.Add;

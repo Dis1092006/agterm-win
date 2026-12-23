@@ -36,6 +36,9 @@ public sealed class CustomCommand
 
     /// <summary>The pane the panel covers; null covers the whole session.</summary>
     public OverlayPane? ErrorPane { get; set; }
+
+    /// <summary>--repeat: a leader shortcut stays live for another press of its last chord after firing.</summary>
+    public bool Repeats { get; set; }
 }
 
 /// <summary>

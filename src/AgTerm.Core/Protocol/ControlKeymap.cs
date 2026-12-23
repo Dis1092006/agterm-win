@@ -19,6 +19,10 @@ public sealed record ControlKeymapAction
 
     [JsonPropertyName("overridden")]
     public bool? Overridden { get; init; }
+
+    /// <summary>True when the map line carried --repeat and kept a leader sequence; omitted otherwise.</summary>
+    [JsonPropertyName("repeats")]
+    public bool? Repeats { get; init; }
 }
 
 public sealed record ControlKeymapCommand
@@ -92,6 +96,7 @@ public static class ControlKeymapProjection
                     ErrorHud = c.ErrorHud,
                     ErrorPosition = HudPositions.Wire(c.ErrorPosition),
                     ErrorPane = c.ErrorPane is { } pane ? OverlayPanes.Wire(pane) : null,
+                    Repeats = c.Repeats,
                 })
                 .ToArray(),
             Diagnostics = parserDiagnostics
@@ -113,6 +118,7 @@ public static class ControlKeymapProjection
             Chord = resolved is null ? null : WindowsChordShadowing.Spelling(WindowsChordDecoder.Effective(resolved.Value)),
             Alternates = alternates.Length == 0 ? null : alternates,
             Overridden = MovedFromShipped(resolved, WindowsDefaultChords.ShippedFor(action)) ? true : null,
+            Repeats = keymap.BuiltinRepeating.Contains(action) ? true : null,
         };
     }
 

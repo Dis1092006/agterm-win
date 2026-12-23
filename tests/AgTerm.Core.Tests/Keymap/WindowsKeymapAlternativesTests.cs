@@ -163,4 +163,22 @@ public sealed class WindowsKeymapAlternativesTests
         Assert.True(scratch.Overridden);
         Assert.Null(payload.Actions.Single(action => action.Action == "new_session").Alternates);
     }
+
+    [Fact]
+    public void The_page_learns_which_sequences_repeat()
+    {
+        var keymap = Parse("""
+            map f5|ctrl+a>g --repeat next_session
+            map ctrl+a>h previous_session
+            command "Grow" cmd+shift+f9|ctrl+a>x --repeat ./grow.sh
+            command "Once" ctrl+a>y ./once.sh
+            """);
+        var manifest = new HotkeyRouter(keymap).CreateManifest(0, _ => true);
+
+        Assert.Equal(500, manifest.RepeatTimeoutMs);
+        Assert.Equal([("next_session", true), ("previous_session", false)],
+            manifest.BuiltinSequences.OrderBy(s => s.Action).Select(s => (s.Action, s.Repeats)));
+        Assert.Equal([(1, false), (2, true), (2, false)],
+            manifest.CustomBindings.Select(binding => (binding.Chords.Count, binding.Repeats)));
+    }
 }

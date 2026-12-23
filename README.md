@@ -232,6 +232,7 @@ Keyless actions (`rename_*`, `delete_*`, `duplicate_session`, `clear_status`, `s
 interpretation wins — `⌃⌥↑↓` lose to `⌘⌥↑↓`; `map` them to free chords
 (e.g. `map ctrl+shift+down next_attention_session`). Both carry Alt, so the shell is unaffected.
 A line can hold several chords joined by `|`, and a chord can be a leader sequence: `map alt+d|ctrl+a>d toggle_split`.
+`--repeat` after the chord lets the last key of a sequence fire again alone: with `map ctrl+a>ctrl+n --repeat next_session`, press Ctrl+A once and then Ctrl+N several times, or hold it.
 The function keys F1 to F20 need no modifier: `map f5 toggle_scratch`.
 F2 additionally renames the selected sidebar row (a UI gesture, not a keymap bind). Palettes/split/scratch/zoom/overlay/fullscreen/quick/
 dashboard hotkeys are implemented in the live app.
