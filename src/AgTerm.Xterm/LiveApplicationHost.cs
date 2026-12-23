@@ -2222,6 +2222,7 @@ public sealed partial class LiveApplicationHost : IDisposable
     internal static bool UsesSingleSessionTarget(Command command) => command is
         Command.SessionDuplicate
         or Command.SessionCompanionNew
+        or Command.SessionCompanionPage
         or Command.SessionCollapse
         or Command.SessionExpand
         or Command.KeymapRun

@@ -500,6 +500,16 @@ public class SidebarProjectionTests : IDisposable
     }
 
     [Fact]
+    public void Only_a_page_companions_row_is_a_page()
+    {
+        var (_, _, a, _, _) = Seed();
+        var page = _store.AddPageCompanion(a.Id, new HtmlOverlay(new HtmlSource.File(@"C:\tmp\x.html", null)))!;
+
+        var row = Assert.Single(SidebarProjection.Project(_store), r => r.IsPage);
+        Assert.Equal(page.Id, row.Id);
+    }
+
+    [Fact]
     public void Folding_a_parent_changes_the_shape_key_even_when_a_hidden_companion_is_added()
     {
         var (_, _, a, _, _) = Seed();

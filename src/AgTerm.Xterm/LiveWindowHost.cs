@@ -177,7 +177,8 @@ public sealed class LiveWindowHost
                 scope = _dispatchScopeFactory?.Begin();
                 try
                 {
-                    response = _dispatcher.Dispatch(request).GetAwaiter().GetResult();
+                    response = Actions.PageCompanionRefusal(request)
+                        ?? _dispatcher.Dispatch(request).GetAwaiter().GetResult();
                     Actions.ReconcileAskAnchor();
                 }
                 catch

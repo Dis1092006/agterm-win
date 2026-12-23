@@ -59,6 +59,9 @@ public sealed record SidebarRow(SidebarRowKind Kind, Guid Id, string Label)
     public Guid? ParentId { get; init; }
     public bool HasCompanions { get; init; }
 
+    // session rows: a page companion, whose content is its page and not a terminal
+    public bool IsPage { get; init; }
+
     /// <summary>The names of a folded parent's companions that need attention, or null.</summary>
     public string? CompanionsNeedingAttention { get; init; }
 }
@@ -174,6 +177,7 @@ public static class SidebarProjection
         {
             Name = session.DisplayName,
             IsCompanion = session.ParentId is not null,
+            IsPage = session.Content == SessionContent.Page,
             WorkspaceId = workspace?.Id ?? Guid.Empty,
             ThemeName = SessionThemeName(workspace, session),
             Selected = store.SelectedSessionId == session.Id,

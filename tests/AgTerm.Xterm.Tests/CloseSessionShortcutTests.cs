@@ -107,6 +107,23 @@ public sealed class CloseSessionShortcutTests : IDisposable
         await AssertSessionSurvivedAsync(id);
     }
 
+    // the page is the row's whole content, so the chord closes the row the way it closes any session
+    [Fact]
+    public async Task CloseSessionShortcutClosesAPageCompanionAsASession()
+    {
+        var parentId = await ActiveIdAsync();
+        Guid pageId = default;
+        await MutateAsync(store => pageId = store.AddPageCompanion(parentId,
+            new HtmlOverlay(new HtmlSource.File(@"C:\tmp\x.html", null)))!.Id);
+        Assert.Equal(pageId, await ActiveIdAsync());
+
+        await PressAsync();
+
+        Assert.Equal(1, _closed);
+        Assert.Null(await ReadAsync(store => store.SessionWithId(pageId)));
+        Assert.NotNull(await ReadAsync(store => store.SessionWithId(parentId)));
+    }
+
     // Ported from upstream ControlOverlaySplitUITests.swift testCloseSessionShortcutClosesFloatingOverlayInsteadOfClosingSession
     [Fact]
     public async Task CloseSessionShortcutClosesFloatingOverlayInsteadOfClosingSession()

@@ -23,6 +23,7 @@ public sealed partial class HtmlOverlayView : UserControl
     private readonly Dictionary<Guid, HtmlPageFrame> _paneFrames = [];
     private Dictionary<Guid, PaneFrameRequest> _panes = [];
     private bool _hideShown;
+    private bool _canHide = true;
     private int? _sizePercent;
     private OverlayPointSize _points;
     private double _chrome;
@@ -59,7 +60,7 @@ public sealed partial class HtmlOverlayView : UserControl
         set
         {
             _hideShown = value;
-            SessionFrame.HideShown = value;
+            SessionFrame.HideShown = value && _canHide;
             foreach (var frame in _paneFrames.Values) frame.HideShown = value;
         }
     }
@@ -125,10 +126,16 @@ public sealed partial class HtmlOverlayView : UserControl
         return null;
     }
 
-    /// <summary>Shows page id in the session's frame, sized as the overlay slot asks.</summary>
+    /// <summary>Gives the keyboard to page id, once its control exists.</summary>
+    public void FocusPage(Guid id) => SessionFrame.FocusPage(id);
+
+    /// <summary>Shows page id in the session's frame, sized as the overlay slot asks. A page companion's
+    /// page cannot hide: nothing is under it.</summary>
     public void Present(Guid id, HtmlOverlayStrip strip, HtmlOverlayTheme theme, int? sizePercent,
-                        OverlayPointSize points, double chrome)
+                        OverlayPointSize points, double chrome, bool canHide)
     {
+        _canHide = canHide;
+        SessionFrame.HideShown = _hideShown && canHide;
         (_sizePercent, _points, _chrome) = (sizePercent, points, chrome);
         SessionFrame.Show(id, strip, theme);
         RefreshVisibility();

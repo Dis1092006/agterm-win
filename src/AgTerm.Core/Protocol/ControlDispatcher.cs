@@ -36,7 +36,7 @@ public sealed partial class ControlDispatcher
                 return DispatchSessionCommand(request);
             case Command.SessionTint or Command.WorkspaceTint:
                 return DispatchTint(request);
-            case Command.SessionCompanionNew or Command.SessionCollapse or Command.SessionExpand:
+            case Command.SessionCompanionNew or Command.SessionCompanionPage or Command.SessionCollapse or Command.SessionExpand:
                 return DispatchCompanionCommand(request);
             case Command.SessionSplit or Command.SessionSplitClose or Command.SessionSwap or Command.SessionScratch or Command.SessionFocus
                 or Command.SessionResize or Command.SurfaceZoom or Command.SurfaceCursor or Command.SessionType
@@ -128,6 +128,67 @@ public sealed partial class ControlDispatcher
     /// SurfacePaneRejection, so hosts only ever see the three wire names.</summary>
     private static string? CanonicalSurfacePane(string? raw) =>
         raw is null ? null : StatusPanes.Wire(StatusPanes.FromControlName(raw)!.Value);
+
+    /// <summary>Reads the page a request names, shared by an overlay and a page companion. Answers the
+    /// refusal, or null with the page, which stays null for a program.</summary>
+    private static ControlResponse? OverlayContent(string command, ControlArgs? args, out HtmlSource? page)
+    {
+        var html = args?.Html;
+        var url = args?.Url;
+        page = null;
+        if (args?.Image is { } image)
+        {
+            if (command.Length > 0 || html is not null || url is not null || args.MarkdownFile is not null)
+                return Err(OverlayHtmlError.OneSource);
+            if (ImageContent(image, args, out var imageError) is not { } picture) return Err(imageError);
+            page = picture;
+        }
+        else if (args?.MarkdownFile is { } markdown)
+        {
+            if (command.Length > 0 || html is not null || url is not null) return Err(OverlayHtmlError.OneSource);
+            if (MarkdownContent(markdown, args, out var markdownError) is not { } document)
+                return Err(markdownError);
+            page = document;
+        }
+        else if (html is null && url is null)
+        {
+            if (args?.Navigation == true) return Err(OverlayHtmlError.NavigationWithoutPage);
+            if (args?.Javascript == true) return Err(OverlayHtmlError.JavascriptWithoutPage);
+            if (args?.Chromeless == true) return Err(OverlayHtmlError.ChromelessRequiresFile);
+            if (args?.Persistent == true) return Err(OverlayHtmlError.PersistentRequiresUrl);
+            if (args?.Browse == true) return Err(OverlayHtmlError.BrowseRequiresUrl);
+            if (command.Length == 0) return Err("session.overlay.open requires a command");
+        }
+        if (html is not null && url is not null) return Err(OverlayHtmlError.HtmlAndUrl);
+        if (html is not null)
+        {
+            if (command.Length > 0) return Err(OverlayHtmlError.CommandAndHtml);
+            if (args?.Wait == true) return Err(OverlayHtmlError.WaitWithHtml);
+            if (args?.Chromeless == true && args.Navigation == true)
+                return Err(OverlayHtmlError.ChromelessWithNavigation);
+            if (args?.Persistent == true) return Err(OverlayHtmlError.PersistentRequiresUrl);
+            if (args?.Browse == true) return Err(OverlayHtmlError.BrowseRequiresUrl);
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (HtmlOverlay.GrantError(html, args?.Cwd, home) is { } grantError)
+                return Err("session.overlay.open: " + grantError);
+            page = new HtmlSource.File(html, args?.Cwd);
+        }
+        if (url is not null)
+        {
+            if (command.Length > 0) return Err(OverlayHtmlError.CommandAndUrl);
+            if (args?.Wait == true) return Err(OverlayHtmlError.WaitWithUrl);
+            if (args?.Cwd is not null) return Err(OverlayHtmlError.CwdWithUrl);
+            if (args?.Chromeless == true && args.Navigation == true)
+                return Err(OverlayHtmlError.ChromelessWithNavigation);
+            if (args?.Chromeless == true && args.Browse == true)
+                return Err(OverlayHtmlError.ChromelessWithBrowse);
+            if (HtmlSource.WebUrl(url) is not { } address) return Err(OverlayHtmlError.InvalidUrl);
+            if (args?.Chromeless == true && !HtmlSource.IsLoopback(url))
+                return Err(OverlayHtmlError.ChromelessRequiresLoopback);
+            page = new HtmlSource.Url(address);
+        }
+        return null;
+    }
 
     /// <summary>The picture page --image names, or why it cannot open (upstream imageContent, #844).</summary>
     private static HtmlSource.Image? ImageContent(string path, ControlArgs? args, out string error)
@@ -953,61 +1014,8 @@ public sealed partial class ControlDispatcher
                     request.Args?.Text, request.Args?.To);
             case Command.SessionOverlayOpen:
             {
-                var html = request.Args?.Html;
-                var url = request.Args?.Url;
                 var command = request.Args?.Command ?? "";
-                HtmlSource? page = null;
-                if (request.Args?.Image is { } image)
-                {
-                    if (command.Length > 0 || html is not null || url is not null || request.Args.MarkdownFile is not null)
-                        return Err(OverlayHtmlError.OneSource);
-                    if (ImageContent(image, request.Args, out var imageError) is not { } picture) return Err(imageError);
-                    page = picture;
-                }
-                else if (request.Args?.MarkdownFile is { } markdown)
-                {
-                    if (command.Length > 0 || html is not null || url is not null) return Err(OverlayHtmlError.OneSource);
-                    if (MarkdownContent(markdown, request.Args, out var markdownError) is not { } document)
-                        return Err(markdownError);
-                    page = document;
-                }
-                else if (html is null && url is null)
-                {
-                    if (request.Args?.Navigation == true) return Err(OverlayHtmlError.NavigationWithoutPage);
-                    if (request.Args?.Javascript == true) return Err(OverlayHtmlError.JavascriptWithoutPage);
-                    if (request.Args?.Chromeless == true) return Err(OverlayHtmlError.ChromelessRequiresFile);
-                    if (request.Args?.Persistent == true) return Err(OverlayHtmlError.PersistentRequiresUrl);
-                    if (request.Args?.Browse == true) return Err(OverlayHtmlError.BrowseRequiresUrl);
-                    if (command.Length == 0) return Err("session.overlay.open requires a command");
-                }
-                if (html is not null && url is not null) return Err(OverlayHtmlError.HtmlAndUrl);
-                if (html is not null)
-                {
-                    if (command.Length > 0) return Err(OverlayHtmlError.CommandAndHtml);
-                    if (request.Args?.Wait == true) return Err(OverlayHtmlError.WaitWithHtml);
-                    if (request.Args?.Chromeless == true && request.Args.Navigation == true)
-                        return Err(OverlayHtmlError.ChromelessWithNavigation);
-                    if (request.Args?.Persistent == true) return Err(OverlayHtmlError.PersistentRequiresUrl);
-                    if (request.Args?.Browse == true) return Err(OverlayHtmlError.BrowseRequiresUrl);
-                    var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                    if (HtmlOverlay.GrantError(html, request.Args?.Cwd, home) is { } grantError)
-                        return Err("session.overlay.open: " + grantError);
-                    page = new HtmlSource.File(html, request.Args?.Cwd);
-                }
-                if (url is not null)
-                {
-                    if (command.Length > 0) return Err(OverlayHtmlError.CommandAndUrl);
-                    if (request.Args?.Wait == true) return Err(OverlayHtmlError.WaitWithUrl);
-                    if (request.Args?.Cwd is not null) return Err(OverlayHtmlError.CwdWithUrl);
-                    if (request.Args?.Chromeless == true && request.Args.Navigation == true)
-                        return Err(OverlayHtmlError.ChromelessWithNavigation);
-                    if (request.Args?.Chromeless == true && request.Args.Browse == true)
-                        return Err(OverlayHtmlError.ChromelessWithBrowse);
-                    if (HtmlSource.WebUrl(url) is not { } address) return Err(OverlayHtmlError.InvalidUrl);
-                    if (request.Args?.Chromeless == true && !HtmlSource.IsLoopback(url))
-                        return Err(OverlayHtmlError.ChromelessRequiresLoopback);
-                    page = new HtmlSource.Url(address);
-                }
+                if (OverlayContent(command, request.Args, out var page) is { } badContent) return badContent;
                 if (request.Args?.Color is { } color && !WatermarkConfig.IsValidColorHex(color))
                     return Err($"invalid color: {color} (#rrggbb)");
                 OverlayPane? openPane = null;

@@ -78,6 +78,7 @@ public class ControlDispatcherCompanionsTests
 
     [Theory]
     [InlineData("session.companion.new", Command.SessionCompanionNew)]
+    [InlineData("session.companion.page", Command.SessionCompanionPage)]
     [InlineData("session.collapse", Command.SessionCollapse)]
     [InlineData("session.expand", Command.SessionExpand)]
     public void TheCommandsDecodeFromTheirWireNames(string wire, Command expected) =>
@@ -104,4 +105,61 @@ public class ControlDispatcherCompanionsTests
     [Fact]
     public void ASuccessfulReplyRefusesNothing() =>
         Assert.False(new ControlResponse { Ok = true }.RefusesUnknown(Command.SessionCompanionNew));
+
+    [Fact]
+    public async Task CompanionPageRoutesAFullSizePage()
+    {
+        var (response, calls) = await Dispatch(Command.SessionCompanionPage, "p1", new ControlArgs
+        {
+            Html = @"C:\tmp\a\page.html", Javascript = true, Follow = true, Color = "#112233", Window = "win",
+        });
+
+        Assert.True(response!.Ok, response.Error);
+        var call = Assert.IsType<MockControlActions.Call.CompanionPage>(Assert.Single(calls));
+        Assert.Equal(("p1", "win"), (call.Target, call.Window));
+        Assert.Equal(new HtmlSource.File(@"C:\tmp\a\page.html", null), call.Options.Page);
+        Assert.Null(call.Options.Pane);
+        Assert.Null(call.Options.SizePercent);
+        Assert.True(call.Options.Follow);
+        Assert.True(call.Options.Javascript);
+        Assert.Equal("#112233", call.Options.BackgroundColor);
+    }
+
+    public static TheoryData<ControlArgs, string> RefusedPages => new()
+    {
+        { new ControlArgs { Html = @"C:\tmp\p.html", Pane = "right" }, CompanionFullSize },
+        { new ControlArgs { Html = @"C:\tmp\p.html", SizePercent = 50 }, CompanionFullSize },
+        { new ControlArgs { Html = @"C:\tmp\p.html", Width = 300 }, CompanionFullSize },
+        { new ControlArgs { Url = "https://example.com", Height = 300 }, CompanionFullSize },
+        { new ControlArgs { Command = "top" }, "a page companion needs --html or --url" },
+        { new ControlArgs { Html = @"C:\tmp\p.html", Color = "red" }, "invalid color: red (#rrggbb)" },
+        { new ControlArgs { Html = @"C:\tmp\p.html", Persistent = true }, OverlayHtmlError.PersistentRequiresUrl },
+    };
+
+    private const string CompanionFullSize =
+        "a page companion is full size: it takes no --pane, --size-percent, --width or --height";
+
+    [Theory]
+    [MemberData(nameof(RefusedPages))]
+    public async Task CompanionPageRefusesAProgramOrAnythingButFullSize(ControlArgs args, string error)
+    {
+        var (response, calls) = await Dispatch(Command.SessionCompanionPage, "p1", args);
+
+        Assert.Equal(error, response!.Error);
+        Assert.Empty(calls);
+    }
+
+    [Theory]
+    [InlineData("picture.png", null)]
+    [InlineData(null, "notes.md")]
+    public async Task CompanionPageRefusesAPictureOrAMarkdownPage(string? image, string? markdown)
+    {
+        string? Rooted(string? name) => name is null ? null : Path.Combine(Path.GetTempPath(), name);
+
+        var (response, calls) = await Dispatch(Command.SessionCompanionPage, "p1",
+            new ControlArgs { Image = Rooted(image), MarkdownFile = Rooted(markdown) });
+
+        Assert.Equal("a page companion needs --html or --url", response!.Error);
+        Assert.Empty(calls);
+    }
 }

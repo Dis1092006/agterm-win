@@ -57,6 +57,9 @@ public sealed class LivePersistentBrowserControlTests : IDisposable
 
         Assert.Equal("session.overlay.open: persistent browser storage is not available",
                      OpenPersistent(application, session).Error);
+        Assert.Equal("session.companion.page: persistent browser storage is not available",
+                     Send(application, Command.SessionCompanionPage, session,
+                          new ControlArgs { Url = "https://example.com/", Persistent = true }).Error);
         Assert.Equal("browser.clear: persistent browser storage is not available",
                      Send(application, Command.BrowserClear).Error);
         Assert.False(File.Exists(Path.Combine(_stateDir, BrowserProfile.FileName)));
@@ -115,6 +118,22 @@ public sealed class LivePersistentBrowserControlTests : IDisposable
         var cleared = Send(application, Command.BrowserClear);
         Assert.True(cleared.Ok, cleared.Error);
         Assert.Equal([new BrowserProfile(_stateDir).ExistingIdentifier()!.Value], _cleared);
+    }
+
+    [Fact]
+    public void A_persistent_page_companion_refuses_the_clear_until_its_session_closes()
+    {
+        var application = Application();
+        var session = FirstSession(application.GetOpenWindow(application.LaunchWindowIds.Single()));
+        var opened = Send(application, Command.SessionCompanionPage, session,
+            new ControlArgs { Url = "https://example.com/", Persistent = true });
+        Assert.True(opened.Ok, opened.Error);
+
+        Assert.Equal("browser.clear: 1 persistent page still open", Send(application, Command.BrowserClear).Error);
+
+        Assert.True(Send(application, Command.SessionClose, opened.Result!.Id).Ok);
+        var cleared = Send(application, Command.BrowserClear);
+        Assert.True(cleared.Ok, cleared.Error);
     }
 
     [Fact]

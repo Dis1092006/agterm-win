@@ -60,6 +60,9 @@ public sealed record TitleBarState(
 
     public TitleBarOverlay Overlay { get; init; }
 
+    /// <summary>The active session has a terminal to split or cover: false for a page companion.</summary>
+    public bool HasActiveTerminal { get; init; }
+
     /// <summary>The active session's context, shown in the title bar (null when unset).</summary>
     public string? Context { get; init; }
 
@@ -88,6 +91,7 @@ public sealed record TitleBarState(
             Context = active?.Context,
             WorkspaceName = active is null ? null : store.WorkspaceForSession(active.Id)?.Name,
             Overlay = OverlayOf(active),
+            HasActiveTerminal = active?.Content == SessionContent.Terminal,
             SessionIndicators = store.Workspaces.SelectMany(w => w.Sessions)
                 .ToFrozenDictionary(s => s.Id, s => s.AgentIndicator),
         };
@@ -103,6 +107,7 @@ public sealed record TitleBarState(
 
     private static TitleBarOverlay OverlayOf(Session? session) => session switch
     {
+        { Content: SessionContent.Page } => TitleBarOverlay.None,
         { OverlayActive: true, OverlayHidden: true } => TitleBarOverlay.Hidden,
         { OverlayActive: true } => TitleBarOverlay.Shown,
         _ => TitleBarOverlay.None,

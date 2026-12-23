@@ -1752,6 +1752,8 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
 
     private SurfaceOpenRequest? CaptureRequest(Session session, LiveSurfaceKind kind)
     {
+        if (session.Content == SessionContent.Page) return null;
+
         IReadOnlyList<string> argv;
         string? cwd;
         string? commandLine = null;

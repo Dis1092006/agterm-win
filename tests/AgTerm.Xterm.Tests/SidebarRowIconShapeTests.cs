@@ -31,6 +31,14 @@ public sealed class SidebarRowIconShapeTests
         Assert.Equal(RoundedFrame + " M0.5,7.5 H15.5", SidebarSessionIcon.PathData(hasSplit: true, SplitAxis.TopBottom));
     }
 
+    // upstream list.bullet.rectangle
+    [Fact]
+    public void A_page_draws_a_list_in_the_frame()
+    {
+        Assert.Equal(RoundedFrame + " M3.5,5.5 H4.5 M6.5,5.5 H12.5 M3.5,9.5 H4.5 M6.5,9.5 H12.5",
+            SidebarSessionIcon.PathData(hasSplit: false, SplitAxis.LeftRight, isPage: true));
+    }
+
     [Fact]
     public void A_focused_workspace_draws_the_grid_heavier()
     {

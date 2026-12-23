@@ -43,7 +43,8 @@ public sealed record LiveSelectionSnapshot(
     PaneBackgroundTable? PaneBackgrounds = null,
     string? LeftOverlayPaneId = null,
     string? RightOverlayPaneId = null,
-    IReadOnlyList<PanePage>? PanePages = null)
+    IReadOnlyList<PanePage>? PanePages = null,
+    bool IsPage = false)
 {
     public TerminalLayout ToTerminalLayout(long generation)
     {
@@ -463,7 +464,8 @@ public sealed class LiveStoreCoordinator : ILiveStoreCoordinator
             PaneBackgrounds: PaneBackgroundAssignment.For(_host.Store),
             LeftOverlayPaneId: ShownPaneOverlayToken(selectedSession, OverlayPane.Left),
             RightOverlayPaneId: ShownPaneOverlayToken(selectedSession, OverlayPane.Right),
-            PanePages: ShownPanePages(selectedSession));
+            PanePages: ShownPanePages(selectedSession),
+            IsPage: selectedSession?.Content == SessionContent.Page);
     }
 
     // the token is the pane terminal's: a page has no terminal, so the layout keeps the pane's own

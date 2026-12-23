@@ -161,7 +161,7 @@ public class OverlayHtmlCommandsTests
     public void AChromelessUrlThatIsNoWebUrlIsLeftToTheServer() =>
         Assert.Null(ValidationMessage("session", "overlay", "open", "--url", "localhost:5173", "--chromeless"));
 
-    private const string ImageFlags = "--image takes no --block, --wait, --navigation, --js, --chromeless, --persistent, --browse or --cwd";
+    private const string ImageFlags = "--image takes no --companion, --block, --wait, --navigation, --js, --chromeless, --persistent, --browse or --cwd";
     private const string OneContent = "provide exactly one of COMMAND, --html, --url, --image or --markdown";
 
     // upstream openRejectsAMissingOrConflictingContent (#844), without the flags the port does not have
@@ -193,7 +193,7 @@ public class OverlayHtmlCommandsTests
             Request("session", "overlay", "open", "--image", @"shots\..\shots\a.png", "--follow"));
     }
 
-    private const string MarkdownFlags = "--markdown takes no --block, --wait, --navigation, --js, --chromeless, --persistent, --browse or --cwd";
+    private const string MarkdownFlags = "--markdown takes no --companion, --block, --wait, --navigation, --js, --chromeless, --persistent, --browse or --cwd";
 
     // upstream openRejectsAMissingOrConflictingContent (#866), without the flags the port does not have
     [Theory]

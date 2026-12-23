@@ -33,8 +33,8 @@ public sealed class AskViewSourceTests
             @"private bool HandleChord\(PhysicalChord physical, long\? generation = null, string\? sourcePaneId = null\)\s*\{\s*if \(AskOverlay\.IsOpen \|\| KeybindingsOverlay\.IsOpen\)\s*return false;"),
             source);
         Assert.Matches(new Regex(
-            @"private void FocusTerminal\(string paneId\)\s*\{\s*if \(_applicationHost\.Quick\.HoldsKey\) return;\s*if \(AskOverlay\.IsOpen\)\s*\{\s*(//[^
-]*\s*)*if \(_windowIsActive\)\s*AskOverlay\.FocusPanel\(\);\s*return;\s*\}"),
+            @"private bool RequestKeyboard\(Action focus\)\s*\{\s*if \(_applicationHost\.Quick\.HoldsKey\) return false;\s*if \(AskOverlay\.IsOpen\)\s*\{\s*(//[^
+]*\s*)*if \(_windowIsActive\)\s*AskOverlay\.FocusPanel\(\);\s*return false;\s*\}"),
             source);
     }
 
@@ -44,11 +44,13 @@ public sealed class AskViewSourceTests
     public void The_only_terminal_focus_goes_through_the_activation_deferral()
     {
         var source = Source("src", "AgTerm.App", "MainWindow.xaml.cs");
-        const string deferral = "_terminalFocus.Request(_windowIsActive, () => ";
+        const string deferral = "RequestKeyboard(() => ";
         var call = Assert.Single(Regex.Matches(source, @"TerminalView\.Focus\("));
         Assert.True(
             call.Index >= deferral.Length && source.Substring(call.Index - deferral.Length, deferral.Length) == deferral,
             "the terminal focus must go through the activation deferral");
+        Assert.Matches(new Regex(@"_terminalFocus\.Request\(_windowIsActive, \(\) =>\s*\{\s*focus\(\);"), source);
+        Assert.Single(Regex.Matches(source, @"(?<!void )\bfocus\(\);"));
     }
 
     [Fact]

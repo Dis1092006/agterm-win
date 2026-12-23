@@ -232,7 +232,8 @@ public sealed partial class AppStore
                                              int workspaceIndex, int sessionIndex, Guid? id = null,
                                              IReadOnlyList<Session>? companions = null)
     {
-        if (RecentClosedStore is not { } store) return null;
+        if (RecentClosedStore is not { } store || !session.IsPersistable) return null;
+        var archived = companions?.Where(companion => companion.IsPersistable).Select(SessionSnapshot).ToArray();
         var itemId = id ?? Guid.NewGuid();
         store.Record(new RecentClosedItem
         {
@@ -247,7 +248,7 @@ public sealed partial class AppStore
                 WorkspaceIndex = workspaceIndex,
                 SessionIndex = sessionIndex,
                 Snapshot = SessionSnapshot(session),
-                Companions = companions is { Count: > 0 } ? [.. companions.Select(SessionSnapshot)] : null,
+                Companions = archived is { Length: > 0 } ? archived : null,
             },
         });
         RecentClosedDidChange?.Invoke();
@@ -258,7 +259,9 @@ public sealed partial class AppStore
     {
         if (RecentClosedStore is not { } store) return null;
         var itemId = id ?? Guid.NewGuid();
-        var sessionCount = workspace.Sessions.Count;
+        // the count and the selection describe what Reopen restores, so both follow the snapshot
+        var snapshot = WorkspaceSnapshot(workspace);
+        var sessionCount = snapshot.Sessions.Length;
         store.Record(new RecentClosedItem
         {
             Id = itemId,
@@ -267,8 +270,8 @@ public sealed partial class AppStore
             Subtitle = $"{sessionCount} session{(sessionCount == 1 ? "" : "s")}",
             Workspace = new RecentClosedWorkspace
             {
-                Snapshot = WorkspaceSnapshot(workspace),
-                SelectedSessionId = selectedSessionId,
+                Snapshot = snapshot,
+                SelectedSessionId = snapshot.Sessions.Any(s => s.Id == selectedSessionId) ? selectedSessionId : null,
                 FocusMember = focusMember,
             },
         });

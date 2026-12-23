@@ -41,6 +41,11 @@ public static class SidebarAutomationText
                 parts.Add("companion");
             }
 
+            if (row.IsPage)
+            {
+                parts.Add("page");
+            }
+
             if (row.HasCompanions)
             {
                 parts.Add(row.Collapsed ? "collapsed" : "expanded");

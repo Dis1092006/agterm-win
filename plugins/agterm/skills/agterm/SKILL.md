@@ -15,7 +15,7 @@ description: >
 when_to_use: >
   Trigger on: agterm, agterm-win, agtermctl, agterm control socket, session.new, session.close, session.type,
   session.split, session.split.close, session.swap, session.scratch, session.focus, session.resize, surface.zoom, surface.cursor, dashboard, session.go, session.copy, session.paste, session.selectall, session.text, session.search, session.status,
-  session.flag, session.context, session.info, show status or activity under a session in the sidebar, session.tint, session.seen, session.reveal, session.duplicate, session.companion.new, companion session, keep a program next to a session, session.collapse, session.expand, session.background, session.overlay, workspace.new, workspace.select, workspace.go, workspace.move, workspace.focus, workspace.filter, workspace.flag, flag every session in a workspace, workspace.tint, tint a session or workspace row a color, window.new, window.list,
+  session.flag, session.context, session.info, show status or activity under a session in the sidebar, session.tint, session.seen, session.reveal, session.duplicate, session.companion.new, companion session, keep a program next to a session, session.companion.page, page companion, keep a web page next to a session, session.collapse, session.expand, session.background, session.overlay, workspace.new, workspace.select, workspace.go, workspace.move, workspace.focus, workspace.filter, workspace.flag, flag every session in a workspace, workspace.tint, tint a session or workspace row a color, window.new, window.list,
   window.select, window.go, window.resize, window.move, window.zoom, window.fullscreen, window.minimize, quick terminal, sidebar, sidebar.mode, sidebar.flagged-layout, flagged view layout, sidebar.expand, sidebar.collapse, sidebar.width, version, flagged, notify, font.inc, keymap.reload, keymap.list, keymap.run, config.reload,
   theme.set, theme.list, events, events.read, event subscription, pane.focused, app.launched, session wait, wait for session status,
   recent.list, recent.open, recent.clear, recently closed sessions, reopen closed session, clipboard set, select theme, edit keymap,
@@ -213,7 +213,7 @@ Run `agtermctl <area> <cmd> --help` for exact flags. Full detail in **reference.
 `foreground`/`splitForeground` (the live argv of each pane's foreground process), but agterm-win does
 not capture the foreground process, so both are always omitted. Each session node carries
 `parent` (a companion's parent id, omitted for a top-level session), `collapsed` (true only for a parent
-whose companions are folded),
+whose companions are folded), `content` (`"page"` for a page companion, omitted for a terminal session),
 `restoreCommand`/`splitRestoreCommand` (each pane's
 persisted restore-command override set via `session restore` — the read side: omitted = auto-capture, `""`
 = pinned to nothing (a plain shell), a command = the shell line that runs on the next launch), `status` (the agent-status set
@@ -310,7 +310,7 @@ omitted when expanded).
   parent). Use it to keep a related program next to a session. `--cwd` defaults to the parent's focused
   directory; it refuses `--workspace`/`--workspace-name`/`--create-workspace`/`--after`/`--before`. Moving or
   closing the parent takes its companions along, and one undo restores the group. Read it back as the tree
-  node's `parent`.
+  node's `parent`. To keep an HTML page there instead of a program, use `overlay open --companion` (below).
 - `collapse` / `expand` `[--target]` — fold or unfold a parent's companions (`collapsed` in `tree`). A folded
   parent's row shows a marker while a hidden companion is blocked, completed or has unseen notifications.
 - `duplicate [--target]` — create a fresh session (a plain login shell) in the target's workspace, right
@@ -441,6 +441,11 @@ omitted when expanded).
   **To keep a login**, add `--persistent` to `--url`: the page then uses one saved store shared by every
   `--persistent` page, so a login survives closing the overlay and restarting the app, subject to the
   cookie's own lifetime. `browser clear` empties the store and is refused while such a page is open.
+  **To keep a page next to a session**, add `--companion` to `--html` or `--url`: the page opens as a row of
+  its own under the target session, full size, and leaves the target's overlay slot free. It prints the new
+  row's id; `--follow` selects it. It takes no `--pane`, `--size-percent`, `--width` or `--height`. The row
+  closes when its page does, and it is gone after a restart. Terminal commands on it fail with
+  `<cmd>: not available on a page companion`.
   **To show your own page without agterm's strip**, add `--chromeless` to `--html`, or to a `--url` on
   `127.0.0.1`, `::1` or `localhost` (a dev server on this PC). It takes no `--navigation` or `--browse`.
   The page has no Close button: Alt+W, `session overlay close` or a

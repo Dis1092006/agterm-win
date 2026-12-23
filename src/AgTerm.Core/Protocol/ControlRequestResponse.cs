@@ -293,6 +293,7 @@ public static class OverlayHtmlError
         "session.overlay.open: --chromeless with --url requires a loopback host: 127.0.0.1, ::1 or localhost";
     public const string ChromelessWithNavigation = "session.overlay.open: --chromeless cannot be combined with --navigation";
     public const string ChromelessWithBrowse = "session.overlay.open: --chromeless cannot be combined with --browse";
+    public const string CompanionNeedsPage = "a page companion needs --html or --url";
     public const string OneSource = "session.overlay.open takes one of a command, --html, --url, --image or --markdown";
     public const string ImageOptions =
         "session.overlay.open: --image takes no --wait, --cwd, --navigation, --js, --chromeless, --persistent or --browse";

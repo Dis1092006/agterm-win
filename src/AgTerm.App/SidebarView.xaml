@@ -183,7 +183,7 @@
                                   local:SidebarRowBrushes.Foreground="{x:Bind RowForeground, Mode=OneWay}"
                                   Visibility="{x:Bind WorkspaceVisibility, Mode=OneWay}" />
 
-                        <!-- session icon: a terminal, or a split frame divided by its axis, filled
+                        <!-- session icon: a terminal, a split frame divided by its axis, or a page's list, filled
                              when flagged; the sessionIcons interface element hides it and the name
                              takes its place -->
                         <Path Grid.Column="0"

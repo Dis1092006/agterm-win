@@ -77,7 +77,8 @@ public sealed class CloseSessionShortcut
             if (store.ActiveSession is not { } session) return;
             if (session.HudActive)
                 store.CloseHud(session.Id);
-            else if (session.OverlayVisible)
+            // a page companion is its page, so it closes as a session, with the same confirmation and undo
+            else if (session.OverlayVisible && session.Content == SessionContent.Terminal)
                 store.CloseOverlay(session.Id);
             else if (session.ScratchActive)
                 store.ToggleScratch(session.Id);

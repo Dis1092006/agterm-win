@@ -221,4 +221,115 @@ public sealed class HeadlessCompanionsTests : IDisposable
         Assert.Equal("parent session is not open or in Recent Closed", open.Error);
         Assert.Single(Ok(Send(Command.RecentList)).Recent!);
     }
+
+    // MARK: - page companions
+
+    private ControlResult NewPage(string parent, ControlArgs? args = null) =>
+        Ok(Send(Command.SessionCompanionPage, parent, args ?? new ControlArgs { Html = @"C:\tmp\report.html" }));
+
+    [Fact]
+    public void APageCompanionIsCreatedWithoutTouchingTheParentsOverlaySlot()
+    {
+        var parent = NewSession();
+
+        var created = NewPage(parent, new ControlArgs { Html = @"C:\tmp\report.html", Color = "#112233" });
+
+        Assert.Equal(parent, created.Parent);
+        Assert.NotNull(created.PageId);
+        var node = Node(created.Id!)!;
+        Assert.Equal("page", node.Content);
+        Assert.Equal("report.html", node.Name);
+        Assert.Equal(parent, node.Parent);
+        Assert.False(node.Active);
+        Assert.Null(Node(parent)!.Content);
+        // the parent's own slot is free
+        Ok(Send(Command.SessionOverlayOpen, parent, new ControlArgs { Html = @"C:\tmp\other.html" }));
+    }
+
+    [Fact]
+    public void FollowSelectsTheNewPageCompanion()
+    {
+        var parent = NewSession();
+
+        var created = NewPage(parent, new ControlArgs { Html = @"C:\tmp\report.html", Follow = true });
+
+        Assert.True(Node(created.Id!)!.Active);
+    }
+
+    [Fact]
+    public void SubmittingOrClosingThePageRemovesTheRow()
+    {
+        var parent = NewSession();
+        var answered = NewPage(parent);
+        var closed = NewPage(parent);
+
+        Ok(Send(Command.SessionOverlaySubmit, answered.Id, new ControlArgs { Value = "yes" }));
+        Ok(Send(Command.SessionOverlayClose, closed.Id));
+
+        Assert.Null(Node(answered.Id!));
+        Assert.Null(Node(closed.Id!));
+        Assert.NotNull(Node(parent));
+    }
+
+    public static TheoryData<Command, ControlArgs?, string> RefusedOnAPage => new()
+    {
+        { Command.SessionType, new ControlArgs { Text = "ls" }, "" },
+        { Command.SessionText, null, "" },
+        { Command.SessionCopy, null, "" },
+        { Command.SessionPaste, null, "" },
+        { Command.SessionSelectAll, null, "" },
+        { Command.SessionSearch, new ControlArgs { Text = "x" }, "" },
+        { Command.SessionBackground, null, "" },
+        { Command.SessionSwap, null, "" },
+        { Command.SessionFocus, new ControlArgs { Pane = "right" }, "" },
+        { Command.SessionResize, null, "" },
+        { Command.SessionSplit, null, "" },
+        { Command.SessionSplitClose, null, "" },
+        { Command.SessionScratch, null, "" },
+        { Command.SessionRestore, null, "" },
+        { Command.SessionOverlayOpen, new ControlArgs { Html = @"C:\tmp\other.html" }, "" },
+        { Command.SessionHudOpen, null, "" },
+        { Command.SessionOverlayResize, new ControlArgs { SizePercent = 50 }, "" },
+        { Command.AskOpen, null, "" },
+        { Command.SurfaceCursor, null, "" },
+        { Command.SurfaceZoom, new ControlArgs { Mode = "show" }, "surface:{0}:left" },
+    };
+
+    [Theory]
+    [MemberData(nameof(RefusedOnAPage))]
+    public void APageCompanionRefusesTerminalCommands(Command cmd, ControlArgs? args, string target)
+    {
+        var page = NewPage(NewSession()).Id!;
+
+        Assert.Equal($"{cmd.ToWire()}: not available on a page companion",
+            Send(cmd, target.Length == 0 ? page : string.Format(target, page), args).Error);
+    }
+
+    [Fact]
+    public void APageCompanionTakesTheOrdinaryRowCommands()
+    {
+        var parent = NewSession();
+        var page = NewPage(parent).Id!;
+
+        Ok(Send(Command.SessionRename, page, new ControlArgs { Name = "report" }));
+        Ok(Send(Command.SessionFlag, page, new ControlArgs { Mode = "on" }));
+        Ok(Send(Command.SessionOverlayResize, page, new ControlArgs { Full = true }));
+        Ok(Send(Command.SessionOverlayReload, page));
+        Assert.Equal("report", Node(page)!.Name);
+        Ok(Send(Command.SessionClose, page));
+        Assert.Null(Node(page));
+    }
+
+    // `active` names the zoom target for these, never the selected row
+    [Fact]
+    public void WithAPageSelectedActiveZoomAndCursorAreNotRefused()
+    {
+        NewPage(NewSession(), new ControlArgs { Html = @"C:\tmp\report.html", Follow = true });
+        const string refusal = "not available on a page companion";
+
+        foreach (var mode in new[] { "hide", "toggle", "show" })
+            Assert.DoesNotContain(refusal, Send(Command.SurfaceZoom, null, new ControlArgs { Mode = mode }).Error ?? "");
+        Assert.DoesNotContain(refusal, Send(Command.SurfaceCursor, "active").Error ?? "");
+        Assert.Contains(refusal, Send(Command.SessionType, "active", new ControlArgs { Text = "ls" }).Error);
+    }
 }

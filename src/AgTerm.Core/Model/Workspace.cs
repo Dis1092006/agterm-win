@@ -61,7 +61,7 @@ public sealed class Workspace
     {
         Id = Id,
         Name = Name,
-        Sessions = Sessions.Select(s => s.ToSnapshot()).ToArray(),
+        Sessions = Sessions.Where(s => s.IsPersistable).Select(s => s.ToSnapshot()).ToArray(),
         Collapsed = IsExpanded ? null : true,
         Tint = Tint,
         Theme = ThemeName,
