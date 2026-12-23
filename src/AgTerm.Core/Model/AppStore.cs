@@ -347,6 +347,8 @@ public sealed partial class AppStore
                     SplitCwd = session.HasSplit ? session.CwdFor(AgTerm.Core.Keymap.CommandContext.Pane.Right) : null,
                     Title = session.OscTitle,
                     Active = session.Id == activeId,
+                    Parent = session.ParentId?.ToString("D").ToUpperInvariant(),
+                    Collapsed = !session.IsExpanded && Companions(session.Id).Count > 0 ? true : null,
                     Split = session.IsSplit,
                     HasSplit = session.HasSplit ? true : null,
                     SplitAxis = session.HasSplit ? SplitAxes.Wire(session.SplitAxis) : null,
@@ -563,11 +565,12 @@ public sealed partial class AppStore
     /// selects it; select: false appends it in the background, leaving selection/focus/recency
     /// untouched (backs session.new --no-select). An optional name seeds CustomName (trimmed; blank
     /// = the auto basename). index null appends (default); set inserts at the clamped position,
-    /// backing session.new --after/--before. An optional tint is set before the first save
-    /// (session.new --tint). Returns null if no workspace matches.</summary>
+    /// backing session.new --after/--before; a place inside another session's group moves past that
+    /// group. An optional tint is set before the first save (session.new --tint). parentId makes the
+    /// session a companion. Returns null if no workspace matches.</summary>
     public Session? AddSession(Guid toWorkspace, string cwd, string? command = null,
                                string? name = null, bool wait = false, int? at = null, bool select = true,
-                               SidebarTint? tint = null)
+                               SidebarTint? tint = null, Guid? parentId = null)
     {
         var wsIndex = Workspaces.FindIndex(w => w.Id == toWorkspace);
         if (wsIndex < 0) return null;
@@ -577,17 +580,12 @@ public sealed partial class AppStore
             InitialCommand = command,
             CommandWait = wait,
             Tint = tint,
+            ParentId = parentId,
         };
         WatchPaneFocus(session);
-        if (at is { } index)
-        {
-            var destination = Math.Max(0, Math.Min(index, Workspaces[wsIndex].Sessions.Count));
-            Workspaces[wsIndex].Sessions.Insert(destination, session);
-        }
-        else
-        {
-            Workspaces[wsIndex].Sessions.Add(session);
-        }
+        var siblings = Workspaces[wsIndex].Sessions;
+        siblings.Insert(at is null && parentId is null
+            ? siblings.Count : InsertionIndex(session, at ?? siblings.Count, siblings), session);
         // a background add (session.new --no-select) leaves selection/focus/recency untouched —
         // and, headless, stays UNREALIZED (upstream: no view is shown, so no surface exists until
         // a select). The live host's eager deck realizes it right here instead.
@@ -670,30 +668,37 @@ public sealed partial class AppStore
 
     /// <summary>Removes a session, tears down its surfaces, and — if it was the active session —
     /// reselects the most-recently-active surviving session in scope, falling back to the
-    /// positional neighbor.</summary>
+    /// positional neighbor. A parent takes its companions with it, under one Recent Closed entry.</summary>
     public void CloseSession(Guid sessionId)
     {
         if (LocationOfSession(sessionId) is not { } location) return;
-        var wasActive = SelectedSessionId == sessionId;
         var workspace = Workspaces[location.WorkspaceIndex];
-        var removed = workspace.Sessions[location.SessionIndex];
-        CancelPendingAsk(removed);
-        CloseHudOf(removed);
-        ClearInfoOf(removed);
-        workspace.Sessions.RemoveAt(location.SessionIndex);
-        EmitSessionClosed(removed, workspace.Id);
-        RecordRecentClosedSession(removed, workspace.Id, workspace.Name,
-            location.WorkspaceIndex, location.SessionIndex);
-        removed.Surface?.Teardown();
-        removed.SplitSurface?.Teardown();
-        removed.OverlaySurface?.Teardown();
-        ReleasePanePagesOf(removed);
-        removed.TeardownPaneOverlays();
-        ReleaseHtmlOverlayOf(removed);
-        removed.ScratchSurface?.Teardown();
-        WatermarkStorage.RemoveRenderedText(sessionId, _stateDirectory); // drop any rendered .text PNG; the session is gone
-        ScrollbackStorage.Remove(sessionId, _stateDirectory);
-        SessionRecency.Remove(sessionId);
+        var companions = Companions(sessionId);
+        Session[] group = [.. companions.Reverse(), workspace.Sessions[location.SessionIndex]];
+        var wasActive = group.Any(s => s.Id == SelectedSessionId);
+        foreach (var member in group)
+        {
+            CancelPendingAsk(member);
+            CloseHudOf(member);
+            ClearInfoOf(member);
+        }
+        workspace.Sessions.RemoveRange(location.SessionIndex, group.Length);
+        foreach (var member in group) EmitSessionClosed(member, workspace.Id);
+        RecordRecentClosedSession(group[^1], workspace.Id, workspace.Name,
+            location.WorkspaceIndex, location.SessionIndex, companions: companions);
+        foreach (var member in group)
+        {
+            member.Surface?.Teardown();
+            member.SplitSurface?.Teardown();
+            member.OverlaySurface?.Teardown();
+            ReleasePanePagesOf(member);
+            member.TeardownPaneOverlays();
+            ReleaseHtmlOverlayOf(member);
+            member.ScratchSurface?.Teardown();
+            WatermarkStorage.RemoveRenderedText(member.Id, _stateDirectory); // drop any rendered .text PNG; the session is gone
+            ScrollbackStorage.Remove(member.Id, _stateDirectory);
+            SessionRecency.Remove(member.Id);
+        }
         if (wasActive)
         {
             SelectedSessionId = CloseReselectionTarget(location, sessionId);
@@ -705,7 +710,8 @@ public sealed partial class AppStore
         {
             PruneSidebarSelection();
         }
-        DropFromFlaggedOrder([sessionId]);
+        DropFromFlaggedOrder(group.Select(s => s.Id));
+        FinalizeParkedCompanions([sessionId]);
         Save();
     }
 
@@ -764,96 +770,8 @@ public sealed partial class AppStore
             PruneSidebarSelection();
         }
         DropFromFlaggedOrder(workspace.Sessions.Select(s => s.Id));
+        FinalizeParkedCompanions(workspace.Sessions.Select(s => s.Id));
         Save();
-    }
-
-    /// <summary>
-    /// Moves a session to another workspace (or reorders within the same one), keeping the SAME
-    /// Session instance so its attached surface and live shell survive. index is the destination
-    /// position in the target's session list AFTER the move's removal (clamped to bounds); null
-    /// appends. SelectedSessionId is unaffected. No-ops if the session or target workspace is
-    /// unknown. Moving the ACTIVE session out of the marked set switches the focus filter off.
-    /// </summary>
-    public void MoveSession(Guid sessionId, Guid toWorkspace, int? at = null)
-    {
-        if (LocationOfSession(sessionId) is not { } source) return;
-        var targetIndex = Workspaces.FindIndex(w => w.Id == toWorkspace);
-        if (targetIndex < 0) return;
-        var before = Workspaces.Select(w => w.Sessions.Select(s => s.Id).ToArray()).ToArray();
-
-        var session = Workspaces[source.WorkspaceIndex].Sessions[source.SessionIndex];
-        Workspaces[source.WorkspaceIndex].Sessions.RemoveAt(source.SessionIndex);
-        var targetSessions = Workspaces[targetIndex].Sessions;
-        var destination = Math.Max(0, Math.Min(at ?? targetSessions.Count, targetSessions.Count));
-        targetSessions.Insert(destination, session);
-        if (sessionId == SelectedSessionId) DisableFocusIfSelectionOutsideSet(sessionId);
-        PruneSidebarSelection();
-        if (TreeOrderChanged(before)) ScheduleTreeChanged();
-        Save();
-    }
-
-    /// <summary>Moves selected sessions in their current tree order. With index == null, a
-    /// multi-session context move appends cross-workspace sessions and leaves sessions already in
-    /// the target in place; a one-session call matches MoveSession and appends even within that
-    /// workspace. With an explicit index, this is a drag drop: remove every dragged session first,
-    /// then insert the dragged block at that post-removal target index. Returns the number of
-    /// sessions actually moved.</summary>
-    public int MoveSessions(IReadOnlyList<Guid> sessionIds, Guid toWorkspace, int? at = null)
-    {
-        if (!Workspaces.Any(w => w.Id == toWorkspace)) return 0;
-        var before = Workspaces.Select(w => w.Sessions.Select(s => s.Id).ToArray()).ToArray();
-        var movingIds = OrderedSessionIds(new HashSet<Guid>(sessionIds));
-        // A one-element batch is wire-equivalent to MoveSession: even within the destination
-        // workspace it moves to the end. Multi-selection context moves leave existing members in place.
-        if (at is null && movingIds.Count > 1)
-        {
-            movingIds = movingIds.Where(id => WorkspaceForSession(id)?.Id != toWorkspace).ToList();
-        }
-        if (movingIds.Count == 0) return 0;
-
-        var moving = new List<Session>();
-        foreach (var id in movingIds)
-        {
-            if (LocationOfSession(id) is not { } location) continue;
-            moving.Add(Workspaces[location.WorkspaceIndex].Sessions[location.SessionIndex]);
-            Workspaces[location.WorkspaceIndex].Sessions.RemoveAt(location.SessionIndex);
-        }
-        var targetIndex = Workspaces.FindIndex(w => w.Id == toWorkspace);
-        if (targetIndex < 0 || moving.Count == 0)
-        {
-            PruneSidebarSelection();
-            return 0;
-        }
-        var targetSessions = Workspaces[targetIndex].Sessions;
-        var destination = Math.Max(0, Math.Min(at ?? targetSessions.Count, targetSessions.Count));
-        targetSessions.InsertRange(destination, moving);
-        if (SelectedSessionId is { } selected && movingIds.Contains(selected))
-            DisableFocusIfSelectionOutsideSet(selected);
-        PruneSidebarSelection();
-        if (TreeOrderChanged(before)) ScheduleTreeChanged();
-        Save();
-        return moving.Count;
-    }
-
-    private bool TreeOrderChanged(Guid[][] before)
-    {
-        if (before.Length != Workspaces.Count) return true;
-        for (var i = 0; i < before.Length; i++)
-        {
-            if (!before[i].SequenceEqual(Workspaces[i].Sessions.Select(s => s.Id))) return true;
-        }
-        return false;
-    }
-
-    /// <summary>Reorders a session one relative step within its own workspace (up/down/top/bottom),
-    /// reusing MoveSession with the same workspace id. No-op (no write) on an unknown id or when
-    /// the move would leave order unchanged.</summary>
-    public void ReorderSession(Guid id, ReorderDirection direction)
-    {
-        if (LocationOfSession(id) is not { } loc) return;
-        var count = Workspaces[loc.WorkspaceIndex].Sessions.Count;
-        if (direction.DestinationIndex(loc.SessionIndex, count) is not { } dest) return;
-        MoveSession(id, Workspaces[loc.WorkspaceIndex].Id, dest);
     }
 
     /// <summary>Moves a workspace to index among its siblings, mirroring MoveSession's
@@ -1296,6 +1214,7 @@ public sealed partial class AppStore
                 IconName = workspaceSnapshot.Icon,
             });
         }
+        foreach (var workspace in restored) RegroupCompanions(workspace);
         Workspaces = restored;
         // clamp on restore (not just null-default) so a corrupt or hand-edited snapshot can't drive
         // an out-of-range frame width; the drag path clamps to the same bounds.
@@ -1448,6 +1367,8 @@ public sealed partial class AppStore
             BackgroundWatermark = snapshot.BackgroundWatermark,
             RestoreCommand = snapshot.RestoreCommand,
             LastSelectedAt = EpochSecondsOrNull(snapshot.LastSelectedAt),
+            ParentId = snapshot.ParentId,
+            IsExpanded = !(snapshot.Collapsed ?? false),
         };
         session.HasSplit = session.IsSplit;
         session.SplitAxis = session.IsSplit ? snapshot.SplitAxis ?? SplitAxis.LeftRight : SplitAxis.LeftRight;
@@ -1483,7 +1404,7 @@ public sealed partial class AppStore
 
     internal Workspace WorkspaceFrom(WorkspaceSnapshot snapshot) =>
         new(snapshot.Id, snapshot.Name,
-            snapshot.Sessions.Select(s => SessionFrom(s)).ToList(),
+            RegroupedCompanions([.. snapshot.Sessions.Select(s => SessionFrom(s))]),
             isExpanded: !(snapshot.Collapsed ?? false))
         {
             Tint = snapshot.Tint,

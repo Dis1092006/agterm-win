@@ -3,7 +3,7 @@ name: agterm
 description: >
   Drive agterm-win, a Windows terminal app, programmatically via its agtermctl CLI and a local
   control named pipe. Use when running inside an agterm-win session and asked to control the terminal:
-  create, rename, close, select, tint, or reorder sessions and workspaces; split panes; toggle the
+  create, rename, close, select, tint, or reorder sessions, companions and workspaces; split panes; toggle the
   per-session scratch terminal; open, close, hide or show overlay terminals and read their exit status; type
   into a session, copy its selection, or search its scrollback; post desktop notifications; message other panes; manage windows (new, list,
   select, close, resize, move); change font size; or reload and edit the keymap and the app
@@ -15,7 +15,7 @@ description: >
 when_to_use: >
   Trigger on: agterm, agterm-win, agtermctl, agterm control socket, session.new, session.close, session.type,
   session.split, session.split.close, session.swap, session.scratch, session.focus, session.resize, surface.zoom, surface.cursor, dashboard, session.go, session.copy, session.paste, session.selectall, session.text, session.search, session.status,
-  session.flag, session.context, session.info, show status or activity under a session in the sidebar, session.tint, session.seen, session.reveal, session.duplicate, session.background, session.overlay, workspace.new, workspace.select, workspace.go, workspace.move, workspace.focus, workspace.filter, workspace.flag, flag every session in a workspace, workspace.tint, tint a session or workspace row a color, window.new, window.list,
+  session.flag, session.context, session.info, show status or activity under a session in the sidebar, session.tint, session.seen, session.reveal, session.duplicate, session.companion.new, companion session, keep a program next to a session, session.collapse, session.expand, session.background, session.overlay, workspace.new, workspace.select, workspace.go, workspace.move, workspace.focus, workspace.filter, workspace.flag, flag every session in a workspace, workspace.tint, tint a session or workspace row a color, window.new, window.list,
   window.select, window.go, window.resize, window.move, window.zoom, window.fullscreen, window.minimize, quick terminal, sidebar, sidebar.mode, sidebar.flagged-layout, flagged view layout, sidebar.expand, sidebar.collapse, sidebar.width, version, flagged, notify, font.inc, keymap.reload, keymap.list, keymap.run, config.reload,
   theme.set, theme.list, events, events.read, event subscription, pane.focused, app.launched, session wait, wait for session status,
   recent.list, recent.open, recent.clear, recently closed sessions, reopen closed session, clipboard set, select theme, edit keymap,
@@ -84,7 +84,7 @@ invoke it by absolute path.
 - Most commands make one request per invocation. A blocking `pick`, `ask` or `overlay open --block`
   polls for the result, and `events` polls with a fresh connection for each request. Mutating commands
   return the affected/new id; batch session mutations return the number actually changed. Create
-  commands (`session new`, `session duplicate`, `workspace new`, `window new`) print the new id.
+  commands (`session new`, `session new --parent`, `session duplicate`, `workspace new`, `window new`) print the new id.
 
 ## PowerShell
 
@@ -204,7 +204,7 @@ focus, but the newline and shared-buffer hazards of `type`-as-launcher remain �
 rule.) After `--command`, confirm with `session text --target <new-id>` that your program is running,
 not a bare shell prompt. agterm-win does not report a pane's foreground process in `tree`.
 
-## Command summary (72 commands)
+## Command summary
 
 Run `agtermctl <area> <cmd> --help` for exact flags. Full detail in **reference.md**; recipes in
 **examples.md**.
@@ -212,6 +212,8 @@ Run `agtermctl <area> <cmd> --help` for exact flags. Full detail in **reference.
 **tree** — print the workspace/session tree (`--json` for structured). The wire format has
 `foreground`/`splitForeground` (the live argv of each pane's foreground process), but agterm-win does
 not capture the foreground process, so both are always omitted. Each session node carries
+`parent` (a companion's parent id, omitted for a top-level session), `collapsed` (true only for a parent
+whose companions are folded),
 `restoreCommand`/`splitRestoreCommand` (each pane's
 persisted restore-command override set via `session restore` — the read side: omitted = auto-capture, `""`
 = pinned to nothing (a plain shell), a command = the shell line that runs on the next launch), `status` (the agent-status set
@@ -251,7 +253,7 @@ applied to the cells, omitted when untouched), and `dashboardFontMode` (`auto`|`
 **events**: continuously print control events, subscribing from the current tail when no cursor is
 given. Use `--json` for one bare event object per line; filter with repeatable or comma-separated
 `--kind status|notify|session.created|session.closed|session.selected|tree.changed|pane.split|pane.scratch|pane.focused|remote.opened|remote.closed|app.launched|message`
-(`message`: mail queued for a pane; carries `paneID`, `from` and `messageID`, never the body); resume with paired
+(`session.created` carries `parent` for a companion; `message`: mail queued for a pane; carries `paneID`, `from` and `messageID`, never the body); resume with paired
 `--run RUN --after SEQ`; and set page size with `--limit 1...1000`. The app retains 4,096 events for
 one process run. Cursor run changes, expiry, and ahead-of-tail errors are fatal and are never silently
 rebaselined. Once the stream holds a cursor, a busy pipe (the app is there but does not take the
@@ -303,6 +305,14 @@ omitted when expanded).
   added to the sidebar but NOT selected or focused, leaving the current selection untouched (the new node
   is not `active` in `tree`); omit it for the default select-and-focus behavior. `--tint COLOR` creates it
   with a row tint, `--tint-on` says where (default icon).
+- `new --parent SID [--cwd DIR] [--command CMD [--wait]] [--name NAME] [--no-select]` — create a companion:
+  an ordinary session that belongs for life to SID and is listed right after it (a companion SID means its
+  parent). Use it to keep a related program next to a session. `--cwd` defaults to the parent's focused
+  directory; it refuses `--workspace`/`--workspace-name`/`--create-workspace`/`--after`/`--before`. Moving or
+  closing the parent takes its companions along, and one undo restores the group. Read it back as the tree
+  node's `parent`.
+- `collapse` / `expand` `[--target]` — fold or unfold a parent's companions (`collapsed` in `tree`). In this
+  version the sidebar shows companions as plain rows and does not hide folded ones yet.
 - `duplicate [--target]` — create a fresh session (a plain login shell) in the target's workspace, right
   after it, rooted at the target's focused-pane cwd; selects + focuses it and returns the new id. ONLY the
   directory carries over — no custom name, command, split, scratch, status, flag, font size, or background.
@@ -312,7 +322,8 @@ omitted when expanded).
   reports the primary).
 - `close [--target T ...] [--undoable]` — close one session, or repeat `--target` to close a batch with one
   grace-period undo. `--undoable` uses the grace window when `closeGraceUndoEnabled` allows it, and the
-  result carries `undoable` (`true` when the close can be undone).
+  result carries `undoable` (`true` when the close can be undone). A parent closes with its companions;
+  `closed` lists every id it closed.
 - `select` · `rename <name>` · `reveal` (checks that the focused pane's cwd exists and selects the session;
   it does not open Explorer — the sidebar's **Reveal in Explorer** item does).
 - `wait --until idle|active|completed|blocked [--until ...] [--timeout SECONDS] [--target]` — block until the session's agent status is one of the given values (CLI-side loop, no wire command). It prints the status and exits 0; exits 2 with `session closed` if the session closes first, and 124 with `timed out` after `--timeout`.

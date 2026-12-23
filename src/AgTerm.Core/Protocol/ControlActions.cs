@@ -20,6 +20,8 @@ public interface IControlActions : IMessagePaneHost
             ? CreateSession(options)
             : new ControlResponse { Ok = false, Error = "session.new --tint is not supported on this platform" };
     ControlResponse DuplicateSession(string? target, string? window);
+    ControlResponse CreateCompanion(string? target, CompanionOptions options, string? window);
+    ControlResponse SetSessionExpansion(string? target, string? window, bool expanded);
     ControlResponse SelectSession(string? target, string? window);
     ControlResponse GoSession(string? window, SessionNavigation direction);
     ControlResponse CloseSession(string? target, string? window, bool undoable = false);

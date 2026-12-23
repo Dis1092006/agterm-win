@@ -36,7 +36,9 @@ public sealed record ControlRecentItem
         if (item.Kind == RecentClosedKind.Session)
         {
             workspaceId = item.Session?.WorkspaceId;
-            sessionIds = item.Session is { } s ? new[] { s.Snapshot.Id } : Array.Empty<Guid>();
+            sessionIds = item.Session is { } s
+                ? [s.Snapshot.Id, .. (s.Companions ?? []).Select(c => c.Id)]
+                : [];
         }
         else
         {

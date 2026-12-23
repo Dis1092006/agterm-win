@@ -49,6 +49,8 @@ internal static class SessionCommands
         session.Subcommands.Add(BuildRename(bindings));
         session.Subcommands.Add(BuildReveal(bindings));
         session.Subcommands.Add(BuildMove(bindings));
+        session.Subcommands.Add(BuildCollapse(bindings));
+        session.Subcommands.Add(BuildExpand(bindings));
         session.Subcommands.Add(BuildType(bindings));
         session.Subcommands.Add(BuildSplit(bindings));
         session.Subcommands.Add(BuildSwap(bindings));
@@ -85,6 +87,7 @@ internal static class SessionCommands
         public string? Name { get; init; }
         public string? After { get; init; }
         public string? Before { get; init; }
+        public string? Parent { get; init; }
         public bool NoSelect { get; init; }
         public required TintCreateOptions Tint { get; init; }
         public required ClientOptions Client { get; init; }
@@ -94,6 +97,11 @@ internal static class SessionCommands
         public void Validate()
         {
             Tint.Validate();
+            if (Parent is not null
+                && (Workspace is not null || WorkspaceName is not null || CreateWorkspace
+                    || After is not null || Before is not null))
+                throw new CliValidationException(
+                    "--parent takes no --workspace, --workspace-name, --create-workspace, --after or --before");
             if (After is not null && Before is not null)
                 throw new CliValidationException("use either --after or --before, not both");
             // the anchor sid already names the workspace, so placement can't also address one.
@@ -107,16 +115,43 @@ internal static class SessionCommands
                 throw new CliValidationException("--wait requires --command");
         }
 
-        public ControlRequest MakeRequest() => new()
+        /// <summary>An app from before companions refuses the command by name, so that answer is
+        /// replaced with one that says what to do about it.</summary>
+        public int Execute(CliEnvironment env)
         {
-            Cmd = WireCommand.SessionNew,
-            Args = Client.WithWindow(Tint.Apply(new ControlArgs
+            if (Parent is null) return this.DefaultRun(env);
+            var request = MakeRequest();
+            var reply = env.Send(Options.PipeName(env.GetEnv), request);
+            if (!Options.Json && reply.Response.RefusesUnknown(request.Cmd))
             {
-                Name = Name, Cwd = Cwd, Workspace = Workspace, WorkspaceName = WorkspaceName,
-                CreateWorkspace = CreateWorkspace ? true : null, NoSelect = NoSelect ? true : null,
-                Command = Command, Wait = Wait ? true : null, After = After, Before = Before,
-            })),
-        };
+                env.Error.WriteLine("error: the running app is too old for companions");
+                return 1;
+            }
+            ClientOutput.PrintResponse(env, reply, Options.Json, EchoesResultId);
+            return reply.Response.Ok ? 0 : 1;
+        }
+
+        public ControlRequest MakeRequest() => Parent is { } parent
+            ? new ControlRequest
+            {
+                Cmd = WireCommand.SessionCompanionNew,
+                Target = parent,
+                Args = Client.WithWindow(Tint.Apply(new ControlArgs
+                {
+                    Name = Name, Cwd = Cwd, NoSelect = NoSelect ? true : null,
+                    Command = Command, Wait = Wait ? true : null,
+                })),
+            }
+            : new ControlRequest
+            {
+                Cmd = WireCommand.SessionNew,
+                Args = Client.WithWindow(Tint.Apply(new ControlArgs
+                {
+                    Name = Name, Cwd = Cwd, Workspace = Workspace, WorkspaceName = WorkspaceName,
+                    CreateWorkspace = CreateWorkspace ? true : null, NoSelect = NoSelect ? true : null,
+                    Command = Command, Wait = Wait ? true : null, After = After, Before = Before,
+                })),
+            };
     }
 
     private static System.CommandLine.Command BuildNew(CommandBindings bindings)
@@ -158,6 +193,10 @@ internal static class SessionCommands
         {
             Description = "Place the new session right BEFORE this anchor session (id/prefix/active); mirror of --after.",
         };
+        var parent = new Option<string?>("--parent")
+        {
+            Description = "Create a companion of this session (id/prefix/active), placed under it in the sidebar; a companion target means its parent.",
+        };
         var noSelect = new Option<bool>("--no-select")
         {
             Description = "Create the session in the background without selecting or focusing it (leaves the current selection untouched).",
@@ -173,6 +212,7 @@ internal static class SessionCommands
         cmd.Options.Add(name);
         cmd.Options.Add(after);
         cmd.Options.Add(before);
+        cmd.Options.Add(parent);
         cmd.Options.Add(noSelect);
         tint.AddTo(cmd);
         options.AddTo(cmd);
@@ -187,8 +227,48 @@ internal static class SessionCommands
             Name = result.GetValue(name),
             After = result.GetValue(after),
             Before = result.GetValue(before),
+            Parent = result.GetValue(parent),
             NoSelect = result.GetValue(noSelect),
             Tint = tint.Read(result),
+            Client = options.Read(result),
+        });
+        return cmd;
+    }
+
+    /// <summary>`session collapse` and `session expand`: fold or unfold a parent's companions.</summary>
+    internal sealed class SetExpansion : IRequestCommand
+    {
+        public required bool Expanded { get; init; }
+        public required TargetOptions Target { get; init; }
+        public required ClientOptions Client { get; init; }
+        public IConnectionOptions Options => Client;
+
+        public ControlRequest MakeRequest() => new()
+        {
+            Cmd = Expanded ? WireCommand.SessionExpand : WireCommand.SessionCollapse,
+            Target = Target.Target,
+            Args = Client.WithWindow(),
+        };
+    }
+
+    private static System.CommandLine.Command BuildCollapse(CommandBindings bindings) => BuildExpansion(
+        bindings, "collapse", "Fold a parent session's companions in the sidebar tree.", expanded: false);
+
+    private static System.CommandLine.Command BuildExpand(CommandBindings bindings) => BuildExpansion(
+        bindings, "expand", "Unfold a parent session's companions in the sidebar tree.", expanded: true);
+
+    private static System.CommandLine.Command BuildExpansion(
+        CommandBindings bindings, string name, string description, bool expanded)
+    {
+        var cmd = new System.CommandLine.Command(name, description);
+        var target = new TargetOptions.Binder();
+        var options = new ClientOptions.Binder();
+        target.AddTo(cmd);
+        options.AddTo(cmd);
+        bindings.Register(cmd, result => new SetExpansion
+        {
+            Expanded = expanded,
+            Target = target.Read(result),
             Client = options.Read(result),
         });
         return cmd;

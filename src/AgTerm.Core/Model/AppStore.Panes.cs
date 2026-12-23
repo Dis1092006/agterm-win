@@ -219,20 +219,17 @@ public sealed partial class AppStore
 
     /// <summary>
     /// The primary pane's shell exited. If a split pane is alive it is PROMOTED into the primary
-    /// slot and the session survives as a single (non-split) pane; otherwise the session is closed.
+    /// slot and the session survives as a single (non-split) pane; otherwise the session is closed,
+    /// except that a parent whose companions are open gets a fresh shell.
     /// The survivor MOVES from SplitSurface into Surface (its surface, cwd, title, and foreground
     /// command migrate to the main fields, and its split-role reporting is turned off via
     /// PromoteToPrimaryPane), so the session becomes indistinguishable from a fresh single pane.
     /// Called by the primary surface's exit path.
     /// </summary>
-    public void ClosePrimaryPane(Guid sessionId)
+    public PrimaryPaneExit ClosePrimaryPane(Guid sessionId, DateTimeOffset? now = null)
     {
-        if (SessionWithId(sessionId) is not { } session) return;
-        if (session.SplitSurface is not { } survivor)
-        {
-            CloseSession(sessionId);
-            return;
-        }
+        if (SessionWithId(sessionId) is not { } session) return PrimaryPaneExit.Closed;
+        if (session.SplitSurface is not { } survivor) return LastPaneExited(session, now);
         var priorPrimary = session.Surface; // the exiting pane, torn down below; scopes the search reset
         DisposeMailbox(priorPrimary);
         priorPrimary?.Teardown();
@@ -309,22 +306,32 @@ public sealed partial class AppStore
         }
         if (wasShown) EmitPaneVisibility(ControlEventKind.PaneSplit, session, false);
         Save();
+        return PrimaryPaneExit.Promoted;
+    }
+
+    private PrimaryPaneExit LastPaneExited(Session session, DateTimeOffset? now)
+    {
+        var at = now ?? DateTimeOffset.UtcNow;
+        if (RespawnsOnLastPaneExit(session, at))
+        {
+            RespawnPrimaryPane(session, at);
+            return PrimaryPaneExit.Respawned;
+        }
+        CloseSession(session.Id);
+        return PrimaryPaneExit.Closed;
     }
 
     /// <summary>The split pane's shell exited. It collapses to the primary (CloseSplit) ONLY when a
     /// genuine two-pane split is live — BOTH Surface and SplitSurface set. Otherwise this was the
-    /// session's last pane and the session is closed: a promoted survivor keeps the split pane's
+    /// session's last pane and the session is closed or respawned like above: a promoted survivor keeps the split pane's
     /// exit routing, so its own exit still lands here, and closing (not collapsing a split that no
     /// longer exists) is what keeps it from leaving a zombie session.</summary>
-    public void CloseSplitPane(Guid sessionId)
+    public PrimaryPaneExit CloseSplitPane(Guid sessionId, DateTimeOffset? now = null)
     {
-        if (SessionWithId(sessionId) is not { } session) return;
-        if (session.Surface is null || session.SplitSurface is null)
-        {
-            CloseSession(sessionId);
-            return;
-        }
+        if (SessionWithId(sessionId) is not { } session) return PrimaryPaneExit.Closed;
+        if (session.Surface is null || session.SplitSurface is null) return LastPaneExited(session, now);
         CloseSplit(sessionId);
+        return PrimaryPaneExit.Promoted;
     }
 
     /// <summary>

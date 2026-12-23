@@ -176,6 +176,14 @@ public sealed record ControlSessionNode
     [JsonPropertyName("tintOn")]
     public string[]? TintOn { get; init; }
 
+    /// <summary>The parent session's id for a companion; absent for a top-level session.</summary>
+    [JsonPropertyName("parent")]
+    public string? Parent { get; init; }
+
+    /// <summary>True for a parent whose companions are folded; absent when expanded or without any.</summary>
+    [JsonPropertyName("collapsed")]
+    public bool? Collapsed { get; init; }
+
     /// <summary>The session info line's source, as session.info set it; null when there is no line.</summary>
     [JsonPropertyName("info")]
     public string? Info { get; init; }

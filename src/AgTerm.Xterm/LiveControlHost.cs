@@ -2190,12 +2190,10 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
             {
                 // session.new --command --wait: hold the pane open after the command exits
                 if (live!.InitialCommand is not null && live.CommandWait) return;
-                var hadSplit = live.HasSplit;
-                Host.Store.ClosePrimaryPane(live.Id);
+                var exit = Host.Store.ClosePrimaryPane(live.Id);
                 // the split moved into the primary slot: a dashboard cell on it must follow
                 // before reconcile prunes the now-empty :right member
-                var promoted = hadSplit
-                    && Host.Store.SessionWithId(live.Id) is not null
+                var promoted = exit == PrimaryPaneExit.Promoted
                     && Host.Actions.Dashboard.PromoteSplitMember(live.Id);
                 ReconcileSurfacesLocked();
                 if (promoted)

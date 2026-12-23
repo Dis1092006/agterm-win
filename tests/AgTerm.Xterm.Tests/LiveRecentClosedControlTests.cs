@@ -222,6 +222,101 @@ public sealed class LiveRecentClosedControlTests : IDisposable
         Assert.DoesNotContain(held, second.CaptureSessionIds());
     }
 
+    [Fact]
+    public async Task A_companion_goes_under_its_live_parent_not_to_the_requested_window()
+    {
+        var (application, first, second) = await TwoWindowsAsync();
+        Guid parent = default, companion = default;
+        first.RunLocked(() =>
+        {
+            parent = first.Store.SelectedSessionId!.Value;
+            companion = first.Store.AddCompanion(parent, new CompanionOptions())!.Id;
+            first.Store.CloseSession(companion);
+        });
+
+        var open = Send(application, Command.RecentOpen, window: Upper(second.WindowId));
+
+        Assert.True(open.Ok, open.Error);
+        Assert.Equal(Upper(first.WindowId), open.Result!.RecentOpen!.Window);
+        first.RunLocked(() => Assert.Equal(parent, first.Store.SessionWithId(companion)?.ParentId));
+    }
+
+    [Fact]
+    public async Task A_companion_brings_its_closed_parent_back_first()
+    {
+        var (application, first, second) = await TwoWindowsAsync();
+        Guid parent = default, companion = default;
+        first.RunLocked(() =>
+        {
+            parent = first.Store.AddSession(first.Store.Workspaces[0].Id, _stateDir)!.Id;
+            companion = first.Store.AddCompanion(parent, new CompanionOptions())!.Id;
+            first.Store.CloseSession(companion);
+            first.Store.CloseSession(parent);
+        });
+        var entry = application.RecentClosedItems.Single(i => i.ParentSessionId is not null);
+
+        var open = Send(application, Command.RecentOpen, target: Upper(entry.Id), window: Upper(second.WindowId));
+
+        Assert.True(open.Ok, open.Error);
+        Assert.Equal(Upper(first.WindowId), open.Result!.RecentOpen!.Window);
+        first.RunLocked(() => Assert.Equal(parent, first.Store.SessionWithId(companion)?.ParentId));
+        Assert.Empty(application.RecentClosedItems);
+    }
+
+    [Fact]
+    public void A_companion_whose_parent_is_gone_names_the_reason_and_stays_listed()
+    {
+        var application = Application();
+        var window = application.GetOpenWindow(application.LaunchWindowIds.Single());
+        application.Start();
+        Guid parent = default;
+        window.RunLocked(() =>
+        {
+            parent = window.Store.SelectedSessionId!.Value;
+            window.Store.CloseSession(window.Store.AddCompanion(parent, new CompanionOptions())!.Id);
+            window.Store.CloseSession(parent);
+        });
+        new RecentClosedStore(_stateDir).Remove(
+            application.RecentClosedItems.Single(i => i.HoldsTopLevelSession(parent)).Id);
+
+        var open = Send(application, Command.RecentOpen);
+
+        Assert.Equal("parent session is not open or in Recent Closed", open.Error);
+        Assert.Single(application.RecentClosedItems);
+    }
+
+    [Fact]
+    public async Task Companion_commands_find_a_session_in_another_window()
+    {
+        var (application, first, second) = await TwoWindowsAsync();
+        Guid firstSession = default, secondSession = default;
+        first.RunLocked(() => firstSession = first.Store.SelectedSessionId!.Value);
+        second.RunLocked(() => secondSession = second.Store.SelectedSessionId!.Value);
+
+        foreach (var (window, session) in new[] { (first, firstSession), (second, secondSession) })
+        {
+            var created = Send(application, Command.SessionCompanionNew, target: Upper(session));
+            Assert.True(created.Ok, created.Error);
+            Assert.Equal(Upper(session), created.Result!.Parent);
+            window.RunLocked(() => Assert.Single(window.Store.Companions(session)));
+            var folded = Send(application, Command.SessionCollapse, target: Upper(session));
+            Assert.True(folded.Ok, folded.Error);
+            window.RunLocked(() => Assert.False(window.Store.SessionWithId(session)!.IsExpanded));
+            Assert.True(Send(application, Command.SessionExpand, target: Upper(session)).Ok);
+        }
+    }
+
+    private async Task<(LiveApplicationHost Application, LiveWindowHost First, LiveWindowHost Second)> TwoWindowsAsync()
+    {
+        var application = Application(twoWindows: true);
+        var firstId = application.LaunchWindowIds.Single();
+        var created = await application.CreateWindowAsync();
+        Assert.True(created.Ok, created.Error);
+        application.Start();
+        return (application, application.GetOpenWindow(firstId),
+            application.GetOpenWindow(Guid.Parse(created.Result!.Id!)));
+    }
+
     private sealed class ImmediateWindowController : ILiveWindowController
     {
         public Task OpenWindowAsync(Guid windowId, CancellationToken cancellationToken) => Task.CompletedTask;

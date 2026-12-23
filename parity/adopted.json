@@ -44,7 +44,10 @@
     { "wire": "browser.links", "upstream": "e597b63e" },
     { "wire": "session.overlay.submit", "upstream": "8cfd0a54" },
     { "wire": "session.overlay.copy", "upstream": "85a07bbf" },
-    { "wire": "session.overlay.text", "upstream": "85a07bbf" }
+    { "wire": "session.overlay.text", "upstream": "85a07bbf" },
+    { "wire": "session.companion.new", "upstream": "ae558e69" },
+    { "wire": "session.collapse", "upstream": "ae558e69" },
+    { "wire": "session.expand", "upstream": "ae558e69" }
   ],
   "args": [
     { "name": "items", "upstream": "6b6323ed" },
@@ -117,7 +120,9 @@
     { "name": "width", "upstream": "d5a7fc2d" },
     { "name": "height", "upstream": "d5a7fc2d" },
     { "name": "pageID", "upstream": "11fe64eb" },
-    { "name": "pageOutcome", "upstream": "8cfd0a54" }
+    { "name": "pageOutcome", "upstream": "8cfd0a54" },
+    { "name": "parent", "upstream": "ae558e69" },
+    { "name": "closed", "upstream": "ae558e69" }
   ],
   "settings": [
     { "name": "confirmQuit", "upstream": "b4460858" }
@@ -153,7 +158,9 @@
     { "name": "overlayHeight", "upstream": "9bbb3408" },
     { "name": "htmlOverlays", "upstream": "11fe64eb" },
     { "name": "paneBackgrounds", "upstream": "72c1efdf" },
-    { "name": "paneOverlays", "upstream": "4b161c90" }
+    { "name": "paneOverlays", "upstream": "4b161c90" },
+    { "name": "parent", "upstream": "ae558e69" },
+    { "name": "collapsed", "upstream": "ae558e69" }
   ],
   "workspaceNode": [
     { "name": "tint", "upstream": "f3fea57b" },
@@ -172,7 +179,9 @@
     { "name": "splitCommandWait", "upstream": "db62080d" },
     { "name": "lastSelectedAt", "upstream": "c002d121" },
     { "name": "tint", "upstream": "f3fea57b" },
-    { "name": "paneBackgrounds", "upstream": "72c1efdf" }
+    { "name": "paneBackgrounds", "upstream": "72c1efdf" },
+    { "name": "parentID", "upstream": "ae558e69" },
+    { "name": "collapsed", "upstream": "ae558e69" }
   ],
   "workspaceSnapshot": [
     { "name": "tint", "upstream": "f3fea57b" }

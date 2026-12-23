@@ -39,7 +39,13 @@ public sealed partial class AppStore
                 if (occupiedElsewhere.Contains(recent.Snapshot.Id)) return RecentClosedRestore.Failed;
                 int index;
                 var existing = Workspaces.FindIndex(w => w.Id == recent.WorkspaceId);
-                if (existing >= 0)
+                if (recent.Snapshot.ParentId is { } parentId)
+                {
+                    // a lone companion goes under its parent wherever the parent lives now, never on its own
+                    if (LocationOfSession(parentId) is not { } parent) return RecentClosedRestore.Failed;
+                    index = parent.WorkspaceIndex;
+                }
+                else if (existing >= 0)
                 {
                     index = existing;
                 }
@@ -51,9 +57,18 @@ public sealed partial class AppStore
                     index = insertWorkspaceAt;
                 }
                 var session = SessionFrom(recent.Snapshot);
-                var insertAt = Math.Max(0, Math.Min(recent.SessionIndex, Workspaces[index].Sessions.Count));
-                Workspaces[index].Sessions.Insert(insertAt, session);
+                var sessions = Workspaces[index].Sessions;
+                sessions.Insert(InsertionIndex(session, recent.SessionIndex, sessions), session);
                 EmitSessionCreated(session, Workspaces[index].Id);
+                var held = HeldSessionIds();
+                held.UnionWith(occupiedElsewhere);
+                foreach (var snapshot in recent.Companions ?? [])
+                {
+                    if (!held.Add(snapshot.Id)) continue;
+                    var companion = SessionFrom(snapshot);
+                    sessions.Insert(GroupEnd(sessions.IndexOf(session), sessions), companion);
+                    EmitSessionCreated(companion, Workspaces[index].Id);
+                }
                 AppendFlaggedArrivals();
                 SelectSession(session.Id);
                 Save();
@@ -72,6 +87,7 @@ public sealed partial class AppStore
                 taken.UnionWith(PendingHeldSessionIds());
                 taken.UnionWith(occupiedElsewhere);
                 workspace.Sessions.RemoveAll(s => taken.Contains(s.Id));
+                RegroupCompanions(workspace);
                 // Persistent Open Recent appends like most editors' recent-project flow: reopening
                 // brings the workspace back without reshuffling current workspaces.
                 Workspaces.Add(workspace);
@@ -141,6 +157,7 @@ public sealed partial class AppStore
                 .Select(s => SessionFrom(s))
                 .ToList();
             Workspaces[index].Sessions.AddRange(missing);
+            RegroupCompanions(Workspaces[index]);
             foreach (var session in missing) EmitSessionCreated(session, Workspaces[index].Id);
             AppendFlaggedArrivals();
             if (recent.FocusMember == true) MarkFocusMember(Workspaces[index].Id); // before the reselect, as above
@@ -212,7 +229,8 @@ public sealed partial class AppStore
     }
 
     internal Guid? RecordRecentClosedSession(Session session, Guid workspaceId, string workspaceName,
-                                             int workspaceIndex, int sessionIndex, Guid? id = null)
+                                             int workspaceIndex, int sessionIndex, Guid? id = null,
+                                             IReadOnlyList<Session>? companions = null)
     {
         if (RecentClosedStore is not { } store) return null;
         var itemId = id ?? Guid.NewGuid();
@@ -229,6 +247,7 @@ public sealed partial class AppStore
                 WorkspaceIndex = workspaceIndex,
                 SessionIndex = sessionIndex,
                 Snapshot = SessionSnapshot(session),
+                Companions = companions is { Count: > 0 } ? [.. companions.Select(SessionSnapshot)] : null,
             },
         });
         RecentClosedDidChange?.Invoke();

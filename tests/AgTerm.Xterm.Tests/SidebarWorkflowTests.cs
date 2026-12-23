@@ -140,6 +140,76 @@ public sealed class SidebarWorkflowTests : IDisposable
             seen?.Message);
     }
 
+    private async Task<(Guid Parent, Guid First, Guid Second)> AddGroupAsync()
+    {
+        var parent = await _coordinator.ReadAsync(store => store.SelectedSessionId!.Value);
+        var (first, second) = (Guid.Empty, Guid.Empty);
+        await _coordinator.MutateAsync(store =>
+        {
+            first = store.AddCompanion(parent, new CompanionOptions { Name = "logs", Select = false })!.Id;
+            second = store.AddCompanion(parent, new CompanionOptions { Name = "tests", Select = false })!.Id;
+        });
+        return (parent, first, second);
+    }
+
+    [Fact]
+    public async Task Close_confirmation_names_the_companions_that_close_too()
+    {
+        var (parent, first, second) = await AddGroupAsync();
+        await _coordinator.MutateAsync(store =>
+        {
+            store.OpenOverlay(second, "lazygit");
+            store.SetOverlaysHidden(second, null, true);
+        });
+        var seen = new List<string>();
+        using var controller = CreateController(request =>
+        {
+            seen.Add(request.Message);
+            return Task.FromResult(false);
+        });
+        var options = new SidebarCloseOptions(Confirm: true, GraceUndo: true);
+
+        await controller.CloseSessionsAsync(new[] { parent }, options);
+        await controller.CloseSessionsAsync(new[] { parent, first }, options);
+        await controller.CloseSessionsAsync(new[] { first }, options);
+
+        Assert.Equal(
+        [
+            "The session will close after a short undo window. Companions close too: logs, tests. Their hidden overlays close with them.",
+            "The sessions will close after a short undo window. Companions close too: tests. Their hidden overlays close with them.",
+            "The session will close after a short undo window.",
+        ], seen);
+    }
+
+    [Fact]
+    public async Task A_companion_opened_during_the_confirmation_keeps_the_group_open()
+    {
+        var (parent, _, _) = await AddGroupAsync();
+        using var controller = CreateController(async _ =>
+        {
+            await _coordinator.MutateAsync(store => store.AddCompanion(parent));
+            return true;
+        });
+
+        await controller.CloseSessionsAsync(
+            new[] { parent }, new SidebarCloseOptions(Confirm: true, GraceUndo: false));
+
+        Assert.Equal(3, await _coordinator.ReadAsync(store => store.Companions(parent).Count));
+    }
+
+    [Fact]
+    public async Task Closing_a_parent_selected_with_its_companion_leaves_one_recent_entry()
+    {
+        var (parent, first, _) = await AddGroupAsync();
+        using var controller = CreateController(_ => Task.FromResult(true));
+
+        await controller.CloseSessionsAsync(
+            new[] { first, parent }, new SidebarCloseOptions(Confirm: false, GraceUndo: false));
+
+        var entry = Assert.Single(new RecentClosedStore(_stateDir).Load());
+        Assert.Equal((parent, 2), (entry.Session!.Snapshot.Id, entry.Session.Companions!.Length));
+    }
+
     [Fact]
     public async Task Close_confirmation_skips_a_shown_overlay()
     {

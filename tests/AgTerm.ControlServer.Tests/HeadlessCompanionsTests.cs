@@ -1,0 +1,224 @@
+using AgTerm.ControlServer;
+using AgTerm.Core.Model;
+using AgTerm.Core.Protocol;
+using Xunit;
+
+namespace AgTerm.ControlServer.Tests;
+
+/// <summary>Companion sessions over the pipe against the headless host (upstream ae558e69, #840;
+/// ports of ControlServerCompanionsTests).</summary>
+public sealed class HeadlessCompanionsTests : IDisposable
+{
+    private readonly List<(HeadlessHost Host, string Dir)> _hosts = [];
+    private readonly HeadlessHost _host;
+
+    public HeadlessCompanionsTests() => _host = StartHost(graceUndo: false);
+
+    private HeadlessHost StartHost(bool graceUndo)
+    {
+        var dir = Directory.CreateTempSubdirectory("agterm-companions-").FullName;
+        var host = new HeadlessHost(new HeadlessHostOptions
+        {
+            StateDir = dir,
+            ConfigDir = dir,
+            PipeName = "agterm-companions-" + Guid.NewGuid().ToString("N"),
+            CloseGraceUndoEnabled = graceUndo,
+        });
+        host.Start();
+        _hosts.Add((host, dir));
+        return host;
+    }
+
+    public void Dispose()
+    {
+        foreach (var (host, dir) in _hosts)
+        {
+            host.Dispose();
+            try
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    private ControlResponse Send(Command cmd, string? target = null, ControlArgs? args = null, HeadlessHost? host = null) =>
+        new ControlPipeClient((host ?? _host).PipeName).Send(new ControlRequest { Cmd = cmd, Target = target, Args = args });
+
+    private static ControlResult Ok(ControlResponse response)
+    {
+        Assert.True(response.Ok, response.Error);
+        return response.Result ?? new ControlResult();
+    }
+
+    private string NewSession(HeadlessHost? host = null) => Ok(Send(Command.SessionNew, host: host)).Id!;
+
+    private string NewCompanion(string parent, HeadlessHost? host = null) =>
+        Ok(Send(Command.SessionCompanionNew, parent, host: host)).Id!;
+
+    private ControlWorkspaceNode[] Tree(HeadlessHost? host = null) =>
+        Ok(Send(Command.Tree, host: host)).Tree!.Workspaces.ToArray();
+
+    private ControlSessionNode? Node(string id, HeadlessHost? host = null) =>
+        Tree(host).SelectMany(w => w.Sessions).FirstOrDefault(s => s.Id == id);
+
+    [Fact]
+    public void ACompanionIsCreatedUnderItsParentAndTheReplyNamesBoth()
+    {
+        var parent = NewSession();
+        var other = NewSession();
+
+        var created = Ok(Send(Command.SessionCompanionNew, parent,
+            new ControlArgs { Name = "logs", Tint = "red", NoSelect = true }));
+
+        Assert.Equal(parent, created.Parent);
+        var ids = Tree().SelectMany(w => w.Sessions).Select(s => s.Id).ToList();
+        Assert.Equal(ids.IndexOf(parent) + 1, ids.IndexOf(created.Id!));
+        var node = Node(created.Id!)!;
+        Assert.Equal(parent, node.Parent);
+        Assert.Equal("logs", node.Name);
+        Assert.Equal("red", node.Tint);
+        Assert.False(node.Active);
+        Assert.True(Node(other)!.Active);
+    }
+
+    [Fact]
+    public void ACompanionTargetMeansItsParent()
+    {
+        var parent = NewSession();
+        var first = NewCompanion(parent);
+
+        var second = Ok(Send(Command.SessionCompanionNew, first));
+
+        Assert.Equal(parent, second.Parent);
+    }
+
+    [Fact]
+    public void ClosingAParentReportsEveryClosedSession()
+    {
+        var parent = NewSession();
+        var first = NewCompanion(parent);
+        var second = NewCompanion(parent);
+        var alone = NewSession();
+
+        var group = Ok(Send(Command.SessionClose, parent));
+        var single = Ok(Send(Command.SessionClose, alone));
+
+        Assert.Equal(parent, group.Id);
+        Assert.Equal(3, group.Affected);
+        Assert.Equal([parent, first, second], group.Closed!);
+        Assert.Null(single.Affected);
+        Assert.Equal([alone], single.Closed!);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ABatchCloseCountsEachSessionOnce(bool graceUndo)
+    {
+        var host = StartHost(graceUndo);
+        var parent = NewSession(host);
+        var named = NewCompanion(parent, host);
+        var other = NewSession(host);
+        // created last, so the reply has to follow the group and not the order of the targets
+        var unnamed = NewCompanion(parent, host);
+
+        var closed = Ok(Send(Command.SessionClose, args: new ControlArgs { Targets = [named, other, parent] }, host: host));
+
+        Assert.Equal(4, closed.Affected);
+        Assert.Equal([other, parent, named, unnamed], closed.Closed!);
+        Assert.Null(Node(unnamed, host));
+    }
+
+    [Fact]
+    public void ABatchNamingTheCompanionFirstRecordsOneEntryForTheGroup()
+    {
+        var parent = NewSession();
+        var companion = NewCompanion(parent);
+
+        Ok(Send(Command.SessionClose, args: new ControlArgs { Targets = [companion, parent] }));
+
+        var item = Assert.Single(Ok(Send(Command.RecentList)).Recent!);
+        Assert.Equal([parent, companion], item.SessionIds);
+    }
+
+    [Fact]
+    public void ACompanionIsNotMovedOutOfItsGroup()
+    {
+        const string refusal = "a companion moves only among its siblings";
+        var parent = NewSession();
+        var companion = NewCompanion(parent);
+        var other = NewSession();
+        var workspace = Ok(Send(Command.WorkspaceNew)).Id!;
+
+        Assert.Equal(refusal, Send(Command.SessionMove, companion, new ControlArgs { Workspace = workspace }).Error);
+        Assert.Equal(refusal, Send(Command.SessionMove, companion, new ControlArgs { After = other }).Error);
+        var batch = new[] { companion, NewCompanion(parent) };
+        Assert.Equal(refusal, Send(Command.SessionMove, args: new ControlArgs { Targets = batch, Workspace = workspace }).Error);
+        Assert.Equal(refusal, Send(Command.SessionMove, args: new ControlArgs { Targets = batch, After = other }).Error);
+        Assert.Equal(parent, Node(companion)!.Parent);
+    }
+
+    [Fact]
+    public void AMoveThatChangesNothingIsStillOk()
+    {
+        var parent = NewSession();
+        var companion = NewCompanion(parent);
+
+        Ok(Send(Command.SessionMove, parent, new ControlArgs { After = parent }));
+        Ok(Send(Command.SessionMove, companion, new ControlArgs { After = companion }));
+        Ok(Send(Command.SessionMove, companion, new ControlArgs { To = "up" }));
+    }
+
+    [Fact]
+    public void FoldingIsSavedAndNeedsCompanions()
+    {
+        var parent = NewSession();
+        var companion = NewCompanion(parent);
+
+        Assert.Equal(parent, Ok(Send(Command.SessionCollapse, parent)).Id);
+        Assert.True(Node(parent)!.Collapsed);
+        Assert.True(Node(companion)!.Active);
+        Assert.Equal(parent, Ok(Send(Command.SessionExpand, parent)).Id);
+        Assert.Null(Node(parent)!.Collapsed);
+        Assert.Equal("session has no companions", Send(Command.SessionCollapse, companion).Error);
+    }
+
+    [Fact]
+    public void ReopeningACompanionReopensItsClosedParentFirst()
+    {
+        var parent = NewSession();
+        var companion = NewCompanion(parent);
+        Ok(Send(Command.SessionClose, companion));
+        Ok(Send(Command.SessionClose, parent));
+        var entry = Ok(Send(Command.RecentList)).Recent!.Single(i => i.SessionIds.Contains(companion));
+
+        var open = Ok(Send(Command.RecentOpen, entry.Id)).RecentOpen!;
+
+        Assert.True(open.Complete);
+        Assert.Equal(parent, Node(companion)!.Parent);
+        Assert.Empty(Ok(Send(Command.RecentList)).Recent ?? []);
+    }
+
+    [Fact]
+    public void ReopeningAnOrphanNamesTheReason()
+    {
+        var parent = NewSession();
+        var companion = NewCompanion(parent);
+        Ok(Send(Command.SessionClose, companion));
+        // the parent is gone from the tree and from the list: closed, then its entry pushed out
+        Ok(Send(Command.SessionClose, parent));
+        var store = new RecentClosedStore(_hosts[0].Dir);
+        store.Remove(store.Load().Single(i => i.Session!.Snapshot.Id == Guid.Parse(parent)).Id);
+
+        var open = Send(Command.RecentOpen);
+
+        Assert.Equal("parent session is not open or in Recent Closed", open.Error);
+        Assert.Single(Ok(Send(Command.RecentList)).Recent!);
+    }
+}

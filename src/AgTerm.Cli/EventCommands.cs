@@ -152,7 +152,8 @@ internal static class EventFormatter
                 return $"{time} {Wire(@event.Kind)} {name} pane-id={@event.Payload.PaneId ?? "-"}"
                     + $" from={@event.Payload.From ?? "-"} id={@event.Payload.MessageId ?? "-"}";
             default: // sessionCreated, sessionClosed, treeChanged
-                return $"{time} {Wire(@event.Kind)} {name}";
+                var parent = @event.Payload.Parent is { } parentId ? $" parent={parentId}" : "";
+                return $"{time} {Wire(@event.Kind)} {name}{parent}";
         }
     }
 }
