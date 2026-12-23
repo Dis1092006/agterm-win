@@ -21,7 +21,7 @@ dotnet build "publish.proj"
 & ".\artifacts\publish\agterm-win\release_x64\agterm-win.exe"
 ```
 
-The first command puts the app and `agtermctl.exe` into `artifacts\publish\agterm-win\release_x64\`. Keep the files of that folder together. Close the app before you build again: a running app keeps its files locked.
+The first command puts the app and `agtermctl.exe` into `artifacts\publish\agterm-win\release_x64\`. Keep the files of that folder together. Quit the app before you build again: a running app keeps its files locked. Use Menu (⌄) ▸ Quit agterm-win in the title bar: it keeps every window for the next launch. Closing the windows one by one brings back only the one closed last.
 
 Nothing needs to be set up in `~\.agterm-win`. The app creates it on first start.
 
@@ -227,7 +227,7 @@ either default.
 | `toggle_sidebar`       | ⌃⌘S           | Alt+S            | `toggle_overlay`             | ⌘⇧J           | Ctrl+Shift+J         |
 
 Keyless actions (`rename_*`, `delete_*`, `duplicate_session`, `clear_status`, `select_theme`,
-`toggle_flagged_view`, `focus_workspace`, `first_session`, `last_session`) bind via `map` in
+`toggle_flagged_view`, `focus_workspace`, `first_session`, `last_session`, `quit`) bind via `map` in
 `keymap.conf`. _Shadowed_: `cmd` and `ctrl` fold onto the same physical key, and the cmd
 interpretation wins — `⌃⌥↑↓` lose to `⌘⌥↑↓`; `map` them to free chords
 (e.g. `map ctrl+shift+down next_attention_session`). Both carry Alt, so the shell is unaffected.
