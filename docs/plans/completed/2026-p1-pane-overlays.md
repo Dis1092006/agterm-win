@@ -27,7 +27,7 @@ Upstream v0.36.0 can scope an overlay to one split pane and leave the sibling pa
 
 - The live host creates and tears down a pane overlay's terminal, and records its exit code when the program ends. `--wait` holds the overlay on the exit line until a key.
 - The window draws the pane overlay over its pane only. The sibling pane stays live and takes the keys when it is focused. A click on the overlay focuses its pane.
-- The theme and the pane background color work as upstream. The port does not dim a pane overlay on an unfocused pane.
+- The theme and the pane background color work as upstream. A pane overlay on an unfocused pane is muted, as upstream.
 - A pane overlay on a pane that stops being laid out keeps running and is drawn again when the pane is shown.
 - A terminal that is still starting when a promote moves its overlay lands in the new slot.
 - A chord fired in a pane overlay names the pane it covers in `AGT_PANE`.

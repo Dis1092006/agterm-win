@@ -27,7 +27,7 @@ public sealed class HtmlPanePagePlacementTests
 
         var placed = HtmlPanePagePlacement.For(Split(left, right), [LeftRect, RightRect]);
 
-        Assert.Equal(new[] { new PlacedPanePage(left, LeftRect), new PlacedPanePage(right, RightRect) }, placed);
+        Assert.Equal(new[] { new PlacedPanePage(left, LeftRect), new PlacedPanePage(right, RightRect, Dimmed: true) }, placed);
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public sealed class HtmlPanePagePlacementTests
         var full = Split(left) with { HtmlOverlay = session, OverlayVisible = true, OverlayActive = true };
 
         Assert.Empty(HtmlPanePagePlacement.For(full, [LeftRect, RightRect]));
-        Assert.Equal(new[] { new PlacedPanePage(left, LeftRect) },
+        Assert.Equal(new[] { new PlacedPanePage(left, LeftRect, Dimmed: true) },
             HtmlPanePagePlacement.For(full with { OverlaySizePercent = 60 }, [LeftRect, RightRect]));
     }
 
@@ -83,5 +83,35 @@ public sealed class HtmlPanePagePlacementTests
 
         // rects from before the zoom can still be the latest the page reported
         Assert.Equal(new[] { new PlacedPanePage(left, LeftRect) }, HtmlPanePagePlacement.For(zoomed, [LeftRect, RightRect]));
+    }
+
+    // upstream paneDim: only the unfocused side of a shown split is muted
+    [Fact]
+    public void The_page_on_the_unfocused_pane_is_dimmed()
+    {
+        var left = Page(OverlayPane.Left, "left-token");
+        var right = Page(OverlayPane.Right, "right-token");
+        var snapshot = Split(left, right) with { SplitFocused = true };
+
+        Assert.Equal(new[] { new PlacedPanePage(left, LeftRect, Dimmed: true), new PlacedPanePage(right, RightRect) },
+            HtmlPanePagePlacement.For(snapshot, [LeftRect, RightRect]));
+        Assert.All(HtmlPanePagePlacement.For(snapshot with { IsSplit = false }, [LeftRect, RightRect]),
+            placed => Assert.False(placed.Dimmed));
+    }
+
+    // upstream backdropWash: a floating panel mutes the whole session under it
+    [Fact]
+    public void A_floating_session_page_is_the_only_page_that_mutes_the_session_under_it()
+    {
+        var session = new HtmlOverlay(new HtmlSource.Url(new Uri("https://example.org")));
+        var floating = Split() with { HtmlOverlay = session, OverlayVisible = true, OverlayActive = true, OverlaySizePercent = 60 };
+
+        Assert.True(HtmlPanePagePlacement.MutesBackdrop(floating));
+        Assert.False(HtmlPanePagePlacement.MutesBackdrop(floating with { OverlaySizePercent = null }));
+        Assert.False(HtmlPanePagePlacement.MutesBackdrop(floating with { OverlayVisible = false }));
+        Assert.False(HtmlPanePagePlacement.MutesBackdrop(floating with { ZoomPaneId = "left-token" }));
+        Assert.False(HtmlPanePagePlacement.MutesBackdrop(floating with { DashboardOpen = true }));
+        // the terminal page draws a program and mutes under it by itself
+        Assert.False(HtmlPanePagePlacement.MutesBackdrop(floating with { HtmlOverlay = null, OverlayPaneId = "overlay-token" }));
     }
 }

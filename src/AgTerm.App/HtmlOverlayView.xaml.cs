@@ -7,8 +7,9 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace AgTerm.App;
 
-/// <summary>A page on a pane to show, at the pane's rectangle in the overlay area.</summary>
-public sealed record PaneFrameRequest(Guid Id, HtmlOverlayStrip Strip, HtmlOverlayTheme Theme, PaneRect Rect);
+/// <summary>A page on a pane to show, at the pane's rectangle in the overlay area. Wash is the opacity of
+/// the wash over a page that is not in use.</summary>
+public sealed record PaneFrameRequest(Guid Id, HtmlOverlayStrip Strip, HtmlOverlayTheme Theme, PaneRect Rect, double Wash);
 
 /// <summary>
 /// The selected session's pages: the page in the session's overlay slot, in one frame sized as the slot
@@ -165,7 +166,7 @@ public sealed partial class HtmlOverlayView : UserControl
 
     private static void ShowPane(HtmlPageFrame frame, PaneFrameRequest request)
     {
-        frame.Show(request.Id, request.Strip, request.Theme);
+        frame.Show(request.Id, request.Strip, request.Theme, request.Wash);
         frame.Place(request.Rect.X, request.Rect.Y, request.Rect.Width, request.Rect.Height, floating: false);
     }
 

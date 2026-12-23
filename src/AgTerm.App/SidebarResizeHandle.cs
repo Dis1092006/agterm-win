@@ -8,8 +8,8 @@ namespace AgTerm.App;
 /// from within the element's own class — a plain `Border` in MainWindow.xaml.cs cannot set it from
 /// the outside, and `Border` itself is sealed so it cannot be subclassed. `Grid` is not, and takes
 /// the same `Background` attribute and single-child content used for the divider's 1px line. The
-/// in-terminal split divider gets its resize cursor for free from CSS (`cursor: col-resize`,
-/// terminal.html); this gives the native sidebar divider the same affordance, which it otherwise
+/// in-terminal split divider gets its resize cursor from CSS (`cursor: ew-resize`, terminal.html);
+/// this gives the native sidebar divider the same affordance, which it otherwise
 /// lacks entirely.</summary>
 public sealed class SidebarResizeHandle : Grid
 {

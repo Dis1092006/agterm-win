@@ -9,8 +9,8 @@ public sealed record PaneRect(string PaneId, double X, double Y, double Width, d
 /// the page covers; Page is a copy, since the store changes its own off the UI thread.</summary>
 public sealed record PanePage(OverlayPane Pane, string PaneId, HtmlOverlay Page, string? BackgroundColor);
 
-/// <summary>A pane page and the rect of the pane it covers.</summary>
-public sealed record PlacedPanePage(PanePage Page, PaneRect Rect);
+/// <summary>A pane page, the rect of the pane it covers, and whether the page is muted as not in use.</summary>
+public sealed record PlacedPanePage(PanePage Page, PaneRect Rect, bool Dimmed = false);
 
 /// <summary>Which pane pages the window draws now, and where. A pane page is drawn in its pane's own frame
 /// (upstream WindowContentView+Detail paneOverlayPanel), so it shows only where the terminal page draws
@@ -27,13 +27,21 @@ public static class HtmlPanePagePlacement
             || (snapshot.OverlayVisible && snapshot.HtmlOverlay is not null && snapshot.OverlaySizePercent is null))
             return [];
         var placed = new List<PlacedPanePage>(pages.Count);
+        var backdrop = MutesBackdrop(snapshot);
         foreach (var page in pages)
         {
             // the page can still hold the rects from before a zoom
             if (snapshot.ZoomPaneId is { } zoomed && zoomed != page.PaneId) continue;
-            if (rects.FirstOrDefault(rect => rect.PaneId == page.PaneId) is { } rect)
-                placed.Add(new PlacedPanePage(page, rect));
+            if (rects.FirstOrDefault(rect => rect.PaneId == page.PaneId) is not { } rect) continue;
+            var unfocused = snapshot.IsSplit && snapshot.ZoomPaneId is null
+                            && (page.Pane == OverlayPane.Right) != snapshot.SplitFocused;
+            placed.Add(new PlacedPanePage(page, rect, backdrop || unfocused));
         }
         return placed;
     }
+
+    /// <summary>Whether a session page floats over the panes and so mutes everything under it (upstream
+    /// backdropWash). The terminal page mutes under a floating program by itself.</summary>
+    public static bool MutesBackdrop(LiveSelectionSnapshot snapshot) =>
+        snapshot is { OverlayVisible: true, HtmlOverlay: not null, OverlaySizePercent: not null, ZoomPaneId: null, DashboardOpen: false };
 }
