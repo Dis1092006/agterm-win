@@ -85,6 +85,10 @@ const searchCloseEl = document.getElementById("search-close");
 const SPLIT_MIN_RATIO = 0.05;
 const SPLIT_MAX_RATIO = 0.95;
 const SPLIT_DIVIDER_WIDTH_PX = 4;
+// ConPTY answers every size change with a repaint of the whole screen. A repaint for more rows than the
+// terminal still has scrolls it, and the top lines go to the scrollback once more, so a drag leaves this
+// long between two sizes.
+const LIVE_FIT_INTERVAL_MS = 100;
 const OVERLAY_CATCHER_Z_INDEX = 10;
 const OVERLAY_LAYER_Z_INDEX = 20;
 // HudLayout.MaxSizePercent: the most of the panes area a point-sized layer axis takes
@@ -103,7 +107,8 @@ const HUD_BANDS = Object.freeze({ top: -1, left: -1, center: 0, bottom: 1, right
 
 let splitDividerEl = null;
 let splitDragState = null;
-let splitFitRafHandle = 0;
+let liveFitTimer = null;
+let lastLiveFitAt = -Infinity;
 let overlayCatcherEl = null;
 let dashboardActivationTimer = null;
 let askLayerEl = null;
@@ -535,10 +540,7 @@ function removeSplitDivider() {
 }
 
 function clearSplitPresentation() {
-  if (splitFitRafHandle !== 0) {
-    window.cancelAnimationFrame(splitFitRafHandle);
-    splitFitRafHandle = 0;
-  }
+  cancelLiveFit();
   removeSplitDivider();
   container.style.display = "";
   container.style.gridTemplateColumns = "";
@@ -855,12 +857,24 @@ function applyLayeredPresentation(validLayered, shouldFocusLayer) {
   return true;
 }
 
-function scheduleSplitFit(leftPaneId, rightPaneId) {
-  if (splitFitRafHandle !== 0) return;
-  splitFitRafHandle = window.requestAnimationFrame(() => {
-    splitFitRafHandle = 0;
-    fitAndReportPaneIds([leftPaneId, rightPaneId]);
-  });
+function liveFitWaitMs() {
+  return Math.max(0, lastLiveFitAt + LIVE_FIT_INTERVAL_MS - performance.now());
+}
+
+/// fits the visible panes while the user drags the divider or the window edge
+function scheduleLiveFit() {
+  if (liveFitTimer !== null) return;
+  liveFitTimer = setTimeout(() => {
+    liveFitTimer = null;
+    lastLiveFitAt = performance.now();
+    fitAndReportVisiblePanes();
+  }, liveFitWaitMs());
+}
+
+function cancelLiveFit() {
+  if (liveFitTimer === null) return;
+  clearTimeout(liveFitTimer);
+  liveFitTimer = null;
 }
 
 function setSplitGrid(ratio, axis) {
@@ -1011,8 +1025,11 @@ function applySplitPresentation(splitLayout, shouldFitAndReport, shouldFocus) {
     axis: splitLayout.axis,
   });
 
-  if (shouldFitAndReport)
-    fitAndReportPaneIds([splitLayout.leftPaneId, splitLayout.rightPaneId]);
+  // the end of a drag, and the layout the host sends back for it, come right after a live fit
+  if (shouldFitAndReport) {
+    if (liveFitWaitMs() > 0) scheduleLiveFit();
+    else fitAndReportPaneIds([splitLayout.leftPaneId, splitLayout.rightPaneId]);
+  }
   if (shouldFocus) focusPane(splitLayout.focusedPaneId, true);
 
   return true;
@@ -1309,7 +1326,7 @@ function onSplitDragPointerMove(ev) {
   splitDragState.ratio = ratio;
   setSplitGrid(ratio, splitDragState.axis);
   updateSplitDividerAriaRatio(ratio);
-  scheduleSplitFit(splitDragState.leftPaneId, splitDragState.rightPaneId);
+  scheduleLiveFit();
 }
 
 function onSplitDragPointerUp(ev) {
@@ -4241,9 +4258,7 @@ function fitAndReportVisiblePanes() {
   fitAndReportPaneIds(getVisiblePaneIds());
 }
 
-window.addEventListener("resize", () => {
-  fitAndReportVisiblePanes();
-});
+window.addEventListener("resize", scheduleLiveFit);
 
 window.chrome.webview.addEventListener("message", (e) => {
   const msg = e.data;
