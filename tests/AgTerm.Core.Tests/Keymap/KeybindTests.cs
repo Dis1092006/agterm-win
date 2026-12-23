@@ -73,7 +73,8 @@ public class KeybindTests
     [InlineData("cmd+a+b")] // two base keys
     [InlineData("hyper+a")] // unknown modifier word becomes a 5-char base key → rejected
     [InlineData("esc")] // reserved as the leader abort, not bindable
-    [InlineData("f1")] // a named key the runner can't produce
+    [InlineData("f0")]
+    [InlineData("f21")] // past the last function key macOS and the grammar know
     public void MalformedKeybindsAreRejected(string text)
     {
         Assert.Null(Keybinds.Parse(text));
@@ -113,16 +114,8 @@ public class KeybindTests
     [Fact]
     public void ConflictsCoverDuplicatesAndPrefixes()
     {
-        var duplicate1 = new CustomCommand("a", "echo", "cmd+shift+e");
-        var duplicate2 = new CustomCommand("b", "echo", "cmd+shift+e");
-        var leader = new CustomCommand("c", "echo", "ctrl+a>b");
-        var prefix = new CustomCommand("d", "echo", "ctrl+a");
-        var paletteOnly = new CustomCommand("e", "echo", "");
+        Chord[][] keybinds = [.. new[] { "cmd+shift+e", "cmd+shift+e", "ctrl+a>b", "ctrl+a" }.Select(s => Keybinds.Parse(s)!)];
 
-        var conflicts = Keybinds.Conflicts(new[] { duplicate1, duplicate2, leader, prefix, paletteOnly });
-
-        Assert.Equal(2, conflicts.Count);
-        Assert.Contains(conflicts, c => c.First == duplicate1.Id && c.Second == duplicate2.Id);
-        Assert.Contains(conflicts, c => c.First == leader.Id && c.Second == prefix.Id);
+        Assert.Equal([(0, 1), (2, 3)], Keybinds.Conflicts(keybinds));
     }
 }

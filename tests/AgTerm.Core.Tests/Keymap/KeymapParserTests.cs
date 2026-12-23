@@ -98,7 +98,9 @@ public class KeymapParserTests
     [InlineData("map cmd+e", "map requires a chord and an action")]
     [InlineData("map", "map requires a chord and an action")]
     [InlineData("map xyz+q toggle_split", "invalid chord 'xyz+q'")]
-    [InlineData("map ctrl+a>g toggle_split", "built-in shortcut cannot be a leader sequence")]
+    [InlineData("map ctrl+a>f21 toggle_split", "invalid chord 'ctrl+a>f21'")]
+    [InlineData("map ctrl+shift+f1 toggle_split", "chord 'ctrl+shift+f1' is a reserved shortcut; map skipped")]
+    [InlineData("map cmd+shift+f1 toggle_split", "chord 'cmd+shift+f1' is a reserved shortcut; map skipped")]
     [InlineData("map ctrl+tab toggle_split", "chord 'ctrl+tab' is a reserved shortcut; map skipped")]
     [InlineData("map ctrl+1 toggle_split", "chord 'ctrl+1' is a reserved shortcut; map skipped")]
     [InlineData("map left toggle_split", "bare arrow chord 'left' needs a modifier; map skipped")]
@@ -155,13 +157,15 @@ public class KeymapParserTests
     }
 
     [Fact]
-    public void TwoOverridesOnTheSameChordDropTheLaterOne()
+    public void TwoOverridesOnTheSameChordBothDrop()
     {
         var (keymap, diagnostics) = Parse("map cmd+e new_session\nmap cmd+e toggle_split\n");
-        Assert.Equal(new Chord(Modifiers.Command, "e"), keymap.BuiltinOverrides[BuiltinAction.NewSession]);
-        Assert.False(keymap.BuiltinOverrides.ContainsKey(BuiltinAction.ToggleSplit));
-        Assert.Equal(new KeymapDiagnostic(2, "chord conflicts with built-in 'new_session'; map skipped"),
-            Assert.Single(diagnostics));
+        Assert.Empty(keymap.BuiltinOverrides);
+        Assert.Equal(
+        [
+            new KeymapDiagnostic(1, "chord conflicts with built-in 'toggle_split'; map skipped"),
+            new KeymapDiagnostic(2, "chord conflicts with built-in 'new_session'; map skipped"),
+        ], diagnostics);
     }
 
     // -- command lines ---------------------------------------------------------

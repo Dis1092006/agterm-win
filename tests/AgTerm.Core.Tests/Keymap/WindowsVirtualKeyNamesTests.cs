@@ -18,6 +18,8 @@ public class WindowsVirtualKeyNamesTests
     [InlineData(0x27, "right")]
     [InlineData(0x28, "down")]
     [InlineData(0x13, "pause")]
+    [InlineData(0x70, "f1")]
+    [InlineData(0x83, "f20")]
     public void Letters_digits_and_named_keys_keep_their_names(int virtualKey, string name)
     {
         Assert.Equal(name, WindowsVirtualKeyNames.KeyName(virtualKey));
@@ -52,7 +54,7 @@ public class WindowsVirtualKeyNamesTests
     [InlineData(0x10)]
     [InlineData(0x11)]
     [InlineData(0x12)]
-    [InlineData(0x70)]
+    [InlineData(0x84)]
     public void Modifiers_and_unbindable_keys_have_no_name(int virtualKey)
     {
         Assert.Null(WindowsVirtualKeyNames.KeyName(virtualKey));

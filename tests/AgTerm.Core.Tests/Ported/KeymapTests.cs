@@ -283,19 +283,19 @@ public class KeymapTests
     }
 
     [Fact]
-    public void ParseLeaderOnBuiltinDiagnostic()
+    public void ParseLeaderOnBuiltinReplacesItsDefault()
     {
         var (keymap, diagnostics) = ParseKeymap("map ctrl+a>g toggle_split");
+        Assert.Empty(diagnostics);
         Assert.Empty(keymap.BuiltinOverrides);
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(1, diagnostic.Line);
-        Assert.Equal("built-in shortcut cannot be a leader sequence", diagnostic.Message);
+        Assert.Null(keymap.EquivalentFor(BuiltinAction.ToggleSplit));
+        Assert.Equal("ctrl+a>g", Keybinds.DisplayString(Assert.Single(keymap.SequencesFor(BuiltinAction.ToggleSplit))));
     }
 
     [Fact]
     public void ParseInvalidChordDiagnostic()
     {
-        var (keymap, diagnostics) = ParseKeymap("map cmd+f1 toggle_split");
+        var (keymap, diagnostics) = ParseKeymap("map cmd+f21 toggle_split");
         Assert.Empty(keymap.BuiltinOverrides);
         Assert.Contains("invalid chord", Assert.Single(diagnostics).Message);
     }
@@ -375,15 +375,15 @@ public class KeymapTests
     [Fact]
     public void ParseDuplicateBuiltinChordDiagnostic()
     {
-        // two maps to the same chord for DIFFERENT actions: the later one (line 2) is skipped.
+        // two maps to the same chord for DIFFERENT actions: neither is kept, so the file order does not matter.
         var text = "map cmd+shift+e toggle_split\nmap cmd+shift+e new_session";
         var (keymap, diagnostics) = ParseKeymap(text);
-        var entry = Assert.Single(keymap.BuiltinOverrides);
-        Assert.Equal(BuiltinAction.ToggleSplit, entry.Key);
-        Assert.Equal(new Chord(Modifiers.Command | Modifiers.Shift, "e"), entry.Value);
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(2, diagnostic.Line);
-        Assert.Contains("conflicts with built-in 'toggle_split'", diagnostic.Message);
+        Assert.Empty(keymap.BuiltinOverrides);
+        Assert.Equal(
+        [
+            new KeymapDiagnostic(1, "chord conflicts with built-in 'new_session'; map skipped"),
+            new KeymapDiagnostic(2, "chord conflicts with built-in 'toggle_split'; map skipped"),
+        ], diagnostics);
     }
 
     [Fact]
@@ -534,7 +534,7 @@ public class KeymapTests
     public void ParseDiagnosticLineNumbersWhileGoodLinesParse()
     {
         var text = "map cmd+shift+e toggle_split\nbogus line here\n" +
-                   "command \"Deploy\" ./deploy.sh\nmap ctrl+a>g new_session";
+                   "command \"Deploy\" ./deploy.sh\nmap ctrl+a>f21 new_session";
         var (keymap, diagnostics) = ParseKeymap(text);
         // the two valid lines still parse.
         var entry = Assert.Single(keymap.BuiltinOverrides);
@@ -545,7 +545,7 @@ public class KeymapTests
         Assert.Equal(2, diagnostics[0].Line);
         Assert.Contains("unknown verb", diagnostics[0].Message);
         Assert.Equal(4, diagnostics[1].Line);
-        Assert.Equal("built-in shortcut cannot be a leader sequence", diagnostics[1].Message);
+        Assert.Equal("invalid chord 'ctrl+a>f21'", diagnostics[1].Message);
     }
 
     [Fact]

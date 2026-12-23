@@ -231,6 +231,8 @@ Keyless actions (`rename_*`, `delete_*`, `duplicate_session`, `clear_status`, `s
 `keymap.conf`. _Shadowed_: `cmd` and `ctrl` fold onto the same physical key, and the cmd
 interpretation wins — `⌃⌥↑↓` lose to `⌘⌥↑↓`; `map` them to free chords
 (e.g. `map ctrl+shift+down next_attention_session`). Both carry Alt, so the shell is unaffected.
+A line can hold several chords joined by `|`, and a chord can be a leader sequence: `map alt+d|ctrl+a>d toggle_split`.
+The function keys F1 to F20 need no modifier: `map f5 toggle_scratch`.
 F2 additionally renames the selected sidebar row (a UI gesture, not a keymap bind). Palettes/split/scratch/zoom/overlay/fullscreen/quick/
 dashboard hotkeys are implemented in the live app.
 

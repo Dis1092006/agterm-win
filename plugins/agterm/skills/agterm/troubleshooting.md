@@ -28,8 +28,8 @@ You are inside agterm-win (`AGTERM_ENABLED=1`). Use:
 
 Causes, in order: a parse error (see the diagnostics); the chord conflicts with a built-in or another
 custom command and was dropped to palette-only (it still runs from the custom command palette,
-`Ctrl+Shift+O`); a reserved chord (`ctrl+tab` with any modifiers, `ctrl+1`/`ctrl+2`); a modifier-less key
-(the line becomes palette-only — a custom chord needs a modifier); `cmd` and `ctrl` both mean Ctrl on
+`Ctrl+Shift+O`); a reserved chord (`ctrl+tab` with any modifiers, `ctrl+1`/`ctrl+2`, `ctrl+shift+f1`); a
+modifier-less key (the line becomes palette-only — a custom chord starts with a modifier or `f1` to `f20`); `cmd` and `ctrl` both mean Ctrl on
 Windows, so `cmd+k` and `ctrl+k` are the same chord; it fires only while a terminal pane has keyboard
 focus, not from a palette or the inline rename box; it runs in `pwsh.exe -NoLogo -NoProfile
 -NonInteractive -Command` (or `%COMSPEC% /d /c` when `pwsh.exe` is not on PATH), so profile aliases and

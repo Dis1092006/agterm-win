@@ -1463,6 +1463,114 @@ public class XtermPageLiveTests
     }
 
     [Fact]
+    public async Task Function_keys_run_a_chord_and_a_leader_and_the_program_sees_neither_press_nor_release()
+    {
+        var (page, view) = await BootPageAsync();
+        var terminal = await _webView.RunAsync(_ => page.OpenTerminalAsync("function-keys"));
+        var data = new EventRecorder<string>();
+        var chords = new EventRecorder<PhysicalChord>();
+        var sequences = new EventRecorder<BuiltinSequenceEvent>();
+        terminal.DataReceived += data.Add;
+        page.ChordPressed += (_, chord) => chords.Add(chord);
+        page.BuiltinSequencePressed += sequences.Add;
+        await _webView.RunAsync(_ => page.SetHotkeyManifestAsync(new HotkeyManifest(
+            3, 5000, [new(false, false, false, "f5"), new(false, false, true, "f20")], [])
+        {
+            BuiltinSequences = [new("toggle_scratch", [new(false, false, false, "f6"), new(false, false, false, "g")])],
+        }));
+        await _webView.RunAsync(_ =>
+        {
+            terminal.FeedOutput(Encoding.UTF8.GetBytes("\u001b[?9001hready"));
+            return Task.FromResult(0);
+        });
+        await WaitForTextAsync(terminal, "ready", work => _webView.RunAsync(_ => work()));
+
+        // F7 is bound to nothing: the program gets it, press and release
+        await _webView.RunAsync(async _ => await view.CoreWebView2.ExecuteScriptAsync(
+            """
+            (() => {
+              const press = (key, code, keyCode, shiftKey) => {
+                for (const type of ["keydown", "keyup"]) {
+                  const ev = new KeyboardEvent(type, {key, code, shiftKey, cancelable: true});
+                  Object.defineProperty(ev, "keyCode", {value: keyCode});
+                  agterm.textareaFor("function-keys").dispatchEvent(ev);
+                }
+              };
+              press("F5", "F5", 116, false);
+              press("F20", "F20", 131, true);
+              press("F6", "F6", 117, false);
+              press("g", "KeyG", 71, false);
+              press("F7", "F7", 118, false);
+            })()
+            """));
+        var deadline = Environment.TickCount64 + 5000;
+        while ((sequences.Count < 1 || data.Count < 2) && Environment.TickCount64 < deadline) await Task.Delay(25);
+        await Task.Delay(200);
+
+        Assert.Equal([new PhysicalChord(false, false, false, "f5"), new PhysicalChord(false, false, true, "f20")], chords);
+        Assert.Equal([new BuiltinSequenceEvent("function-keys", 3, "toggle_scratch")], sequences);
+        Assert.Equal(2, data.Count);
+        Assert.All(data, record => Assert.StartsWith("\u001b[118;", record));
+    }
+
+    [Fact]
+    public async Task A_builtin_sequence_and_a_custom_sequence_share_one_leader()
+    {
+        var (page, view) = await BootPageAsync();
+        var terminal = await _webView.RunAsync(_ => page.OpenTerminalAsync("shared-leader"));
+        var command = Guid.NewGuid();
+        var data = new EventRecorder<string>();
+        var custom = new EventRecorder<CustomHotkeyEvent>();
+        var sequences = new EventRecorder<BuiltinSequenceEvent>();
+        terminal.DataReceived += data.Add;
+        page.CustomCommandPressed += custom.Add;
+        page.BuiltinSequencePressed += sequences.Add;
+        var leader = new PhysicalChord(true, false, false, "k");
+        await _webView.RunAsync(_ => page.SetHotkeyManifestAsync(new HotkeyManifest(
+            1, 5000, [], [new(command, [leader, new(false, false, false, "b")])])
+        {
+            BuiltinSequences = [new("toggle_split", [leader, new(false, false, false, "s")])],
+        }));
+
+        await _webView.RunAsync(async _ => await view.CoreWebView2.ExecuteScriptAsync(
+            """
+            (() => {
+              for (const tail of ["b", "s", "x"]) {
+                agterm.dispatchKey("shared-leader", {key:"k", code:"KeyK", ctrlKey:true});
+                agterm.dispatchKey("shared-leader", {key:tail});
+              }
+              agterm.dispatchKey("shared-leader", {key:"k", code:"KeyK", ctrlKey:true});
+              agterm.dispatchKey("shared-leader", {key:"Escape"});
+              agterm.dispatchKey("shared-leader", {key:"s"});
+            })()
+            """));
+        var deadline = Environment.TickCount64 + 5000;
+        while ((custom.Count < 1 || sequences.Count < 1) && Environment.TickCount64 < deadline) await Task.Delay(25);
+        await Task.Delay(200);
+
+        Assert.Equal([command], custom.Select(hit => hit.CommandId));
+        Assert.Equal(["toggle_split"], sequences.Select(hit => hit.Action));
+        Assert.DoesNotContain(data, text => text.Contains('b') || text.Contains('\u000b') || text.Contains('\u001b'));
+    }
+
+    [Theory]
+    [InlineData("""[{action:"toggle_split",chords:[{ctrl:false,alt:false,shift:false,key:"f5"}]}]""", "true")]
+    [InlineData("""[{action:"convert_layout",chords:[{ctrl:false,alt:false,shift:false,key:"f5"}],layoutStep:"sideways"}]""", "false")]
+    [InlineData("""[{action:"",chords:[{ctrl:false,alt:false,shift:false,key:"f5"}]}]""", "false")]
+    [InlineData("""[{action:"toggle_split",chords:[]}]""", "false")]
+    [InlineData("\"f5\"", "false")]
+    public async Task The_page_accepts_a_manifest_only_when_every_builtin_sequence_is_well_formed(string sequences, string accepted)
+    {
+        var (_, view) = await BootPageAsync();
+
+        var result = await _webView.RunAsync(async _ => await view.CoreWebView2.ExecuteScriptAsync(
+            "agterm.setHotkeyManifest({generation:5,leaderTimeoutMs:1000,builtinSingles:[],customBindings:[]," +
+            $"builtinSequences:{sequences}}})"));
+
+        Assert.Equal(accepted, result);
+    }
+
+    [Fact]
     public async Task Cyrillic_app_chords_route_search_other_alt_and_ctrl_shift_without_terminal_input()
     {
         var (page, view) = await BootPageAsync();

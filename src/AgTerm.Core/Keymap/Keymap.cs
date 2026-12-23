@@ -1,20 +1,25 @@
 namespace AgTerm.Core.Keymap;
 
 /// <summary>
-/// The parsed keymap: the built-in actions the user rebound (single-chord overrides), plus the
-/// custom commands defined in keymap.conf (each with a shortcut that may be empty — palette-only —
-/// or a leader sequence).
+/// The parsed keymap: the built-in actions the user rebound (a menu chord, further alternatives, or
+/// both), plus the custom commands defined in keymap.conf (each with a shortcut that may be empty —
+/// palette-only — or hold several `|` alternatives, leader sequences included).
 /// </summary>
 public sealed class Keymap
 {
     public Keymap(IReadOnlyDictionary<BuiltinAction, Chord> builtinOverrides, IReadOnlyList<CustomCommand> commands,
-                  Chord? globalHotkey = null, IReadOnlySet<BuiltinAction>? unboundDefaults = null)
+                  Chord? globalHotkey = null, IReadOnlySet<BuiltinAction>? unboundDefaults = null,
+                  IReadOnlyDictionary<BuiltinAction, IReadOnlyList<Chord[]>>? builtinSequences = null)
     {
         BuiltinOverrides = builtinOverrides;
         Commands = commands;
         GlobalHotkey = globalHotkey;
         UnboundDefaults = unboundDefaults ?? EmptyUnbound;
+        BuiltinSequences = builtinSequences ?? EmptySequences;
     }
+
+    private static readonly IReadOnlyDictionary<BuiltinAction, IReadOnlyList<Chord[]>> EmptySequences =
+        new Dictionary<BuiltinAction, IReadOnlyList<Chord[]>>();
 
     private static readonly IReadOnlySet<BuiltinAction> EmptyUnbound = new HashSet<BuiltinAction>();
 
@@ -24,9 +29,17 @@ public sealed class Keymap
 
     public Chord? GlobalHotkey { get; }
 
-    /// <summary>Actions that ship keyless in this keymap because an existing binding already holds
-    /// their default chord (see <see cref="KeymapParser"/>). An override still binds them.</summary>
+    /// <summary>Actions whose shipped default is off in this keymap: a `map` line binds them to
+    /// something other than a menu chord, or an existing binding already holds their default (see
+    /// <see cref="KeymapParser"/>). An override still binds them.</summary>
     public IReadOnlySet<BuiltinAction> UnboundDefaults { get; }
+
+    /// <summary>The binds of each action beyond its menu chord, in file order: leader sequences and
+    /// further single chords.</summary>
+    public IReadOnlyDictionary<BuiltinAction, IReadOnlyList<Chord[]>> BuiltinSequences { get; }
+
+    public IReadOnlyList<Chord[]> SequencesFor(BuiltinAction action) =>
+        BuiltinSequences.TryGetValue(action, out var sequences) ? sequences : [];
 
     public static Keymap Empty { get; } =
         new(new Dictionary<BuiltinAction, Chord>(), Array.Empty<CustomCommand>());
@@ -40,9 +53,15 @@ public sealed class Keymap
             ? chord
             : UnboundDefaults.Contains(action) ? null : WindowsDefaultChords.ShippedFor(action);
 
-    /// <summary>The action's current shortcut as a menu glyph string, or null when the action has no
-    /// shortcut at all.</summary>
-    public string? GlyphHint(BuiltinAction action) => EquivalentFor(action)?.GlyphString;
+    /// <summary>The action's current shortcuts as a menu glyph string, the menu chord first, or null when
+    /// the action has no shortcut at all.</summary>
+    public string? GlyphHint(BuiltinAction action)
+    {
+        var hints = SequencesFor(action).Select(Keybinds.GlyphString);
+        if (EquivalentFor(action) is { } chord) hints = hints.Prepend(chord.GlyphString);
+        var text = string.Join(' ', hints);
+        return text.Length == 0 ? null : text;
+    }
 }
 
 /// <summary>A single problem found while parsing keymap.conf. Line is 1-based; 0 is reserved for a

@@ -11,9 +11,12 @@
 //                                              {type:'cwd', paneId, uri}         OSC 7 / OSC 9;9
 //                                              {type:'chord', paneId, generation, ctrl, alt, shift, key}
 //                                              {type:'customHotkey', paneId, generation, customCommandId, ctrl, alt, shift, key}
+//                                              {type:'builtinSequence', paneId, generation, action} a finished leader sequence
+//                                                of a built-in action, named as in keymap.conf
 //                                              {type:'pasteRequested', paneId}   right-click paste
 //                                              {type:'layoutStep', paneId, generation, step:'convert'|'revert', textBeforeCursor, lineWrapped}
-//                                                instead of 'chord' for a key of the manifest's layoutChords
+//                                                instead of 'chord' for a key of the manifest's layoutChords, and
+//                                                instead of 'builtinSequence' for a sequence with a layoutStep
 //                                              {type:'pasted', paneId}            before the data of every paste
 //                                              {type:'bufferChanged', paneId, alternate}
 //                                              {type:'terminalLink', paneId, url, allowPathFallback, browser} Ctrl+click,
@@ -28,7 +31,8 @@
 //     text/selection/selectAll/serialize/serializeForRestore/fit/search/searchClose/paste/setFontSize/getFontSize/focus —
 //     each takes paneId first; every call on an unknown paneId returns null. Page-global:
 //     agterm.setHotkeyManifest({generation,leaderTimeoutMs,builtinSingles,customBindings,
-//       zoomPassthroughSingles,dashboardPassthroughSingles,layoutChords:[{ctrl,alt,shift,key,step}]}) — atomic hotkey table.
+//       builtinSequences:[{action,chords,layoutStep?}],zoomPassthroughSingles,dashboardPassthroughSingles,
+//       layoutChords:[{ctrl,alt,shift,key,step}]}) — atomic hotkey table.
 //     agterm.setChords([{ctrl,alt,shift,key}]) — compatibility built-in-only hotkey table.
 //     agterm.setSwitcherActive(bool): whether the window's Ctrl-Tab switch is still in progress.
 //     agterm.applyRendererSettings(settings), agterm.getRendererSettings(paneId),
@@ -69,7 +73,7 @@ let layoutChords = []; // [{ctrl, alt, shift, key, step}] — the builtin chords
 // a Ctrl-Tab switch in progress: assumed from the page's own Ctrl+Tab, cleared by the Ctrl release or
 // by the host (a switch that did not begin, or one that ended in the window)
 let switcherActive = false;
-let customHotkeyBindings = [];
+let customHotkeyBindings = []; // [{commandId, chords}] and the builtin leader sequences, [{action, layoutStep, chords}]
 let zoomPassthroughChords = [];
 let dashboardPassthroughChords = [];
 let armedCustomChords = [];
@@ -1659,7 +1663,7 @@ function syntheticCodeFromKey(key) {
     case "space":
       return "Space";
     default:
-      return "";
+      return FUNCTION_KEY.test(key) ? key : "";
   }
 }
 
@@ -1985,9 +1989,12 @@ function normalizeKey(key) {
     case "Pause":
       return "pause";
     default:
-      return null;
+      return FUNCTION_KEY.test(key) ? key.toLowerCase() : null;
   }
 }
+
+// the function keys keymap.conf can name
+const FUNCTION_KEY = /^F([1-9]|1[0-9]|20)$/;
 
 // keymap.conf names the unshifted US key (shift+9, not "("), so a chord is matched on the key's
 // position wherever Shift or the layout changes the character it types
@@ -3126,6 +3133,12 @@ function processCustomChord(paneId, chord, allowRootRetry, dashboard = false) {
   );
   if (exact) {
     resetCustomLeader();
+    if (exact.action) {
+      const term = panes.get(paneId)?.term;
+      if (exact.layoutStep && term && !dashboard) postLayoutStep(paneId, term, exact.layoutStep);
+      else post({ type: "builtinSequence", paneId, generation: hotkeyGeneration, action: exact.action });
+      return true;
+    }
     const message = {
       type: "customHotkey",
       paneId,
@@ -3178,6 +3191,18 @@ function validateLayoutChord(chord) {
   );
 }
 
+function validateBuiltinSequence(sequence) {
+  return (
+    sequence &&
+    typeof sequence.action === "string" &&
+    sequence.action.length > 0 &&
+    Array.isArray(sequence.chords) &&
+    sequence.chords.length > 0 &&
+    sequence.chords.every(validatePhysicalChord) &&
+    [undefined, null, "convert", "revert"].includes(sequence.layoutStep)
+  );
+}
+
 function setHotkeyManifest(manifest) {
   if (!manifest || typeof manifest !== "object") return false;
   if (!Number.isSafeInteger(manifest.generation) || manifest.generation < 0)
@@ -3197,6 +3222,9 @@ function setHotkeyManifest(manifest) {
     (manifest.layoutChords !== undefined &&
       (!Array.isArray(manifest.layoutChords) ||
         !manifest.layoutChords.every(validateLayoutChord))) ||
+    (manifest.builtinSequences !== undefined &&
+      (!Array.isArray(manifest.builtinSequences) ||
+        !manifest.builtinSequences.every(validateBuiltinSequence))) ||
     !Array.isArray(manifest.customBindings)
   )
     return false;
@@ -3229,7 +3257,13 @@ function setHotkeyManifest(manifest) {
     (chord) => ({ ...chord }),
   );
   layoutChords = (manifest.layoutChords || []).map((chord) => ({ ...chord }));
-  customHotkeyBindings = customBindings;
+  customHotkeyBindings = customBindings.concat(
+    (manifest.builtinSequences || []).map(({ action, chords, layoutStep }) => ({
+      action,
+      layoutStep,
+      chords: chords.map((chord) => ({ ...chord })),
+    })),
+  );
   return true;
 }
 
@@ -3920,8 +3954,6 @@ function openPane(paneId, opts) {
         // a held key would convert one more word every repeat; each press is one step.
         // The text of a composition is not in the buffer yet, so the snapshot would miss it.
         if (!ev.repeat && !ev.isComposing) postLayoutStep(paneId, term, step);
-        // the program never saw the press, and a release record would also end the series in the journal
-        if (ev.code) pane.rewrittenKeys.set(ev.code, "");
       } else {
         post({
           type: "chord",
@@ -3937,6 +3969,9 @@ function openPane(paneId, opts) {
     } else if (!handled && !customWasArmed) {
       handled = processCustomChord(paneId, chord, true);
     }
+    // the program never saw the press, so it must not see the release; after a layout step a release
+    // record would also end the series in the journal
+    if (handled && ev.code) pane.rewrittenKeys.set(ev.code, "");
     if (!handled) handled = routeClipboardChord(ev);
     if (!handled && rewriteModifiedEnter(ev)) {
       forwardUserKeystroke(ev);
@@ -4449,7 +4484,7 @@ window.agterm = {
       case "space":
         return 32;
       default:
-        return 0;
+        return FUNCTION_KEY.test(key) ? 111 + Number(key.slice(1)) : 0;
     }
   },
   // test-only: the pane's real textarea, so a test can dispatch an event it built itself

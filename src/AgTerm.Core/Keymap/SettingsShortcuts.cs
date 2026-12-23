@@ -7,9 +7,11 @@ public static class SettingsShortcuts
 
     public static bool Opens(Keymap keymap, PhysicalChord chord) =>
         Chords.Contains(chord) &&
-        !keymap.BuiltinOverrides.Values.SelectMany(WindowsChordDecoder.Presses).Contains(chord) &&
-        !keymap.Commands.Any(command => Keybinds.Parse(command.Shortcut) is { Length: > 0 } parsed &&
-            WindowsChordDecoder.Presses(parsed[0]).Contains(chord));
+        !keymap.BuiltinOverrides.Values
+            .Concat(keymap.BuiltinSequences.Values.SelectMany(sequences => sequences).Select(sequence => sequence[0]))
+            .Concat(keymap.Commands.SelectMany(command => Keybinds.ParseAlternatives(command.Shortcut) ?? [])
+                .Select(alternative => alternative.Keybind[0]))
+            .SelectMany(WindowsChordDecoder.Presses).Contains(chord);
 
     public static HotkeyManifest AddToManifest(Keymap keymap, HotkeyManifest manifest) =>
         manifest with { BuiltinSingles = manifest.BuiltinSingles.Concat(Chords.Where(chord => Opens(keymap, chord))).Distinct().ToArray() };

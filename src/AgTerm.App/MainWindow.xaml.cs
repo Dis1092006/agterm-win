@@ -782,6 +782,9 @@ public sealed partial class MainWindow : Window
         // Ctrl+wheel would scale the whole page, every pane of the window at once, and the font
         // commands would then work inside the scaled page; the font size has its own commands
         view.CoreWebView2.Settings.IsZoomControlEnabled = false;
+        // In the search field and in a question the page leaves these keys to the browser: F5 and
+        // Ctrl+R would reload the page and lose every pane, F12 would open DevTools
+        view.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
         // A process death AFTER this point leaves the CoreWebView2 object alive but dead, so every
         // later pane open throws. Init failure itself is reported by
         // ReportPageInitializationFailureAsync instead.
@@ -1732,6 +1735,7 @@ public sealed partial class MainWindow : Window
             ToggleKeybindingsAsync(), "Keyboard shortcuts failed"));
         page.BuiltinHotkeyPressed += hit => DispatcherQueue.TryEnqueue(() =>
             HandleChord(hit.Chord, hit.Generation, hit.PaneId));
+        page.BuiltinSequencePressed += hit => DispatcherQueue.TryEnqueue(() => HandleSequence(hit));
         page.SwitcherKeyPressed += key => DispatcherQueue.TryEnqueue(() => HandleSwitcherKey(key));
         page.CustomCommandPressed += hit => DispatcherQueue.TryEnqueue(() => ObserveTaskFault(
             ExecuteCustomCommandAsync(CustomCommandExecutionRequest.FromHotkey(hit)),
@@ -2572,6 +2576,15 @@ public sealed partial class MainWindow : Window
             return false;
 
         return ExecuteBuiltinHotkey(action, sourcePaneId);
+    }
+
+    /// <summary>Run the built-in action of a leader sequence the page matched.</summary>
+    private void HandleSequence(BuiltinSequenceEvent hit)
+    {
+        if (_hotkeyStates.Resolve(hit.Generation) is null || !BuiltinActions.TryParse(hit.Action, out var action))
+            return;
+        NoteUserActivity();
+        ExecuteBuiltinHotkey(action, hit.PaneId);
     }
 
     internal bool ExecuteBuiltinHotkey(BuiltinAction action, string? sourcePaneId = null)

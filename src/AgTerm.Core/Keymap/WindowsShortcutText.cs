@@ -24,14 +24,22 @@ public static class WindowsShortcutText
         return string.Join("+", parts);
     }
 
-    /// <summary>The chord a press must make to run the action, or null when the action is keyless or
-    /// its chord resolves to another action (the cmd and ctrl fold onto one Ctrl key).</summary>
+    /// <summary>A leader sequence, one key after another: "Ctrl+A > G".</summary>
+    public static string Format(IEnumerable<PhysicalChord> chords) => string.Join(" > ", chords.Select(Format));
+
+    /// <summary>The keys that run the action: its first binding that does not resolve to another action
+    /// (the cmd and ctrl fold onto one Ctrl key), or null when it has none.</summary>
     public static string? For(Keymap keymap, BuiltinAction action)
     {
-        if (keymap.EquivalentFor(action) is not { } chord)
-            return null;
-        var physical = WindowsChordDecoder.Effective(chord);
-        return new HotkeyRouter(keymap).Handle(physical) == action ? Format(physical) : null;
+        var router = new HotkeyRouter(keymap);
+        HotkeyManifest? manifest = null;
+        return HotkeyRouter.BindsOf(keymap, action)
+            .Where(chords => chords.Length == 1
+                ? router.Handle(chords[0]) == action
+                : (manifest ??= router.CreateManifest(0, _ => true)).BuiltinSequences.Any(sequence =>
+                    sequence.Action == action.WireName() && sequence.Chords.SequenceEqual(chords)))
+            .Select(Format)
+            .FirstOrDefault();
     }
 
     public static string Hint(string text, Keymap keymap, BuiltinAction action) =>

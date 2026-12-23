@@ -399,6 +399,28 @@ public class XtermPageLayoutLiveTests
     }
 
     [Fact]
+    public async Task A_leader_sequence_of_a_layout_action_runs_the_step_with_the_text_on_the_line()
+    {
+        var (page, view) = await BootPageAsync();
+        var terminal = await _webView.RunAsync(_ => page.OpenTerminalAsync("layout-leader"));
+        var steps = new EventRecorder<LayoutStep>();
+        var sequences = new EventRecorder<BuiltinSequenceEvent>();
+        terminal.LayoutStepRequested += (step, _) => steps.Add(step);
+        page.BuiltinSequencePressed += sequences.Add;
+        await _webView.RunAsync(_ => page.SetHotkeyManifestAsync(new HotkeyManifest(1, 5000, [], [])
+        {
+            BuiltinSequences = [new("revert_layout", [new(false, false, false, "f6"), new(false, false, false, "l")], "revert")],
+        }));
+
+        await RunScriptAsync(view, DispatchKeys("layout-leader", Plain("F6", "F6"), Plain("l", "KeyL")));
+        await WaitForCountAsync(steps, 1);
+        await Task.Delay(200);
+
+        Assert.Single(steps);
+        Assert.Empty(sequences);
+    }
+
+    [Fact]
     public async Task A_layout_chord_in_a_zoomed_pane_follows_the_zoom_passthrough()
     {
         var (page, view) = await BootPageAsync();

@@ -1,7 +1,7 @@
 namespace AgTerm.Core.Keymap;
 
 /// <summary>
-/// The effective Windows chord of every built-in action, and which actions lose it to another.
+/// The effective Windows chords of every built-in action, and which of them lose to another action.
 /// Lives in Core so the app's router and the keymap.list payload report the same text.
 /// </summary>
 public static class WindowsChordShadowing
@@ -38,11 +38,6 @@ public static class WindowsChordShadowing
         foreach (var physical in physicalOrder)
         {
             var actions = grouped[physical];
-            if (actions.Count <= 1)
-            {
-                continue;
-            }
-
             var winner = hotkeys.Handle(physical);
             if (winner is null)
             {
@@ -66,8 +61,22 @@ public static class WindowsChordShadowing
             }
         }
 
+        foreach (var action in BuiltinActions.All)
+        {
+            foreach (var sequence in keymap.SequencesFor(action))
+            {
+                var first = WindowsChordDecoder.Effective(sequence[0]);
+                if (hotkeys.Handle(first) is not { } winner || (winner == action && sequence.Length == 1)) continue;
+                diagnostics.Add(new KeymapDiagnostic(
+                    0,
+                    $"effective Windows chord '{Spelling(first)}' resolves to built-in '{winner.WireName()}'; built-in '{action.WireName()}' chord '{Keybinds.DisplayString(sequence)}' is shadowed"));
+            }
+        }
+
         return diagnostics;
     }
+
+    public static string Spelling(IEnumerable<PhysicalChord> chords) => string.Join('>', chords.Select(Spelling));
 
     public static string Spelling(PhysicalChord chord)
     {

@@ -4,12 +4,22 @@ public sealed record CustomHotkeyBinding(
     Guid CommandId,
     IReadOnlyList<PhysicalChord> Chords);
 
+/// <summary>A leader sequence of a built-in action. LayoutStep is set for the two layout actions, whose
+/// step the page answers with the text on the screen.</summary>
+public sealed record BuiltinSequenceBinding(
+    string Action,
+    IReadOnlyList<PhysicalChord> Chords,
+    string? LayoutStep = null);
+
 public sealed record HotkeyManifest(
     long Generation,
     int LeaderTimeoutMs,
     IReadOnlyList<PhysicalChord> BuiltinSingles,
     IReadOnlyList<CustomHotkeyBinding> CustomBindings,
-    IReadOnlyList<LayoutChord>? LayoutChords = null);
+    IReadOnlyList<LayoutChord>? LayoutChords = null)
+{
+    public IReadOnlyList<BuiltinSequenceBinding> BuiltinSequences { get; init; } = [];
+}
 
 public sealed record CustomHotkeyEvent(
     string PaneId,
@@ -23,25 +33,35 @@ public sealed record BuiltinHotkeyEvent(
     long Generation,
     PhysicalChord Chord);
 
+/// <summary>A finished leader sequence of a built-in action, by its keymap.conf name.</summary>
+public sealed record BuiltinSequenceEvent(
+    string PaneId,
+    long Generation,
+    string Action);
+
 /// <summary>
-/// Routes physical Windows presses to BuiltinAction fires: the active keymap's builtin binds
-/// (override else default — always SINGLE chords; §9 rejects leaders on map lines) matched against
-/// the press's candidate interpretations in WindowsChordDecoder priority order. It also projects
-/// parsed custom-command bindings into an immutable page manifest; execution remains host-owned.
+/// Routes physical Windows presses to BuiltinAction fires: the active keymap's builtin single chords
+/// (the menu chord and the single-chord alternatives) matched against the press's candidate
+/// interpretations in WindowsChordDecoder priority order. It also projects the parsed custom-command
+/// bindings and the leader sequences into an immutable page manifest; execution remains host-owned.
 /// Host-free; the window's KeyDown and the terminal page's interception both feed this.
 /// </summary>
 public sealed class HotkeyRouter
 {
     private readonly Dictionary<Chord, BuiltinAction> _binds = new();
-    private readonly IReadOnlyList<CustomCommand> _commands;
+    private readonly Keymap _keymap;
 
     public HotkeyRouter(Keymap keymap)
     {
         ArgumentNullException.ThrowIfNull(keymap);
-        _commands = keymap.Commands;
+        _keymap = keymap;
         foreach (var action in BuiltinActions.All)
         {
             if (keymap.EquivalentFor(action) is { } chord) _binds[chord] = action;
+        }
+        foreach (var (action, sequences) in keymap.BuiltinSequences)
+        {
+            foreach (var single in sequences.Where(sequence => sequence.Length == 1)) _binds.TryAdd(single[0], action);
         }
     }
 
@@ -76,26 +96,35 @@ public sealed class HotkeyRouter
         var builtinSet = executable.Select(WindowsChordDecoder.Effective).ToHashSet();
         var customBindings = new List<CustomHotkeyBinding>();
 
-        foreach (var command in _commands)
+        var taken = new List<IReadOnlyList<PhysicalChord>>();
+
+        bool Take(IReadOnlyList<PhysicalChord> physical)
         {
-            if (string.IsNullOrWhiteSpace(command.Shortcut) ||
-                Keybinds.Parse(command.Shortcut) is not { } parsed)
-            {
-                continue;
-            }
-
-            var physical = parsed.Select(WindowsChordDecoder.Effective).ToArray();
-            if (builtinSet.Contains(physical[0]) ||
-                customBindings.Any(binding => PrefixesOverlap(binding.Chords, physical)))
-            {
-                continue;
-            }
-
-            customBindings.Add(new CustomHotkeyBinding(command.Id, physical));
+            if (builtinSet.Contains(physical[0]) || taken.Exists(other => PrefixesOverlap(other, physical))) return false;
+            taken.Add(physical);
+            return true;
         }
 
-        // a press a chord only stands for (plus on the equals key) never takes one a command names
-        var customFirsts = customBindings.Select(binding => binding.Chords[0]).ToHashSet();
+        foreach (var command in _keymap.Commands)
+        {
+            foreach (var physical in ShortcutsOf(command))
+            {
+                if (Take(physical)) customBindings.Add(new CustomHotkeyBinding(command.Id, physical));
+            }
+        }
+
+        var sequences = new List<BuiltinSequenceBinding>();
+        foreach (var action in BuiltinActions.All.Where(canExecute))
+        {
+            foreach (var sequence in _keymap.SequencesFor(action).Where(sequence => sequence.Length > 1))
+            {
+                var physical = Physical(sequence);
+                if (Take(physical)) sequences.Add(new BuiltinSequenceBinding(action.WireName(), physical, LayoutStepOf(action)));
+            }
+        }
+
+        // a press a chord only stands for (plus on the equals key) never takes one a longer binding names
+        var customFirsts = taken.Select(chords => chords[0]).ToHashSet();
         var builtinSingles = builtinSet
             .Concat(executable
                 .SelectMany(WindowsChordDecoder.Presses)
@@ -108,8 +137,28 @@ public sealed class HotkeyRouter
             leaderTimeoutMs,
             builtinSingles,
             customBindings.ToArray(),
-            LayoutChordsOf(builtinSingles).ToArray());
+            LayoutChordsOf(builtinSingles).ToArray())
+        {
+            BuiltinSequences = sequences.ToArray(),
+        };
     }
+
+    /// <summary>The physical keys of every alternative of a command's shortcut.</summary>
+    public static IEnumerable<PhysicalChord[]> ShortcutsOf(CustomCommand command) =>
+        string.IsNullOrWhiteSpace(command.Shortcut) ? []
+            : (Keybinds.ParseAlternatives(command.Shortcut) ?? []).Select(alternative => Physical(alternative.Keybind));
+
+    /// <summary>The physical keys of every binding of an action, the menu chord first.</summary>
+    public static IEnumerable<PhysicalChord[]> BindsOf(Keymap keymap, BuiltinAction action)
+    {
+        var binds = keymap.SequencesFor(action).Select(Physical);
+        return keymap.EquivalentFor(action) is { } chord ? binds.Prepend([WindowsChordDecoder.Effective(chord)]) : binds;
+    }
+
+    private static PhysicalChord[] Physical(Chord[] keybind) => Array.ConvertAll(keybind, WindowsChordDecoder.Effective);
+
+    private static string? LayoutStepOf(BuiltinAction action) =>
+        LayoutSteps.Where(layout => layout.Action == action).Select(layout => layout.Step).FirstOrDefault();
 
     /// <summary>The presses that fire a layout action, out of the builtin singles the page already
     /// intercepts: a keymap reload moves both lists together, and a press another action wins (cmd
@@ -128,7 +177,7 @@ public sealed class HotkeyRouter
         (BuiltinAction.RevertLayout, "revert"),
     };
 
-    private static bool PrefixesOverlap(
+    internal static bool PrefixesOverlap(
         IReadOnlyList<PhysicalChord> first,
         IReadOnlyList<PhysicalChord> second)
     {

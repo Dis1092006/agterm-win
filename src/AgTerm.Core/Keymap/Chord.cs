@@ -57,18 +57,26 @@ public readonly record struct Chord(Modifiers Mods, string Key)
                 "right" => "→",
                 "up" => "↑",
                 "down" => "↓",
-                _ => Key.Length == 1 ? Key.ToUpperInvariant() : Key,
+                _ => Key.Length == 1 || Keybinds.BindableFunctionKeys.Contains(Key) ? Key.ToUpperInvariant() : Key,
             };
             return s;
         }
     }
+
+    /// <summary>Whether a shortcut outside the built-in single-chord path may begin with this chord: it
+    /// needs a modifier, or a function key, which types no text.</summary>
+    public bool CanStartShortcut => Mods != Modifiers.None || Keybinds.BindableFunctionKeys.Contains(Key);
 }
 
-/// <summary>
-/// A pair of custom commands whose shortcuts conflict — either identical or one a sequence-prefix
-/// of the other (the wait-or-fire ambiguity). Carries both ids so the caller can point at the offenders.
-/// </summary>
-public readonly record struct KeybindConflict(Guid First, Guid Second);
+/// <summary>What a keybind fires: a custom command by id, or a built-in action.</summary>
+public readonly record struct KeybindTarget(Guid CommandId, BuiltinAction? Action)
+{
+    public static KeybindTarget Command(Guid id) => new(id, null);
+    public static KeybindTarget Builtin(BuiltinAction action) => new(Guid.Empty, action);
+}
+
+/// <summary>One `|` alternative of a binding: the user's own spelling and what it parsed to.</summary>
+public readonly record struct KeybindAlternative(string Raw, Chord[] Keybind);
 
 /// <summary>Keybind parsing and conflict analysis (a keybind is an ordered chord sequence: length 1
 /// is a simple chord, longer is a leader sequence like ctrl+a &gt; b).</summary>
@@ -87,24 +95,33 @@ public static class Keybinds
     public static readonly IReadOnlySet<string> BindableNamedKeys =
         new HashSet<string>(new[] { "tab", "space", "return", "delete", "pause" }.Concat(BindableArrowKeys));
 
+    /// <summary>f1 to f20. A function key types no text, so it is the one kind of key that may start a
+    /// monitor-bound shortcut without a modifier.</summary>
+    public static readonly IReadOnlySet<string> BindableFunctionKeys =
+        new HashSet<string>(Enumerable.Range(1, 20).Select(n => $"f{n}"));
+
     /// <summary>
     /// Whether a chord is owned by the app's always-on key monitors (not a menu equivalent), so a
     /// keybind that starts with it would dead-race the monitor and must be rejected. Mirrors the
     /// monitors' real predicates: the MRU switcher consumes Tab whenever Control is held with ANY
     /// other modifiers; the pane shortcuts consume 1/2 only when Control is the SOLE modifier.
+    /// Windows adds Ctrl+Shift+F1, which opens Keyboard Shortcuts in every window before any other
+    /// binding is looked up; keymap cmd is the same physical Ctrl.
     /// </summary>
     public static bool IsReservedMonitorChord(Chord chord)
     {
         if (chord.Mods.HasFlag(Modifiers.Control) && chord.Key == "tab") return true;
         if (chord.Mods == Modifiers.Control && chord.Key is "1" or "2") return true;
+        if (chord.Key == "f1" && chord.Mods.HasFlag(Modifiers.Shift) && !chord.Mods.HasFlag(Modifiers.Option)
+            && (chord.Mods & (Modifiers.Control | Modifiers.Command)) != 0) return true;
         return false;
     }
 
     /// <summary>
     /// Parse a keybind string, or null when it is empty, malformed, or names an unknown modifier.
     /// The grammar is chords separated by '&gt;', each chord a '+'-joined list of modifier words and a
-    /// final base key, case-insensitive. The base key is a single printable character or one of the
-    /// bindable named keys; any other multi-char word (esc, f1) is rejected.
+    /// final base key, case-insensitive. The base key is a single printable character, one of the
+    /// bindable named keys, or f1 to f20; any other multi-char word (esc, f21) is rejected.
     /// </summary>
     public static Chord[]? Parse(string s)
     {
@@ -117,6 +134,37 @@ public static class Keybinds
         }
         return keybind;
     }
+
+    /// <summary>
+    /// Parse a binding token of one or more keybinds separated by '|', without duplicates, or null when
+    /// any of them is malformed. '|' binds looser than '&gt;', which binds looser than '+'.
+    /// </summary>
+    public static IReadOnlyList<KeybindAlternative>? ParseAlternatives(string token)
+    {
+        var alternatives = new List<KeybindAlternative>();
+        foreach (var raw in token.Split('|'))
+        {
+            if (Parse(raw) is not { } keybind) return null;
+            if (!alternatives.Exists(known => known.Keybind.SequenceEqual(keybind)))
+                alternatives.Add(new KeybindAlternative(raw, keybind));
+        }
+        return alternatives;
+    }
+
+    /// <summary>Whether a token mixes a real keybind with a malformed one: a typo, not a shell line.</summary>
+    public static bool HasMalformedAlternative(string token)
+    {
+        var parts = token.Split('|');
+        return parts.Length > 1 && parts.Any(part => Parse(part) is null) && parts.Any(part => Parse(part) is not null);
+    }
+
+    /// <summary>A keybind in keymap.conf syntax: its chords joined with '&gt;'.</summary>
+    public static string DisplayString(IReadOnlyList<Chord> keybind) =>
+        string.Join('>', keybind.Select(chord => chord.DisplayString));
+
+    /// <summary>A keybind as menu glyphs: its chords joined with '&gt;'.</summary>
+    public static string GlyphString(IReadOnlyList<Chord> keybind) =>
+        string.Join('>', keybind.Select(chord => chord.GlyphString));
 
     private static Chord? ParseChord(string s)
     {
@@ -138,7 +186,8 @@ public static class Keybinds
         }
 
         // the base key must be a single character or a named key the runner can produce.
-        if (key is null || (key.Length != 1 && !BindableNamedKeys.Contains(key))) return null;
+        if (key is null || (key.Length != 1 && !BindableNamedKeys.Contains(key) && !BindableFunctionKeys.Contains(key)))
+            return null;
         return new Chord(mods, key);
     }
 
@@ -152,26 +201,17 @@ public static class Keybinds
     };
 
     /// <summary>
-    /// Find shortcut conflicts across a list of custom commands. Two parseable, non-empty shortcuts
-    /// conflict when one keybind is a prefix of the other (a duplicate is the degenerate equal-length
-    /// case): the shorter bind would fire — or be forced to wait — ambiguously while the longer one is
-    /// still being typed. Commands with an empty or unparseable shortcut are skipped.
+    /// The pairs of binds, by index, that cannot both work: two binds conflict when one keybind is a prefix
+    /// of the other (a duplicate is the equal-length case), because the shorter one fires, or has to wait,
+    /// while the longer one is still being typed.
     /// </summary>
-    public static IReadOnlyList<KeybindConflict> Conflicts(IReadOnlyList<CustomCommand> commands)
+    public static IReadOnlyList<(int First, int Second)> Conflicts(IReadOnlyList<Chord[]> keybinds)
     {
-        var parsed = new List<(Guid Id, Chord[] Keybind)>();
-        foreach (var command in commands)
+        var conflicts = new List<(int, int)>();
+        for (var i = 0; i < keybinds.Count; i++)
+        for (var j = i + 1; j < keybinds.Count; j++)
         {
-            if (command.Shortcut.Length == 0 || Parse(command.Shortcut) is not { } keybind) continue;
-            parsed.Add((command.Id, keybind));
-        }
-
-        var conflicts = new List<KeybindConflict>();
-        for (var i = 0; i < parsed.Count; i++)
-        for (var j = i + 1; j < parsed.Count; j++)
-        {
-            if (IsPrefix(parsed[i].Keybind, parsed[j].Keybind))
-                conflicts.Add(new KeybindConflict(parsed[i].Id, parsed[j].Id));
+            if (IsPrefix(keybinds[i], keybinds[j])) conflicts.Add((i, j));
         }
         return conflicts;
     }

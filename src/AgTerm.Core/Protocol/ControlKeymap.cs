@@ -4,7 +4,8 @@ using AgTerm.Core.Model;
 
 namespace AgTerm.Core.Protocol;
 
-/// <summary>One rebindable built-in and the Windows chord the keymap resolves it to.</summary>
+/// <summary>One rebindable built-in and the Windows chords the keymap resolves it to: the one the menu
+/// shows, and in alternates every other one, a leader sequence joined with '&gt;'.</summary>
 public sealed record ControlKeymapAction
 {
     [JsonPropertyName("action")]
@@ -12,6 +13,9 @@ public sealed record ControlKeymapAction
 
     [JsonPropertyName("chord")]
     public string? Chord { get; init; }
+
+    [JsonPropertyName("alternates")]
+    public string[]? Alternates { get; init; }
 
     [JsonPropertyName("overridden")]
     public bool? Overridden { get; init; }
@@ -100,10 +104,14 @@ public static class ControlKeymapProjection
     private static ControlKeymapAction ActionRow(Keymap.Keymap keymap, BuiltinAction action)
     {
         var resolved = keymap.EquivalentFor(action);
+        var alternates = keymap.SequencesFor(action)
+            .Select(sequence => WindowsChordShadowing.Spelling(sequence.Select(WindowsChordDecoder.Effective)))
+            .ToArray();
         return new ControlKeymapAction
         {
             Action = action.WireName(),
             Chord = resolved is null ? null : WindowsChordShadowing.Spelling(WindowsChordDecoder.Effective(resolved.Value)),
+            Alternates = alternates.Length == 0 ? null : alternates,
             Overridden = MovedFromShipped(resolved, WindowsDefaultChords.ShippedFor(action)) ? true : null,
         };
     }

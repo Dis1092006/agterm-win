@@ -19,40 +19,20 @@ public static class KeybindingsCatalog
         var rows = new List<(string Group, KeybindingRow Row)>();
         foreach (var action in BuiltinActions.All)
         {
-            var chord = keymap.EquivalentFor(action);
-            var shortcut = "";
-            var status = "Unbound";
-            if (chord is { } bound)
-            {
-                var physical = WindowsChordDecoder.Effective(bound);
-                shortcut = WindowsShortcutText.Format(physical);
-                status = router.Handle(physical) is { } winner && winner != action
-                    ? $"Conflict: runs {winner.WireName()}"
-                    : keymap.BuiltinOverrides.ContainsKey(action) ? "Override" : "Default";
-            }
+            var binds = HotkeyRouter.BindsOf(keymap, action).ToArray();
+            var bound = keymap.BuiltinOverrides.ContainsKey(action) || keymap.SequencesFor(action).Count > 0;
+            var status = StatusOf(binds, bound ? "Override" : "Default", chords =>
+                router.Handle(chords[0]) is { } winner && (winner != action || chords.Length > 1) ? winner.WireName()
+                    : chords.Length > 1 ? OwnerOf(chords, action.WireName(), manifest, keymap) : null);
+            var shortcut = TextOf(binds);
             rows.Add((GroupFor(action), new(action.WireName(), TitleFor(action), shortcut, status)));
         }
         foreach (var command in keymap.Commands)
         {
-            var binding = manifest.CustomBindings.FirstOrDefault(item => item.CommandId == command.Id);
-            var parsed = Keybinds.Parse(command.Shortcut);
-            var chords = parsed?.Select(WindowsChordDecoder.Effective).ToArray();
-            var shortcut = chords is null ? "" : string.Join(" > ", chords.Select(WindowsShortcutText.Format));
-            var status = binding is not null ? "Custom" : "Unbound";
-            if (binding is null && chords is { Length: > 0 })
-            {
-                if (router.Handle(chords[0]) is { } winner)
-                    status = $"Conflict: runs {winner.WireName()}";
-                else
-                {
-                    var owner = manifest.CustomBindings.FirstOrDefault(item =>
-                        item.Chords.Take(Math.Min(item.Chords.Count, chords.Length))
-                            .SequenceEqual(chords.Take(Math.Min(item.Chords.Count, chords.Length))));
-                    status = owner is null
-                        ? "Shortcut unavailable"
-                        : $"Conflict: runs {keymap.Commands.First(item => item.Id == owner.CommandId).Name}";
-                }
-            }
+            var binds = HotkeyRouter.ShortcutsOf(command).ToArray();
+            var status = StatusOf(binds, "Custom", chords =>
+                router.Handle(chords[0])?.WireName() ?? OwnerOf(chords, command.Name, manifest, keymap));
+            var shortcut = TextOf(binds);
             rows.Add(("Custom Commands", new($"custom-{command.Id:D}", command.Name, shortcut, status)));
         }
         rows.Add(("Application", new("keyboard-shortcuts", "Keyboard Shortcuts", OpenerShortcut, "Fixed app shortcut")));
@@ -67,6 +47,33 @@ public static class KeybindingsCatalog
         return order.Select(name => new KeybindingGroup(name,
                 rows.Where(item => item.Group == name).Select(item => item.Row).ToArray()))
             .Where(group => group.Items.Count > 0).ToArray();
+    }
+
+    private static string TextOf(IEnumerable<PhysicalChord[]> binds) =>
+        string.Join(" | ", binds.Select(WindowsShortcutText.Format));
+
+    /// <summary>The state of a row: <paramref name="active"/> when every bind runs it, otherwise what the
+    /// lost ones run instead.</summary>
+    private static string StatusOf(IReadOnlyList<PhysicalChord[]> binds, string active, Func<PhysicalChord[], string?> winnerOf)
+    {
+        if (binds.Count == 0) return "Unbound";
+        var lost = binds.Select(chords => (Chords: chords, Winner: winnerOf(chords))).Where(bind => bind.Winner is not null).ToArray();
+        if (lost.Length == 0) return active;
+        if (binds.Count == 1) return $"Conflict: runs {lost[0].Winner}";
+        return (lost.Length == binds.Count ? "Conflict: " : $"{active}; conflict: ")
+            + string.Join(", ", lost.Select(bind => $"{WindowsShortcutText.Format(bind.Chords)} runs {bind.Winner}"));
+    }
+
+    /// <summary>The name of whatever holds a binding's keys in the page manifest, or null when that is the
+    /// binding itself.</summary>
+    private static string? OwnerOf(PhysicalChord[] chords, string self, HotkeyManifest manifest, Keymap keymap)
+    {
+        var owner = manifest.CustomBindings
+            .Where(item => HotkeyRouter.PrefixesOverlap(item.Chords, chords))
+            .Select(item => keymap.Commands.First(command => command.Id == item.CommandId).Name)
+            .Concat(manifest.BuiltinSequences.Where(item => HotkeyRouter.PrefixesOverlap(item.Chords, chords)).Select(item => item.Action))
+            .FirstOrDefault();
+        return owner == self ? null : owner;
     }
 
     public static IReadOnlyList<KeybindingGroup> Filter(IReadOnlyList<KeybindingGroup> groups, string query)
