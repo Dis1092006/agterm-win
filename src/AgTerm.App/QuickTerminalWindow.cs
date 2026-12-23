@@ -197,6 +197,7 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
                     await view.EnsureCoreWebView2Async(environment);
                     ObjectDisposedException.ThrowIf(_disposed, this);
                     view.CoreWebView2.Settings.IsZoomControlEnabled = false;
+                    view.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
                     view.CoreWebView2.ProcessFailed += (_, args) => DispatcherQueue.TryEnqueue(() =>
                     {
                         if (_disposed || !ReferenceEquals(_view, view)) return;
@@ -208,6 +209,7 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
                     await page.InitializeAsync().WaitAsync(token);
                     _page = page;
                     page.BuiltinHotkeyPressed += hit => DispatcherQueue.TryEnqueue(() => OnChord(hit));
+                    page.BuiltinSequencePressed += hit => DispatcherQueue.TryEnqueue(() => OnSequence(hit));
                     page.CustomCommandPressed += hit => DispatcherQueue.TryEnqueue(() => Observe(OnCustomAsync(hit)));
                     page.KeyboardShortcutsRequested += () => DispatcherQueue.TryEnqueue(() =>
                         ((App)Application.Current).ShowQuickKeybindings());
@@ -301,8 +303,19 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
             ((App)Application.Current).OpenSettings();
             return;
         }
+        RunBuiltin(_router.Handle(hit.Chord));
+    }
+
+    private void OnSequence(BuiltinSequenceEvent hit)
+    {
+        if (hit.Generation != _generation || !_application.Quick.HoldsKey) return;
+        if (BuiltinActions.TryParse(hit.Action, out var action)) RunBuiltin(action);
+    }
+
+    private void RunBuiltin(BuiltinAction? builtin)
+    {
         var quick = _application.Quick;
-        switch (_router.Handle(hit.Chord))
+        switch (builtin)
         {
             case BuiltinAction.CloseSession:
                 if (quick.IsZoomed) quick.SetZoom(ControlToggleMode.Off);

@@ -113,16 +113,16 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 
 ## 7. Keymap
 
-`keymap.list`, `keymap.run`, the skip of a repeated `command` name and the `--error-*` options are implemented; see PLATFORM-NOTES "Upstream features adopted beyond the pin". Not taken: `menu[]`, `|` alternatives, `--repeat`, running from the session of an HTML page.
+`keymap.list`, `keymap.run`, the skip of a repeated `command` name and the `--error-*` options are implemented; see PLATFORM-NOTES "Upstream features adopted beyond the pin". Not taken: `menu[]`, `--repeat`, running from the session of an HTML page.
 
-- F1 to F20 with and without modifiers, as a leader, as `global-hotkey` #619. Port: not done.
-- Alternatives with `|` in one `map` or `command` line; leader sequences for builtin actions #420. Port: not done.
+- F1 to F20 with and without modifiers, as a leader, as `global-hotkey` #619. Port: done (upstream `47886daf`); see PLATFORM-NOTES "Upstream features adopted beyond the pin".
+- Alternatives with `|` in one `map` or `command` line; leader sequences for builtin actions #420. Port: done (upstream `4ec21c68`), without `menu[]`.
 - `--repeat` for a leader (as tmux `bind -r`), `repeats` in `keymap list` #682. Port: not done.
-- `global-hotkey` #441. Port: done in agterm-win #12. It takes one modified chord, without alternatives or leaders.
+- `global-hotkey` #441. Port: done in agterm-win #12. It takes one chord with a modifier or a function key, without alternatives or leaders.
 - `keymap.list`: what the bindings resolved to, the menu, diagnostics #301. `keymap.run NAME` #694. Port: done in port PR 57 (`026c271`). `chord` is in the Windows spelling, and there is no `menu[]`.
 - `--error-hud`, `--error-position`, `--error-pane` on custom commands #613, #622. Port: done in port PR 58 (`1617b3b`).
 - Chords resolve by layout: on a non-Latin layout a binding matches the physical key #310. Ctrl+J and Ctrl+K in palettes work on Cyrillic #705. Port: done. #310 in a Windows form in port PR 16 (`b1b92b5`), PR 21 (`977c365`), PR 59 (`69c2fe1`) and PR 60 (`4b2ed49`); see PLATFORM-NOTES "Letter keys on non-Latin layouts". #705 in `058517e`: Ctrl+J and Ctrl+K came with upstream `2fb0ca72` (#695), and the port matches them by virtual key, so they work on a Cyrillic layout too.
-- Two lines on one chord are no longer decided by their order in the file #444. Port: not done. The parser keeps the pin rule: of two overrides on one chord, the later one loses.
+- Two lines on one chord are no longer decided by their order in the file #444. Port: done (upstream `ed55a530`). Of two overrides on one chord, both are dropped.
 - A repeated `command` name is skipped with a diagnostic #582. Port: done in port PR 57 (`026c271`, upstream `68e17937`).
 - A builtin action takes a chord from a standard menu item and gives it back when freed #680. Port: not applicable: the port has no menu bar.
 

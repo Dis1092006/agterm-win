@@ -182,7 +182,7 @@ internal static class ClientOutput
         return string.Join("\n", lines);
     }
 
-    /// <summary>Render the keymap.list payload: the file path, one row per action with its chord
+    /// <summary>Render the keymap.list payload: the file path, one row per action with its chords
     /// (`*` marks one the keymap file moved), then the custom commands and the diagnostics, each block
     /// left out when empty (no trailing newline).</summary>
     public static string FormatKeymap(ControlKeymap keymap)
@@ -192,7 +192,8 @@ internal static class ClientOutput
         foreach (var action in keymap.Actions)
         {
             var mark = action.Overridden == true ? "*" : " ";
-            lines.Add($"  {mark} {action.Action.PadRight(width)}  {action.Chord ?? "-"}");
+            var binds = string.Join('|', new[] { action.Chord }.Concat(action.Alternates ?? []).OfType<string>());
+            lines.Add($"  {mark} {action.Action.PadRight(width)}  {(binds.Length == 0 ? "-" : binds)}");
         }
         if (keymap.Commands.Length > 0)
         {

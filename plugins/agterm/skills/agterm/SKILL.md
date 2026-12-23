@@ -619,7 +619,7 @@ Main and split panes also accept terminal OSC 9 text and OSC 777 `notify;title;b
 **font** — `font inc|dec|reset [--pane left|right|scratch]` — change a session pane's font size (omitted/`left` = main pane, `right` = the split pane, `scratch` = the scratch terminal). Read the live size back from `tree`: `fontSize`/`splitFontSize`/`scratchFontSize` per pane, each omitted when that pane isn't realized. A pane under an HTML overlay zooms the page instead, read back as `htmlOverlays[].zoom`.
 
 **keymap** — `keymap reload` — re-read `keymap.conf` (`~\.agterm-win\keymap.conf` by default; prints the parse-diagnostic count) ·
-`keymap list [--json]` — print what the keymap resolved to: every built-in action with its Windows chord (`*` marks one the
+`keymap list [--json]` — print what the keymap resolved to: every built-in action with its Windows chords (`*` marks one the
 file moved), the custom commands and the diagnostics ·
 `keymap run NAME [--target T] [--window W]` — start the custom command named NAME against a session, as the custom command palette
 does. The reply means the process started; its exit status and output are not reported.

@@ -1511,7 +1511,7 @@ later, so right after `keymap reload` the list already shows the new file. `--js
   "path": "C:\\Users\\me\\.agterm-win\\keymap.conf",
   "actions": [
     { "action": "new_window", "chord": "ctrl+alt+n" },
-    { "action": "toggle_split", "chord": "ctrl+shift+s", "overridden": true },
+    { "action": "toggle_split", "chord": "ctrl+shift+s", "alternates": ["ctrl+a>s", "f6"], "overridden": true },
     { "action": "rename_session" }
   ],
   "commands": [
@@ -1526,11 +1526,12 @@ later, so right after `keymap reload` the list already shows the new file. `--js
 - `actions[]` has every one of the 49 built-in actions, bound or not, in the app's order. `chord` is the Windows
   spelling of the `keymap.conf` syntax: the modifiers `ctrl`, `alt`, `shift` in that order, then the key.
   `cmd` and `ctrl` both mean Ctrl, so `new_window` shows `ctrl+alt+n`. The string can be pasted into a `map` line.
-  `chord` is left out for an action with no chord. `overridden` is `true` only when the action's Windows key
+  `chord` is left out for an action with no single chord. `alternates[]` has the other binds of the action, a
+  leader sequence joined by `>`, and is left out when there are none. `overridden` is `true` only when the action's Windows key
   differs from its shipped Windows default, so `map ctrl+alt+n new_window` is not an override. Otherwise it is
   left out.
-- `commands[]` has the custom commands in file order. `shortcut` is written as it is in the file and is left out
-  for a palette-only command. `repeats` is always `false`: agterm-win has no `--repeat`. `errorHud` is `true` when
+- `commands[]` has the custom commands in file order. `shortcut` is written as it is in the file, alternatives
+  joined by `|`, and is left out for a palette-only command. `repeats` is always `false`: agterm-win has no `--repeat`. `errorHud` is `true` when
   the line has `--error-hud`. `errorPosition` is the panel position, `center` unless `--error-position` set another.
   `errorPane` is `left` or `right` and is left out when `--error-pane` is not given. All three are described under
   `keymap.conf format` below.
@@ -1546,7 +1547,7 @@ keymap: C:\Users\me\.agterm-win\keymap.conf
 
 actions:
     new_window      ctrl+alt+n
-  * toggle_split    ctrl+shift+s
+  * toggle_split    ctrl+shift+s|ctrl+a>s|f6
     rename_session  -
 
 commands:
@@ -1562,8 +1563,8 @@ diagnostics:
 `--error-hud` shows no error options. The `commands:` and `diagnostics:` blocks are left out when empty.
 A diagnostic on line 0 prints without `line 0:`.
 
-Upstream also reports `menu[]` (the macOS menu key equivalents), chord alternatives and `--repeat`. agterm-win
-has no macOS menu, alternatives or `--repeat`, so none of them is written.
+Upstream also reports `menu[]` (the macOS menu key equivalents) and `--repeat`. agterm-win has no macOS menu
+and no `--repeat`, so neither is written.
 
 `agtermctl keymap run NAME [--target T] [--window W]` — start a custom command from `keymap.conf` by name.
 Wire: `keymap.run`, with `args.name`. `--target` defaults to `active`. `NAME` is matched exactly, with no
@@ -1591,12 +1592,23 @@ A second `command` line with a name that is already taken is skipped with the di
 The file lives at `<config dir>\keymap.conf` (the config dir is settings.json `configDirectory`, default
 `~\.agterm-win`). Two verbs, line-based; blank lines and `#` comments ignored:
 
-- `map <chord> <action>` — rebind a built-in action to a single chord (no leaders for built-ins).
+- `map <chord> <action>` — rebind a built-in action. The chord may be a leader sequence, and several
+  alternatives may be joined by `|` with no spaces: `map alt+d|ctrl+a>d toggle_split`. The first single chord is
+  the one the menu shows. Every other alternative must start with a modifier or a function key. The line replaces
+  the default chord, so a line with only a leader sequence leaves the action without a single chord.
 - `command "<name>" [chord] [error options] <shell...>` — define a custom shell command, listed in the separate custom
   command palette (`Ctrl+Shift+O`). The quoted name may contain spaces. The post-name token is the chord only if it
-  parses AND carries a modifier (a bare modifier-less key is rejected). A custom chord may be a leader
-  sequence (chords joined by `>`, e.g. `ctrl+a>g`); the next chord must follow within 1.5 s, and Escape
-  abandons the prefix. No chord → palette-only. The error options are described below.
+  parses AND starts with a modifier or a function key (another bare key is rejected). It may also hold
+  alternatives joined by `|`; one that breaks the rule is dropped alone. No chord → palette-only. The error
+  options are described below.
+
+A **leader sequence** is chords joined by `>`, e.g. `ctrl+a>g`. The next chord must follow within 1.5 s, and
+Escape abandons the prefix. Leader sequences and custom command chords work while a terminal pane has the
+keyboard, not from the sidebar.
+
+Conflicts do not depend on the order of the lines. A single chord of a built-in action wins over a command or a
+sequence that starts with it. Two `map` lines on one chord are both dropped, and so are two commands or sequences
+where one is the start of the other. Each drop is a diagnostic; the other alternatives of the line stay.
 
 A command without `--error-hud` reports only a start failure, through the `Command failed` bar. A command that
 exits non-zero shows nothing. To add a ten-second failure panel, put `--error-hud` after the optional chord,
@@ -1625,15 +1637,16 @@ puts the options right after the quoted name. A chord is never looked for after 
 A **chord** is modifier words joined by `+` then a base key: modifiers `ctrl`, `cmd`, `opt`, `shift`
 (also `control`, `command`, `option`, `alt`). On Windows `cmd` and `ctrl` are both Ctrl, `opt`/`alt` is
 Alt; there is no separate Windows-key modifier. The
-base key is a single character or `tab`/`space`/`return`/`delete`/`left`/`right`/`up`/`down`/`pause` (`pause` is a
-Windows-only name, and the only key a `map` line may bind without Ctrl or Alt; a bound Pause no longer reaches the program in the pane; `ctrl+pause` and `cmd+pause` parse but never fire, because Windows sends Ctrl+Pause as the Break key); `esc` is
+base key is a single character, `f1` to `f20`, or `tab`/`space`/`return`/`delete`/`left`/`right`/`up`/`down`/`pause` (`pause` is a
+Windows-only name, and a `map` line may bind it without Ctrl or Alt, as it may the function keys; a bound Pause no longer reaches the program in the pane; `ctrl+pause` and `cmd+pause` parse but never fire, because Windows sends Ctrl+Pause as the Break key); `esc` is
 not bindable. A key typed
 with Shift is written `shift+<base>` (`shift+/` = `?`, `shift+=` = `+`, `shift+5` = `%`) — the base key,
 not the shifted glyph. `+`/`>` can't be a bare key token (they are the separators), though those keys are
 bindable via `shift+=`/`shift+.`. A `map` line may not bind a bare, modifier-less arrow (`map left …`) —
 a built-in chord is always on, so a bare arrow would swallow the key everywhere;
-any modifier makes it bindable. Some chords are reserved (Ctrl+Tab with any other modifiers, for the
-session switcher, and plain Ctrl+1 / Ctrl+2) and cannot be bound.
+any modifier makes it bindable. A bound function key no longer reaches the program in the pane. Some chords
+are reserved (Ctrl+Tab with any other modifiers, for the session switcher, plain Ctrl+1 / Ctrl+2, and
+Ctrl+Shift+F1, for the Keyboard Shortcuts view) and cannot be bound.
 
 Custom commands run through `pwsh.exe -NoLogo -NoProfile -NonInteractive -Command <line>`, or
 `%COMSPEC% /d /c <line>` when pwsh is not on PATH. Tokens are expanded into that line raw — prefer the

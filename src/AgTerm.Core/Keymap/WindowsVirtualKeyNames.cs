@@ -17,6 +17,7 @@ public static class WindowsVirtualKeyNames
     {
         >= 0x41 and <= 0x5A => ((char)(virtualKey + ('a' - 'A'))).ToString(),
         >= 0x30 and <= 0x39 => ((char)virtualKey).ToString(),
+        >= 0x70 and <= 0x83 => $"f{virtualKey - 0x6F}",
         0x09 => "tab",
         0x20 => "space",
         0x0D => "return",

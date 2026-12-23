@@ -1193,6 +1193,8 @@ public sealed class LiveDashboardPageTests(WebView2Fixture webView)
         var customHits = new EventRecorder<CustomHotkeyEvent>();
         page.DashboardHighlighted += highlights.Add;
         page.CustomCommandPressed += customHits.Add;
+        var sequences = new EventRecorder<BuiltinSequenceEvent>();
+        page.BuiltinSequencePressed += sequences.Add;
         var single = Guid.NewGuid();
         var leader = Guid.NewGuid();
         await webView.RunAsync(_ => page.SetHotkeyManifestAsync(new HotkeyManifest(
@@ -1200,17 +1202,24 @@ public sealed class LiveDashboardPageTests(WebView2Fixture webView)
             [
                 new(single, [new(false, true, false, "f")]),
                 new(leader, [new(true, false, false, "k"), new(false, false, false, "b")]),
-            ])));
+            ])
+        {
+            BuiltinSequences = [new("dashboard", [new(true, false, false, "k"), new(false, false, false, "f5")])],
+        }));
         Assert.True(await ApplyAsync(page,
             new TerminalLayout.Dashboard(1, cells, "B:left")));
 
-        foreach (var key in new[] { "{key:'f',altKey:true}", "{key:'k',ctrlKey:true}", "{key:'b'}" })
+        foreach (var key in new[]
+        {
+            "{key:'f',altKey:true}", "{key:'k',ctrlKey:true}", "{key:'b'}", "{key:'k',ctrlKey:true}", "{key:'F5'}",
+        })
         {
             await webView.RunAsync(_ => page.ExecuteScriptAsync(
                 $"agterm.dispatchKey('custom-one', {key})"));
         }
-        await WaitUntilAsync(() => customHits.Count == 2, TimeSpan.FromSeconds(5));
+        await WaitUntilAsync(() => customHits.Count == 2 && sequences.Count == 1, TimeSpan.FromSeconds(5));
 
+        Assert.Equal([new BuiltinSequenceEvent("custom-two", 1, "dashboard")], sequences);
         Assert.Equal([single, leader], customHits.Select(hit => hit.CommandId));
         Assert.All(customHits, hit => Assert.True(hit.Dashboard));
         Assert.All(customHits, hit => Assert.Equal("custom-two", hit.PaneId));

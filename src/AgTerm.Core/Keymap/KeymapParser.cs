@@ -11,23 +11,23 @@ namespace AgTerm.Core.Keymap;
 /// Grammar (kitty-flavored): line-based; blank lines and #-comment lines are ignored; a trailing
 /// inline comment is stripped when a # is preceded by whitespace AND lies outside any quoted span
 /// (single or double). Verbs:
-/// - map &lt;chord&gt; &lt;action&gt; — rebind a built-in (single chord only). Conflict resolution is
-///   order-INDEPENDENT against the FINAL resolved built-in set.
+/// - map &lt;chord&gt; &lt;action&gt; — the whole binding set of a built-in; a later line replaces it.
+///   The first single chord is the menu chord, every other alternative is matched like a custom shortcut.
 /// - command "&lt;name&gt;" [chord] [error options] &lt;shell...&gt; — a custom command; the token after the
-///   closing quote is the chord iff it parses AND carries a modifier; the error options
+///   closing quote is the chord iff it parses AND starts with a modifier or a function key; the error options
 ///   (--error-hud, --error-position POS, --error-pane left|right) are a prefix of the shell line;
 ///   the shell line keeps {AGT_X} tokens verbatim.
-/// After all lines, a single cross-section validation pass drops custom keybinds that collide with
-/// an active built-in chord, a reserved monitor chord, or each other (the command stays palette-only).
+/// A chord token holds one or more `|` alternatives, each a `&gt;` sequence of `+` chords. After all lines, a
+/// single cross-section pass drops the alternatives that collide with an active built-in chord, a reserved
+/// chord, or each other. No result depends on the order of the lines, except that the last map line of an
+/// action wins.
 /// </summary>
 public static class KeymapParser
 {
     public static (Keymap Keymap, List<KeymapDiagnostic> Diagnostics) Parse(string text)
     {
-        // overrides are collected in file order (not folded into a dict yet), so the final
-        // cross-builtin duplicate pass can resolve them against the FULLY-resolved active chord set.
-        var parsedOverrides = new List<ParsedOverride>();
-        var commands = new List<CustomCommand>();
+        var mapLines = new List<ParsedMapLine>();
+        var commandLines = new List<ParsedCommandLine>();
         var diagnostics = new List<KeymapDiagnostic>();
         Chord? globalHotkey = null;
 
@@ -50,10 +50,10 @@ public static class KeymapParser
             switch (verb)
             {
                 case "map":
-                    ParseMapLine(rest, lineNumber, parsedOverrides, diagnostics);
+                    ParseMapLine(rest, lineNumber, mapLines, diagnostics);
                     break;
                 case "command":
-                    ParseCommandLine(rest, lineNumber, commands, diagnostics);
+                    ParseCommandLine(rest, lineNumber, commandLines, diagnostics);
                     break;
                 case "global-hotkey":
                     ParseGlobalHotkey(rest, lineNumber, ref globalHotkey, diagnostics);
@@ -64,18 +64,59 @@ public static class KeymapParser
             }
         }
 
-        var vacated = VacatedDefaults(parsedOverrides, commands);
-        var builtinOverrides = ResolveBuiltinOverrides(parsedOverrides, vacated, diagnostics);
+        // a `map` line declares an action's whole binding set, so the last line for an action wins whole.
+        var latest = new Dictionary<BuiltinAction, ParsedMapLine>();
+        foreach (var mapLine in mapLines) latest[mapLine.Action] = mapLine;
 
-        // cross-section validation is a SINGLE final pass over the fully-resolved built-in set, not
-        // incremental: a custom line parsed before a later map must still be validated against the
+        var unbound = latest.Values.Where(line => line.Chord is null).Select(line => line.Action).ToHashSet();
+        unbound.UnionWith(VacatedDefaults(latest, commandLines));
+        var overrides = ResolveBuiltinOverrides(latest, unbound, diagnostics);
+
+        // likewise final: a custom line parsed before a later map must still be validated against the
         // override that map installs.
-        var keymap = new Keymap(builtinOverrides, commands, null, vacated);
-        var validated = ValidateCommands(commands, keymap, diagnostics);
-        var unbound = RestoreStrandedDefaults(vacated, builtinOverrides, validated);
+        var survivors = ValidateBindings(MonitorAlternatives(commandLines, latest), latest, overrides, unbound, diagnostics);
 
-        return (new Keymap(builtinOverrides, validated, globalHotkey, unbound), diagnostics);
+        var sequences = survivors.Where(s => s.Target.Action is not null)
+            .GroupBy(s => s.Target.Action!.Value)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<Chord[]>)group.Select(s => s.Alternative.Keybind).ToList());
+        foreach (var (command, _) in commandLines)
+        {
+            command.Shortcut = string.Join('|',
+                survivors.Where(s => s.Target == KeybindTarget.Command(command.Id)).Select(s => s.Alternative.Raw));
+        }
+        RestoreStrandedDefaults(unbound, overrides, survivors);
+
+        return (new Keymap(overrides, commandLines.ConvertAll(line => line.Command), globalHotkey, unbound, sequences),
+            diagnostics);
     }
+
+    /// <summary>One valid map line: its menu chord if it has one, and the alternatives matched outside the
+    /// menu path.</summary>
+    private sealed record ParsedMapLine(BuiltinAction Action, Chord? Chord,
+        IReadOnlyList<KeybindAlternative> Alternatives, int Line)
+    {
+        public bool HasSiblings => Chord is not null || Alternatives.Count > 1;
+    }
+
+    /// <summary>A custom command beside the alternatives that key it. Its Shortcut is written once, from
+    /// the ones that survive.</summary>
+    private readonly record struct ParsedCommandLine(CustomCommand Command, IReadOnlyList<KeybindAlternative> Alternatives);
+
+    /// <summary>One alternative entering the cross-section passes. Line is 0 for a custom command, whose
+    /// source line is not tracked.</summary>
+    private readonly record struct MonitorAlternative(KeybindTarget Target, string OwnerName,
+        KeybindAlternative Alternative, bool HasSiblings, int Line)
+    {
+        public string Owner => Target.Action is null ? $"custom command '{OwnerName}'" : $"built-in '{OwnerName}'";
+
+        private string Subject =>
+            $"{Owner} {(Target.Action is null ? "shortcut" : "chord")} '{Alternative.Raw}'";
+
+        public KeymapDiagnostic Dropped(string conflict) =>
+            new(Line, $"{Subject} conflicts with {conflict}; {(HasSiblings ? "alternative" : "keybind")} dropped");
+    }
+
+    private static string MapSkipped(bool hasSiblings) => hasSiblings ? "alternative skipped" : "map skipped";
 
     /// <summary>
     /// Actions whose shipped default sits on a chord an older keymap.conf may already use (upstream
@@ -85,54 +126,48 @@ public static class KeymapParser
     /// something else, by a map line or a custom command, keeps it: the action ships keyless instead
     /// of invalidating the file, unless the file maps the action itself.
     /// </summary>
-    private static HashSet<BuiltinAction> VacatedDefaults(List<ParsedOverride> overrides, List<CustomCommand> commands)
+    private static IEnumerable<BuiltinAction> VacatedDefaults(Dictionary<BuiltinAction, ParsedMapLine> mapLines,
+        List<ParsedCommandLine> commandLines)
     {
-        var lastWins = new Dictionary<BuiltinAction, Chord>();
-        foreach (var o in overrides) lastWins[o.Action] = o.Chord;
-
-        var vacated = new HashSet<BuiltinAction>();
         BuiltinAction[] lateDefaults =
         [
             BuiltinAction.ToggleHorizontalSplit, BuiltinAction.Dashboard, BuiltinAction.ToggleOverlay,
             BuiltinAction.ConvertLayout, BuiltinAction.RevertLayout,
         ];
-        foreach (var action in lateDefaults)
-        {
-            if (WindowsDefaultChords.ShippedFor(action) is not { } chord || lastWins.ContainsKey(action)) continue;
-            var usedByAnotherMap = lastWins.Any(pair => pair.Key != action && pair.Value == chord);
-            var usedByACommand = commands.Any(command =>
-                command.Shortcut.Length > 0 && Keybinds.Parse(command.Shortcut) is { Length: > 0 } keybind
-                && keybind[0] == chord);
-            if (usedByAnotherMap || usedByACommand) vacated.Add(action);
-        }
-        return vacated;
+        var used = mapLines.Values.Where(line => line.Chord is not null).Select(line => line.Chord!.Value)
+            .Concat(mapLines.Values.SelectMany(line => line.Alternatives).Select(a => a.Keybind[0]))
+            .Concat(commandLines.SelectMany(line => line.Alternatives).Select(a => a.Keybind[0]))
+            .ToHashSet();
+        return lateDefaults.Where(action => !mapLines.ContainsKey(action)
+            && WindowsDefaultChords.ShippedFor(action) is { } chord && used.Contains(chord));
     }
 
     /// <summary>
-    /// Hands a vacated default back when the binding that vacated it did not survive validation and
-    /// nothing else holds the chord, so an action never ends up with no shortcut for no reason.
+    /// Hands the shipped default back to every action the file left with nothing: its line lost the last
+    /// bind, or the binding that vacated the default did not survive. The action stays unbound when
+    /// something else holds that chord.
     /// </summary>
-    private static HashSet<BuiltinAction> RestoreStrandedDefaults(HashSet<BuiltinAction> vacated,
-        Dictionary<BuiltinAction, Chord> overrides, List<CustomCommand> commands)
+    private static void RestoreStrandedDefaults(HashSet<BuiltinAction> unbound,
+        Dictionary<BuiltinAction, Chord> overrides, List<MonitorAlternative> survivors)
     {
-        if (vacated.Count == 0) return vacated;
+        var stranded = unbound.Except(survivors.Select(s => s.Target.Action).OfType<BuiltinAction>()).ToHashSet();
+        if (stranded.Count == 0) return;
 
-        var occupied = new HashSet<Chord>();
-        foreach (var command in commands)
+        var occupied = survivors.Select(s => s.Alternative.Keybind[0]).ToHashSet();
+        foreach (var action in BuiltinActions.All.Where(a => !stranded.Contains(a)))
         {
-            if (command.Shortcut.Length > 0 && Keybinds.Parse(command.Shortcut) is { Length: > 0 } keybind)
-                occupied.Add(keybind[0]);
+            if (MenuChord(action, overrides, unbound) is { } chord) occupied.Add(chord);
         }
-        foreach (var action in BuiltinActions.All.Where(a => !vacated.Contains(a)))
-        {
-            var chord = overrides.TryGetValue(action, out var overridden) ? overridden : WindowsDefaultChords.ShippedFor(action);
-            if (chord is { } c) occupied.Add(c);
-        }
-
-        return vacated
-            .Where(action => WindowsDefaultChords.ShippedFor(action) is not { } chord || occupied.Contains(chord))
-            .ToHashSet();
+        unbound.ExceptWith(stranded.Where(action =>
+            WindowsDefaultChords.ShippedFor(action) is { } chord && !occupied.Contains(chord)));
     }
+
+    /// <summary>The menu chord an action resolves to against a given override set: the parse-time form of
+    /// <see cref="Keymap.EquivalentFor"/>.</summary>
+    private static Chord? MenuChord(BuiltinAction action, Dictionary<BuiltinAction, Chord> overrides,
+        HashSet<BuiltinAction> unbound) =>
+        overrides.TryGetValue(action, out var chord) ? chord
+            : unbound.Contains(action) ? null : WindowsDefaultChords.ShippedFor(action);
 
     private static void ParseGlobalHotkey(string rest, int line, ref Chord? hotkey,
                                          List<KeymapDiagnostic> diagnostics)
@@ -145,7 +180,7 @@ public static class KeymapParser
             error = $"global-hotkey takes one chord, found '{rest}'";
         else if (Keybinds.Parse(token) is not { Length: 1 } binding)
             error = $"invalid global-hotkey chord '{token}'";
-        else if (binding[0].Mods == Modifiers.None)
+        else if (!binding[0].CanStartShortcut)
             error = $"global-hotkey '{token}' must include a modifier";
         else if (WindowsVirtualKeyNames.KeyCode(binding[0].Key) is null)
             error = $"global-hotkey '{token}' names no key position; write a shifted symbol as shift+<base>";
@@ -154,145 +189,127 @@ public static class KeymapParser
         if (error is not null) diagnostics.Add(new(line, error));
     }
 
-    /// <summary>A single valid map line, retained in file order until the final duplicate pass.</summary>
-    private readonly record struct ParsedOverride(BuiltinAction Action, Chord Chord, int Line);
-
     /// <summary>
-    /// Fold the file-order overrides into the final map, rejecting only TRUE final-state collisions
-    /// (two DISTINCT actions resolving to the same chord). Iterates to a fixpoint: each pass drops
-    /// one collision's loser (an override colliding with an unmoved default loses; of two colliding
-    /// overrides the later-in-file one loses), which reverts the loser to its own default and may
-    /// collide afresh. Re-mapping the SAME action is last-wins.
+    /// The menu chords of the file, minus every one that ends on a chord another action also resolves to.
+    /// A dropped override goes back to its own default and may collide afresh, so the pass repeats until
+    /// nothing collides. All overridden owners of a chord drop together: an override loses to an unmoved
+    /// default, and of several overrides none is kept, so the order of the lines decides nothing.
     /// </summary>
     private static Dictionary<BuiltinAction, Chord> ResolveBuiltinOverrides(
-        List<ParsedOverride> overrides, HashSet<BuiltinAction> vacated, List<KeymapDiagnostic> diagnostics)
+        Dictionary<BuiltinAction, ParsedMapLine> mapLines, HashSet<BuiltinAction> unbound,
+        List<KeymapDiagnostic> diagnostics)
     {
-        var candidates = new Dictionary<BuiltinAction, Chord>();
-        var overrideLine = new Dictionary<BuiltinAction, int>();
-        foreach (var o in overrides)
+        var candidates = mapLines.Values.Where(line => line.Chord is not null)
+            .ToDictionary(line => line.Action, line => line.Chord!.Value);
+
+        var dropped = new List<(ParsedMapLine Loser, BuiltinAction Peer)>();
+        while (true)
         {
-            candidates[o.Action] = o.Chord;
-            overrideLine[o.Action] = o.Line;
+            var drops = BuiltinCollisionDrops(candidates, unbound);
+            if (drops.Count == 0) break;
+            foreach (var (loser, peer) in drops)
+            {
+                candidates.Remove(loser);
+                dropped.Add((mapLines[loser], peer));
+            }
         }
 
-        var pending = new List<(BuiltinAction Loser, BuiltinAction Keeper, int Line)>();
-        while (FirstBuiltinCollision(candidates, overrideLine, vacated) is { } drop)
+        foreach (var (loser, peer) in dropped.OrderBy(d => d.Loser.Line))
         {
-            candidates.Remove(drop.Loser);
-            pending.Add(drop);
+            diagnostics.Add(new KeymapDiagnostic(loser.Line,
+                $"chord conflicts with built-in '{peer.WireName()}'; {MapSkipped(loser.Alternatives.Count > 0)}"));
         }
-
-        foreach (var drop in pending.OrderBy(d => d.Line))
-        {
-            diagnostics.Add(new KeymapDiagnostic(drop.Line,
-                $"chord conflicts with built-in '{drop.Keeper.WireName()}'; map skipped"));
-        }
-
         return candidates;
     }
 
-    /// <summary>One iteration of the fixpoint: find the first chord two distinct actions resolve to
-    /// and return the loser/keeper/line, picking the colliding chord deterministically by its
-    /// earliest-line loser. Null when the candidate set is collision-free.</summary>
-    private static (BuiltinAction Loser, BuiltinAction Keeper, int Line)? FirstBuiltinCollision(
-        Dictionary<BuiltinAction, Chord> candidates, Dictionary<BuiltinAction, int> overrideLine,
-        HashSet<BuiltinAction> vacated)
+    private static List<(BuiltinAction Loser, BuiltinAction Peer)> BuiltinCollisionDrops(
+        Dictionary<BuiltinAction, Chord> candidates, HashSet<BuiltinAction> unbound)
     {
-        var ownersByChord = new Dictionary<Chord, List<BuiltinAction>>();
-        foreach (var action in BuiltinActions.All)
+        var drops = new List<(BuiltinAction, BuiltinAction)>();
+        var collisions = BuiltinActions.All
+            .Select(action => (Action: action, Chord: MenuChord(action, candidates, unbound)))
+            .Where(owner => owner.Chord is not null)
+            .GroupBy(owner => owner.Chord!.Value, owner => owner.Action)
+            .Where(owners => owners.Count() > 1);
+        foreach (var owners in collisions)
         {
-            // the same resolution Keymap.EquivalentFor performs, against the candidate overrides
-            // being validated: a collision is about the chords that will actually be active, and on
-            // Windows an unmoved default is the WindowsDefaultChords one.
-            var chord = candidates.TryGetValue(action, out var overridden)
-                ? overridden
-                : vacated.Contains(action) ? null : WindowsDefaultChords.ShippedFor(action);
-            if (chord is not { } c) continue;
-            if (!ownersByChord.TryGetValue(c, out var owners))
-                ownersByChord[c] = owners = new List<BuiltinAction>();
-            owners.Add(action);
+            var defaults = owners.Where(owner => !candidates.ContainsKey(owner)).ToList();
+            foreach (var loser in owners.Where(candidates.ContainsKey))
+            {
+                drops.Add((loser, defaults.Count > 0
+                    ? defaults[0]
+                    : owners.Where(owner => owner != loser).OrderBy(owner => owner.WireName(), StringComparer.Ordinal).First()));
+            }
         }
-
-        (BuiltinAction Loser, BuiltinAction Keeper, int Line)? best = null;
-        foreach (var owners in ownersByChord.Values.Where(o => o.Count > 1))
-        {
-            var overriddenOwners = owners.Where(candidates.ContainsKey).ToList();
-            var defaultOwners = owners.Where(o => !candidates.ContainsKey(o)).ToList();
-            (BuiltinAction Loser, BuiltinAction Keeper)? decision;
-            if (defaultOwners.Count > 0 && overriddenOwners.Count > 0)
-            {
-                // an unmoved default keeps the chord; an override that collided with it loses.
-                decision = (overriddenOwners[0], defaultOwners[0]);
-            }
-            else if (overriddenOwners.Count > 1)
-            {
-                // two (or more) overrides claim the same chord: keep the earliest, drop the latest.
-                var sorted = overriddenOwners.OrderBy(o => overrideLine.GetValueOrDefault(o)).ToList();
-                decision = (sorted[^1], sorted[0]);
-            }
-            else
-            {
-                decision = null;
-            }
-            if (decision is not { } d) continue;
-            var line = overrideLine.GetValueOrDefault(d.Loser);
-            if (best is null || line < best.Value.Line)
-                best = (d.Loser, d.Keeper, line);
-        }
-        return best;
+        return drops;
     }
 
+    /// <summary>Every alternative matched outside the menu path: the custom commands first, then the map
+    /// lines in file order.</summary>
+    private static List<MonitorAlternative> MonitorAlternatives(List<ParsedCommandLine> commandLines,
+        Dictionary<BuiltinAction, ParsedMapLine> mapLines) =>
+        commandLines.SelectMany(line => line.Alternatives.Select(alternative => new MonitorAlternative(
+                KeybindTarget.Command(line.Command.Id), line.Command.Name, alternative, line.Alternatives.Count > 1, 0)))
+            .Concat(mapLines.Values.OrderBy(line => line.Line).SelectMany(line => line.Alternatives.Select(alternative =>
+                new MonitorAlternative(KeybindTarget.Builtin(line.Action), line.Action.WireName(), alternative,
+                    line.HasSiblings, line.Line))))
+            .ToList();
+
     /// <summary>
-    /// Cross-section validation: drop a custom keybind whose FIRST chord equals any active built-in
-    /// chord (built-ins are single-chord, so they shadow anything starting with that chord) OR that
-    /// contains a reserved monitor chord at ANY position; then drop BOTH keybinds of any
-    /// custom-vs-custom duplicate/prefix conflict. A dropped keybind clears the shortcut to "" (the
-    /// command stays in the palette) and adds a line-0 diagnostic.
+    /// Cross-section validation. First drop every alternative whose FIRST chord is an active menu chord (it
+    /// shadows anything that starts with it) or that has a reserved chord at ANY position. Then settle the
+    /// duplicate and prefix conflicts of the rest over one fixed set of pairs: two targets both lose, and
+    /// inside one target the longer alternative loses, because the shorter one fires first. Nothing is
+    /// recomputed after a drop, which is what makes the result independent of the order of the file.
     /// </summary>
-    private static List<CustomCommand> ValidateCommands(List<CustomCommand> commands, Keymap keymap,
-        List<KeymapDiagnostic> diagnostics)
+    private static List<MonitorAlternative> ValidateBindings(List<MonitorAlternative> alternatives,
+        Dictionary<BuiltinAction, ParsedMapLine> mapLines, Dictionary<BuiltinAction, Chord> overrides,
+        HashSet<BuiltinAction> unbound, List<KeymapDiagnostic> diagnostics)
     {
-        // active built-in chords: override when present, else the shipped default — so a custom
-        // command may freely reuse a default chord the user moved a built-in off of.
-        var builtinChords = new HashSet<Chord>(
-            BuiltinActions.All.Select(keymap.EquivalentFor).Where(c => c is not null).Select(c => c!.Value));
-
-        foreach (var command in commands)
+        var menuOwners = new Dictionary<Chord, BuiltinAction>();
+        foreach (var action in BuiltinActions.All)
         {
-            if (command.Shortcut.Length == 0 || Keybinds.Parse(command.Shortcut) is not { Length: > 0 } keybind)
-                continue;
-            string? conflictKind;
-            if (builtinChords.Contains(keybind[0]))
-                conflictKind = "a built-in";
+            if (MenuChord(action, overrides, unbound) is { } chord) menuOwners[chord] = action;
+        }
+
+        var unshadowed = new List<MonitorAlternative>();
+        foreach (var alternative in alternatives)
+        {
+            var keybind = alternative.Alternative.Keybind;
+            if (menuOwners.TryGetValue(keybind[0], out var owner))
+            {
+                // the default of a rejected override is not on the line the user wrote, so name its owner.
+                var reverted = mapLines.TryGetValue(owner, out var line) && line.Chord is not null
+                    && !overrides.ContainsKey(owner) && alternative.Target != KeybindTarget.Builtin(owner);
+                diagnostics.Add(alternative.Dropped(reverted ? $"built-in '{owner.WireName()}'" : "a built-in"));
+            }
             else if (keybind.Any(Keybinds.IsReservedMonitorChord))
-                conflictKind = "a reserved shortcut";
+                diagnostics.Add(alternative.Dropped("a reserved shortcut"));
             else
-                conflictKind = null;
-            if (conflictKind is null) continue;
-            diagnostics.Add(new KeymapDiagnostic(0,
-                $"custom command '{command.Name}' shortcut '{command.Shortcut}' conflicts with {conflictKind}; keybind dropped"));
-            command.Shortcut = "";
+                unshadowed.Add(alternative);
         }
 
-        // drop BOTH keybinds of any custom-vs-custom conflict (computed over the post-pass-1 set).
-        // One diagnostic per command names the OTHER offender so the user can find the pair.
-        var conflicts = Keybinds.Conflicts(commands);
-        var nameById = commands.ToDictionary(c => c.Id, c => c.Name);
-        var otherOffender = new Dictionary<Guid, string>();
-        foreach (var conflict in conflicts)
+        var offenders = new Dictionary<int, string>();
+        foreach (var (first, second) in Keybinds.Conflicts(unshadowed.ConvertAll(a => a.Alternative.Keybind)))
         {
-            otherOffender[conflict.First] = nameById[conflict.Second];
-            otherOffender[conflict.Second] = nameById[conflict.First];
-        }
-        foreach (var command in commands)
-        {
-            if (!otherOffender.TryGetValue(command.Id, out var other)) continue;
-            diagnostics.Add(new KeymapDiagnostic(0,
-                $"custom command '{command.Name}' shortcut '{command.Shortcut}' conflicts with custom command '{other}'; keybind dropped"));
-            command.Shortcut = "";
+            var (a, b) = (unshadowed[first], unshadowed[second]);
+            if (a.Target == b.Target)
+            {
+                var longer = a.Alternative.Keybind.Length < b.Alternative.Keybind.Length ? second : first;
+                offenders.TryAdd(longer, a.Owner);
+                continue;
+            }
+            offenders.TryAdd(first, b.Owner);
+            offenders.TryAdd(second, a.Owner);
         }
 
-        return commands;
+        var survivors = new List<MonitorAlternative>();
+        for (var index = 0; index < unshadowed.Count; index++)
+        {
+            if (offenders.TryGetValue(index, out var other)) diagnostics.Add(unshadowed[index].Dropped(other));
+            else survivors.Add(unshadowed[index]);
+        }
+        return survivors;
     }
 
     /// <summary>Strip a trailing inline comment: a # is a comment when preceded by whitespace AND
@@ -329,8 +346,8 @@ public static class KeymapParser
     }
 
     /// <summary>Parse the remainder of a map line: &lt;chord&gt; &lt;action&gt;. On failure appends a
-    /// diagnostic and leaves the overrides untouched; duplicate detection is deferred to the final pass.</summary>
-    private static void ParseMapLine(string rest, int line, List<ParsedOverride> overrides,
+    /// diagnostic and leaves the lines untouched; duplicate detection is deferred to the final pass.</summary>
+    private static void ParseMapLine(string rest, int line, List<ParsedMapLine> mapLines,
         List<KeymapDiagnostic> diagnostics)
     {
         // split on the first run of general whitespace (space OR tab).
@@ -344,42 +361,66 @@ public static class KeymapParser
             return;
         }
 
-        if (Keybinds.Parse(chordText) is not { } keybind)
+        if (Keybinds.ParseAlternatives(chordText) is not { } parsed)
         {
             diagnostics.Add(new KeymapDiagnostic(line, $"invalid chord '{chordText}'"));
             return;
         }
-        if (keybind.Length != 1)
-        {
-            diagnostics.Add(new KeymapDiagnostic(line, "built-in shortcut cannot be a leader sequence"));
-            return;
-        }
-        var chord = keybind[0];
-        // a chord owned by an always-on monitor can't be a key-equivalent without dead-racing it.
-        if (Keybinds.IsReservedMonitorChord(chord))
-        {
-            diagnostics.Add(new KeymapDiagnostic(line, $"chord '{chordText}' is a reserved shortcut; map skipped"));
-            return;
-        }
-        // a modifier-less arrow would install an always-on key-equivalent that swallows the key
-        // everywhere at once (terminal, palettes, dashboard grid, every text field).
-        if (Keybinds.BindableArrowKeys.Contains(chord.Key) && chord.Mods == Modifiers.None)
-        {
-            diagnostics.Add(new KeymapDiagnostic(line,
-                $"bare arrow chord '{chordText}' needs a modifier; map skipped"));
-            return;
-        }
+        var (chord, alternatives) = SplitMapAlternatives(parsed, line, diagnostics);
+        if (chord is null && alternatives.Count == 0) return;
         if (!BuiltinActions.TryParse(actionName, out var action))
         {
             diagnostics.Add(new KeymapDiagnostic(line, $"unknown action '{actionName}'"));
             return;
         }
-        overrides.Add(new ParsedOverride(action, chord, line));
+        mapLines.Add(new ParsedMapLine(action, chord, alternatives, line));
+    }
+
+    /// <summary>
+    /// Sort a map line's alternatives by how they are dispatched: the first single chord the menu may hold
+    /// becomes the menu chord, every other one is matched like a custom shortcut and follows its rules. An
+    /// alternative that breaks a rule is reported and dropped alone.
+    /// </summary>
+    private static (Chord? MenuChord, List<KeybindAlternative> Alternatives) SplitMapAlternatives(
+        IReadOnlyList<KeybindAlternative> parsed, int line, List<KeymapDiagnostic> diagnostics)
+    {
+        var skipped = MapSkipped(parsed.Count > 1);
+        Chord? menuChord = null;
+        var alternatives = new List<KeybindAlternative>();
+        foreach (var alternative in parsed)
+        {
+            var (raw, keybind) = alternative;
+            // a chord owned by an always-on monitor is dead at any position of a sequence.
+            if (keybind.Any(Keybinds.IsReservedMonitorChord))
+            {
+                diagnostics.Add(new KeymapDiagnostic(line, $"chord '{raw}' is a reserved shortcut; {skipped}"));
+                continue;
+            }
+            if (menuChord is null && keybind.Length == 1)
+            {
+                // a modifier-less arrow would install an always-on key-equivalent that swallows the key
+                // everywhere at once (terminal, palettes, dashboard grid, every text field).
+                if (Keybinds.BindableArrowKeys.Contains(keybind[0].Key) && keybind[0].Mods == Modifiers.None)
+                {
+                    diagnostics.Add(new KeymapDiagnostic(line, $"bare arrow chord '{raw}' needs a modifier; {skipped}"));
+                    continue;
+                }
+                menuChord = keybind[0];
+                continue;
+            }
+            if (!keybind[0].CanStartShortcut)
+            {
+                diagnostics.Add(new KeymapDiagnostic(line, $"chord '{raw}' needs a modifier on its first key; {skipped}"));
+                continue;
+            }
+            alternatives.Add(alternative);
+        }
+        return (menuChord, alternatives);
     }
 
     /// <summary>Parse the remainder of a command line: "&lt;name&gt;" [chord] &lt;shell...&gt;. On failure
     /// appends a diagnostic and leaves the commands untouched.</summary>
-    private static void ParseCommandLine(string rest, int line, List<CustomCommand> commands,
+    private static void ParseCommandLine(string rest, int line, List<ParsedCommandLine> commandLines,
         List<KeymapDiagnostic> diagnostics)
     {
         var closeQuote = rest.Length > 1 ? rest.IndexOf('"', 1) : -1;
@@ -391,40 +432,50 @@ public static class KeymapParser
         var name = rest[1..closeQuote];
         var afterName = rest[(closeQuote + 1)..].Trim();
 
-        // the token right after the closing quote is the chord iff it parses AND carries a modifier;
-        // otherwise the whole remainder is the shell line (palette-only). A modifier is required so a
-        // custom shortcut can't shadow a bare terminal key — and so a palette-only shell line that
-        // happens to start with a single-char token isn't silently swallowed as a binding.
+        // the token right after the closing quote is the chord iff it parses AND starts with a modifier or a
+        // function key; otherwise the whole remainder is the shell line (palette-only). That way a custom
+        // shortcut can't shadow a bare terminal key, and a palette-only shell line that starts with a
+        // single-char token isn't swallowed as a binding. One alternative that fails this drops alone.
         var tokenEnd = 0;
         while (tokenEnd < afterName.Length && !char.IsWhiteSpace(afterName[tokenEnd])) tokenEnd++;
         var firstToken = afterName[..tokenEnd];
-        var shortcut = "";
+        var kept = new List<KeybindAlternative>();
         var shellLine = afterName;
-        if (firstToken.Length > 0 && Keybinds.Parse(firstToken) is { } keybind)
+        if (firstToken.Length > 0 && Keybinds.ParseAlternatives(firstToken) is { } parsed)
         {
-            if (keybind[0].Mods != Modifiers.None)
-            {
-                shortcut = firstToken;
-                shellLine = afterName[firstToken.Length..].Trim();
-            }
-            else
+            kept.AddRange(parsed.Where(alternative => alternative.Keybind[0].CanStartShortcut));
+            if (kept.Count == 0)
             {
                 diagnostics.Add(new KeymapDiagnostic(line,
                     $"command '{name}' shortcut '{firstToken}' must include a modifier; treating the line as palette-only"));
             }
+            else
+            {
+                foreach (var dropped in parsed.Where(alternative => !alternative.Keybind[0].CanStartShortcut))
+                {
+                    diagnostics.Add(new KeymapDiagnostic(line,
+                        $"command '{name}' shortcut '{dropped.Raw}' must include a modifier; alternative skipped"));
+                }
+                shellLine = afterName[firstToken.Length..].Trim();
+            }
+        }
+        else if (Keybinds.HasMalformedAlternative(firstToken))
+        {
+            diagnostics.Add(new KeymapDiagnostic(line,
+                $"command '{name}' shortcut '{firstToken}' has an invalid alternative; treating the line as palette-only"));
         }
 
-        var command = ParseCommandOptions(shellLine, name, shortcut, line, diagnostics);
+        var command = ParseCommandOptions(shellLine, name, line, diagnostics);
         if (command is null) return;
 
         // a name addresses at most one command, because `keymap run` looks commands up by name
-        if (commands.Exists(c => string.Equals(c.Name, name, StringComparison.Ordinal)))
+        if (commandLines.Exists(c => string.Equals(c.Command.Name, name, StringComparison.Ordinal)))
         {
             diagnostics.Add(new KeymapDiagnostic(line, $"command '{name}' is already defined; command skipped"));
             return;
         }
 
-        commands.Add(command);
+        commandLines.Add(new ParsedCommandLine(command, kept));
     }
 
     private static readonly string[] ErrorOptions = { "--error-hud", "--error-position", "--error-pane" };
@@ -432,10 +483,10 @@ public static class KeymapParser
     /// <summary>Consume the contiguous --error-* prefix of the shell line. The first other token (or a
     /// "--" terminator, which is consumed) ends it, so later text, quoting and spacing stay the shell's.
     /// Returns null after adding a diagnostic when the line must be skipped.</summary>
-    private static CustomCommand? ParseCommandOptions(string body, string name, string shortcut, int line,
+    private static CustomCommand? ParseCommandOptions(string body, string name, int line,
         List<KeymapDiagnostic> diagnostics)
     {
-        var command = new CustomCommand(name, "", shortcut);
+        var command = new CustomCommand(name, "", "");
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var rest = body;
 

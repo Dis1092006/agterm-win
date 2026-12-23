@@ -397,6 +397,34 @@ public class XtermPageTests
     }
 
     [Fact]
+    public async Task SetHotkeyManifest_serializes_builtin_sequences_and_routes_the_action_of_an_open_pane()
+    {
+        var page = await InitializedAsync();
+        await page.OpenTerminalAsync("p1");
+        _host.ScriptResult = _ => "true";
+        await page.SetHotkeyManifestAsync(new AgTerm.Core.Keymap.HotkeyManifest(7, 1500, [], [])
+        {
+            BuiltinSequences =
+            [
+                new("toggle_scratch", [new(false, false, false, "f6"), new(false, false, false, "g")]),
+                new("convert_layout", [new(false, false, false, "f6"), new(false, false, false, "l")], "convert"),
+            ],
+        });
+
+        var script = Assert.Single(_host.Scripts, item => item.Contains("agterm.setHotkeyManifest"));
+        Assert.Contains("\"builtinSequences\":[{\"action\":\"toggle_scratch\",\"chords\":[{\"ctrl\":false", script);
+        Assert.Contains("\"layoutStep\":\"convert\"", script);
+
+        var observed = new List<AgTerm.Core.Keymap.BuiltinSequenceEvent>();
+        page.BuiltinSequencePressed += observed.Add;
+        _host.RaiseMessage("""{"type":"builtinSequence","paneId":"p1","generation":7,"action":"toggle_scratch"}""");
+        _host.RaiseMessage("""{"type":"builtinSequence","paneId":"gone","generation":7,"action":"toggle_scratch"}""");
+        _host.RaiseMessage("""{"type":"builtinSequence","paneId":"p1","generation":7}""");
+
+        Assert.Equal([new("p1", 7, "toggle_scratch")], observed);
+    }
+
+    [Fact]
     public async Task ClosePane_runs_the_close_script_and_unroutes_the_terminal()
     {
         var page = await InitializedAsync();

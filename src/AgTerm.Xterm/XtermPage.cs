@@ -310,6 +310,9 @@ public sealed class XtermPage
 
     public event Action<Core.Keymap.CustomHotkeyEvent>? CustomCommandPressed;
 
+    /// <summary>A pane finished a leader sequence of a built-in action.</summary>
+    public event Action<Core.Keymap.BuiltinSequenceEvent>? BuiltinSequencePressed;
+
     /// <summary>Raised when the page requests host-side paste for a known pane id.</summary>
     public event Action<string>? PasteRequested;
 
@@ -416,6 +419,7 @@ public sealed class XtermPage
             manifest.LeaderTimeoutMs,
             manifest.BuiltinSingles,
             manifest.CustomBindings,
+            manifest.BuiltinSequences,
             LayoutChords = manifest.LayoutChords ?? Array.Empty<Core.Keymap.LayoutChord>(),
             ZoomPassthroughSingles = zoomPassthroughSingles ?? Array.Empty<Core.Keymap.PhysicalChord>(),
             DashboardPassthroughSingles = dashboardPassthroughSingles ?? Array.Empty<Core.Keymap.PhysicalChord>(),
@@ -686,6 +690,12 @@ public sealed class XtermPage
                 msg.Dashboard ?? false));
             return;
         }
+        if (msg is { Type: "builtinSequence", PaneId: { } sequencePane, Generation: { } sequenceGeneration, Action: { } action } &&
+            _terminals.ContainsKey(sequencePane))
+        {
+            BuiltinSequencePressed?.Invoke(new Core.Keymap.BuiltinSequenceEvent(sequencePane, sequenceGeneration, action));
+            return;
+        }
         if (msg is { Type: "askIntent", AskId: { } askId } && AskIntentFrom(msg) is { } intent)
         {
             AskIntentReceived?.Invoke(askId, intent);
@@ -877,6 +887,7 @@ internal sealed record BridgeMessage
     [JsonPropertyName("meta")] public bool? Meta { get; init; }
     [JsonPropertyName("generation")] public long? Generation { get; init; }
     [JsonPropertyName("customCommandId")] public string? CustomCommandId { get; init; }
+    [JsonPropertyName("action")] public string? Action { get; init; }
     [JsonPropertyName("dashboard")] public bool? Dashboard { get; init; }
     [JsonPropertyName("leftPaneId")] public string? LeftPaneId { get; init; }
     [JsonPropertyName("rightPaneId")] public string? RightPaneId { get; init; }

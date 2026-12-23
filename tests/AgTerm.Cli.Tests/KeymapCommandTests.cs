@@ -56,6 +56,8 @@ public class KeymapCommandTests
             [
                 new ControlKeymapAction { Action = "a", Chord = "ctrl+shift+t", Overridden = true },
                 new ControlKeymapAction { Action = "longer.name" },
+                new ControlKeymapAction { Action = "both", Chord = "alt+d", Alternates = ["ctrl+a>g", "f5"] },
+                new ControlKeymapAction { Action = "sequence", Alternates = ["f6>g"] },
             ],
             Commands =
             [
@@ -75,6 +77,8 @@ public class KeymapCommandTests
             "actions:",
             "  * a            ctrl+shift+t",
             "    longer.name  -",
+            "    both         alt+d|ctrl+a>g|f5",
+            "    sequence     f6>g",
             "",
             "commands:",
             "    Build  ctrl+b",
