@@ -117,4 +117,101 @@ public sealed class SidebarDropModelTests
         Assert.Equal(new HashSet<Guid> { a.Id, b.Id }, model.Flagged);
         Assert.Equal([b.Id, a.Id], model.FlaggedOrder);
     }
+
+    // ── companions (umputun/agterm ae558e69) ─────────────────────────────
+    // wsA: p, p1, p2, q, q1, r; wsB: s. p1, p2 are companions of p, and q1 of q.
+
+    private static readonly Guid P = Guid.NewGuid(), P1 = Guid.NewGuid(), P2 = Guid.NewGuid();
+    private static readonly Guid Q = Guid.NewGuid(), Q1 = Guid.NewGuid(), R = Guid.NewGuid(), S = Guid.NewGuid();
+
+    private static SidebarDropModel Groups(SidebarMode mode = SidebarMode.Tree) => new(
+        mode, FlaggedViewLayout.Tree, [(WsA, [P, P1, P2, Q, Q1, R]), (WsB, [S])],
+        new HashSet<Guid> { P1, P2, Q, R }, [P1, P2, Q, R])
+    {
+        Parents = new Dictionary<Guid, Guid> { [P1] = P, [P2] = P, [Q1] = Q },
+    };
+
+    [Fact]
+    public void A_workspace_gap_counts_the_top_level_rows()
+    {
+        Assert.Equal(new SidebarSessionMove.Sessions(WsA, 3), Groups().Resolve([R], new SidebarSessionDrop.Gap(WsA, 1)));
+        Assert.Equal(new SidebarSessionMove.Sessions(WsA, 6), Groups().Resolve([S], new SidebarSessionDrop.Gap(WsA, 3)));
+    }
+
+    [Fact]
+    public void A_companion_has_no_workspace_level_slot_without_its_parent()
+    {
+        Assert.Null(Groups().Resolve([P1], new SidebarSessionDrop.Gap(WsA, 0)));
+        Assert.Null(Groups().Resolve([P1], new SidebarSessionDrop.OnWorkspace(WsB)));
+        Assert.Null(Groups().Resolve([P1, R], new SidebarSessionDrop.Gap(WsA, 2)));
+        Assert.Equal(new SidebarSessionMove.Sessions(WsB, 1),
+                     Groups().Resolve([P, P1], new SidebarSessionDrop.OnWorkspace(WsB)));
+    }
+
+    [Fact]
+    public void A_companion_gap_reorders_only_that_parents_companions()
+    {
+        Assert.Equal(new SidebarSessionMove.Sessions(WsA, 1),
+                     Groups().Resolve([P2], new SidebarSessionDrop.CompanionGap(P, 0)));
+        Assert.Equal(new SidebarSessionMove.Sessions(WsA, 2),
+                     Groups().Resolve([P1], new SidebarSessionDrop.CompanionGap(P, 2)));
+        Assert.Null(Groups().Resolve([P1], new SidebarSessionDrop.CompanionGap(P, 1)));
+        Assert.Null(Groups().Resolve([Q1], new SidebarSessionDrop.CompanionGap(P, 1)));
+        Assert.Null(Groups().Resolve([R], new SidebarSessionDrop.CompanionGap(P, 1)));
+    }
+
+    [Fact]
+    public void A_drop_on_a_row_keeps_the_groups_whole()
+    {
+        Assert.Equal(new SidebarSessionMove.Sessions(WsA, 2), Groups().Resolve([P1], new SidebarSessionDrop.OnSession(P2)));
+        Assert.Equal(new SidebarSessionMove.Sessions(WsA, 1), Groups().Resolve([P2], new SidebarSessionDrop.OnSession(P)));
+        Assert.Equal(new SidebarSessionMove.Sessions(WsA, 3), Groups().Resolve([R], new SidebarSessionDrop.OnSession(P1)));
+        Assert.Null(Groups().Resolve([P1], new SidebarSessionDrop.OnSession(Q)));
+        Assert.Null(Groups().Resolve([P1], new SidebarSessionDrop.OnSession(S)));
+    }
+
+    // the flagged tree lists companions unindented, so its gaps carry no parent
+    [Fact]
+    public void The_flagged_tree_moves_a_companion_only_inside_its_group()
+    {
+        var model = Groups(SidebarMode.Flagged);
+        Assert.Equal(new SidebarSessionMove.Sessions(WsA, 1), model.Resolve([P2], new SidebarSessionDrop.Gap(WsA, 0)));
+        Assert.Null(model.Resolve([P1], new SidebarSessionDrop.Gap(WsA, 3)));
+        Assert.Null(model.Resolve([P1], new SidebarSessionDrop.OnWorkspace(WsB)));
+        Assert.Equal(new SidebarSessionMove.Sessions(WsB, 1), model.Resolve([Q], new SidebarSessionDrop.OnWorkspace(WsB)));
+    }
+
+    [Fact]
+    public void The_model_answers_can_move_like_the_store()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var work = store.AddWorkspace("work").Id;
+        var other = store.AddWorkspace("other").Id;
+        var p = store.AddSession(work, "/p")!.Id;
+        var q = store.AddSession(work, "/q")!.Id;
+        var p1 = store.AddCompanion(p)!.Id;
+        var p2 = store.AddCompanion(p)!.Id;
+        var q1 = store.AddCompanion(q)!.Id;
+        var far = store.AddSession(other, "/far")!.Id;
+        var model = SidebarDropModel.From(store);
+
+        Guid[][] picks = [[], [Guid.NewGuid()], [p], [p1], [p1, p2], [p1, q1], [p, p1], [p, q], [p, far], [p1, far]];
+        foreach (var pick in picks)
+        foreach (var workspace in new[] { work, other, Guid.NewGuid() })
+        foreach (var at in new int?[] { null, 0, 1, 2, 3 })
+        {
+            Assert.True(store.CanMoveSessions(pick, workspace, at) == model.CanMoveSessions(pick, workspace, at),
+                $"pick {Array.IndexOf(picks, pick)}, workspace {(workspace == work ? "work" : "other")}, at {at}");
+        }
+    }
+
+    [Fact]
+    public void Move_to_lists_the_workspaces_that_would_take_the_sessions()
+    {
+        Assert.Equal([WsB], Groups().MoveTargets([P]));
+        Assert.Empty(Groups().MoveTargets([P1]));
+        Assert.Equal([WsB], Groups().MoveTargets([P, P1]));
+        Assert.Equal([WsA, WsB], Groups().MoveTargets([P, S]));
+        Assert.Empty(Groups().MoveTargets([Guid.NewGuid()]));
+    }
 }

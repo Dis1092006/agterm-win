@@ -180,6 +180,13 @@ public sealed class SidebarController : IDisposable
             store.SetWorkspaceExpanded(workspaceId, !store.IsWorkspaceOpenInSidebar(workspace));
     });
 
+    /// <summary>The chevron of a session row with companions, read like the workspace one.</summary>
+    public void ToggleCompanionsCollapse(Guid sessionId) => Mutate(store =>
+    {
+        if (store.SessionWithId(sessionId) is { } session)
+            store.SetSessionExpanded(sessionId, !store.IsSessionOpenInSidebar(session));
+    });
+
     public void RenameSession(Guid sessionId, string name) =>
         Mutate(store => store.RenameSession(sessionId, name));
 
@@ -262,6 +269,11 @@ public sealed class SidebarController : IDisposable
 
     public void DuplicateSession(Guid sessionId) =>
         Mutate(store => store.DuplicateSession(sessionId));
+
+    /// <summary>Opens a session nested under this one. A companion gets a sibling under its own
+    /// parent.</summary>
+    public void NewCompanion(Guid sessionId) =>
+        Mutate(store => store.AddCompanion(sessionId));
 
     public void MoveSessionsTo(IReadOnlyList<Guid> sessionIds, Guid workspaceId) =>
         Mutate(store => store.MoveSessions(sessionIds, workspaceId));
@@ -474,6 +486,11 @@ public sealed class SidebarController : IDisposable
     public void DuplicateActiveSession() => Mutate(store =>
     {
         if (store.SelectedSessionId is { } id) store.DuplicateSession(id);
+    });
+
+    public void NewActiveCompanion() => Mutate(store =>
+    {
+        if (store.SelectedSessionId is { } id) store.AddCompanion(id);
     });
 
     public void ToggleActiveFlag() => Mutate(store =>

@@ -11,6 +11,9 @@ public partial class AppStore
     /// collapse removes the id; a hidden sidebar forgets them all, as upstream drops its outline.</summary>
     private readonly HashSet<Guid> _sidebarRevealedWorkspaceIds = new();
 
+    /// <summary>Parents the reveal opened on screen while their saved state is folded.</summary>
+    private readonly HashSet<Guid> _sidebarRevealedParentIds = new();
+
     /// <summary>The selected session the last reveal handled. The reveal runs again only when the
     /// selection changes, so a title or status update leaves a deliberate fold alone.</summary>
     private Guid? _lastRevealedSelection;
@@ -31,9 +34,14 @@ public partial class AppStore
     public bool IsWorkspaceOpenInSidebar(Workspace workspace) =>
         workspace.IsExpanded || _sidebarRevealedWorkspaceIds.Contains(workspace.Id);
 
+    /// <summary>Whether the sidebar shows a parent's companions: saved open, or opened by a reveal.</summary>
+    public bool IsSessionOpenInSidebar(Session session) =>
+        session.IsExpanded || _sidebarRevealedParentIds.Contains(session.Id);
+
     /// <summary>The render-time step the sidebar runs before it projects the rows. On a new selection,
-    /// or after a view switch, it opens the selected session's collapsed workspace on screen and moves
-    /// SidebarRevealGeneration. A hidden sidebar reveals nothing and forgets what it revealed.</summary>
+    /// or after a view switch, it opens the selected session's collapsed workspace on screen, and a
+    /// companion's folded parent in the ordinary tree, and moves SidebarRevealGeneration. A hidden
+    /// sidebar reveals nothing and forgets what it revealed.</summary>
     public void SyncSidebarReveal()
     {
         if (!SidebarVisible)
@@ -60,6 +68,8 @@ public partial class AppStore
         _lastRevealedSelection = id;
         SidebarRevealGeneration++;
         if (RendersWorkspaceRows && !owner.IsExpanded) _sidebarRevealedWorkspaceIds.Add(owner.Id);
+        if (SidebarMode == SidebarMode.Tree && ParentOf(session) is { IsExpanded: false } parent)
+            _sidebarRevealedParentIds.Add(parent.Id);
     }
 
     /// <summary>Drops a workspace from the reveal when it is collapsed. True when it was open only
@@ -73,6 +83,7 @@ public partial class AppStore
     private void ForgetSidebarReveal()
     {
         _sidebarRevealedWorkspaceIds.Clear();
+        _sidebarRevealedParentIds.Clear();
         _sidebarSpringOpenedWorkspaceId = null;
         _lastRevealedSelection = null;
         _lastRevealView = null;

@@ -26,7 +26,7 @@ public static class SidebarFlattenedDrop
                 workspace = rows[i].Id;
                 childIndex = 0;
             }
-            else
+            else if (rows[i].ParentId is null)
             {
                 childIndex++;
             }
@@ -61,9 +61,11 @@ public static class SidebarFlattenedDrop
 
     /// <summary>The session drop a drop point means. With workspace rows (the tree and the flagged tree) a
     /// gap is a slot among its workspace's rendered session rows; without them (the flat and plain flagged
-    /// list) it is a slot in the list. Null when the tree has no workspace to drop into.</summary>
+    /// list) it is a slot in the list. A gap inside a parent's group belongs to the parent; the gap below its
+    /// last companion ends the group for dragged companions of that parent, and is a workspace slot for
+    /// anything else. Null when the tree has no workspace to drop into.</summary>
     public static SidebarSessionDrop? SessionDrop(IReadOnlyList<SidebarRow> rows, bool rendersWorkspaceRows,
-                                                  SidebarDropPoint point)
+                                                  SidebarDropPoint point, IReadOnlyList<Guid>? dragged = null)
     {
         switch (point)
         {
@@ -74,12 +76,24 @@ public static class SidebarFlattenedDrop
             case SidebarDropPoint.Gap(var index) when !rendersWorkspaceRows:
                 return new SidebarSessionDrop.ListGap(index);
             case SidebarDropPoint.Gap(var index):
-                return SessionSlot(rows, index) is { } slot
+                return CompanionGap(rows, index, dragged ?? []) ?? (SessionSlot(rows, index) is { } slot
                     ? new SidebarSessionDrop.Gap(slot.Workspace, slot.ChildIndex)
-                    : null;
+                    : null);
             default:
                 return null;
         }
+    }
+
+    private static SidebarSessionDrop? CompanionGap(IReadOnlyList<SidebarRow> rows, int index, IReadOnlyList<Guid> dragged)
+    {
+        if (index < 1 || index > rows.Count) return null;
+        var above = rows[index - 1];
+        if (above is { HasCompanions: true, Collapsed: false }) return new SidebarSessionDrop.CompanionGap(above.Id, 0);
+        if (above.ParentId is not { } parent) return null;
+        var ends = index == rows.Count || rows[index].ParentId != parent;
+        var own = dragged.Count > 0 && dragged.All(id => rows.Any(r => r.Id == id && r.ParentId == parent));
+        if (ends && !own) return null;
+        return new SidebarSessionDrop.CompanionGap(parent, rows.Take(index).Count(r => r.ParentId == parent));
     }
 }
 

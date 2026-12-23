@@ -235,4 +235,58 @@ public class SidebarRevealTests : IDisposable
         Assert.Contains(Rows(), r => r.Id == c.Id);
         Assert.False(restored.IsExpanded);
     }
+
+    // ── companions (umputun/agterm ae558e69) ─────────────────────────────
+
+    [Fact]
+    public void Selecting_a_folded_companion_opens_its_workspace_and_parent_without_saving()
+    {
+        var (w1, _, a, _, c) = Seed();
+        var logs = _store.AddCompanion(a.Id, new CompanionOptions { Name = "logs", Select = false })!;
+        _store.SelectSession(c.Id);
+        Rows();
+        _store.SetSessionExpanded(a.Id, false);
+        _store.SetWorkspaceExpanded(w1.Id, false);
+        Assert.DoesNotContain(Rows(), r => r.Id == logs.Id);
+
+        _store.SelectSession(logs.Id);
+
+        Assert.Contains(Rows(), r => r.Id == logs.Id);
+        Assert.True(_store.IsSessionOpenInSidebar(a));
+        Assert.False(a.IsExpanded);
+        Assert.False(w1.IsExpanded);
+    }
+
+    [Fact]
+    public void Folding_a_revealed_parent_hides_its_companions_and_keeps_the_selection()
+    {
+        var (_, _, a, _, _) = Seed();
+        var logs = _store.AddCompanion(a.Id, new CompanionOptions { Name = "logs", Select = false })!;
+        _store.SetSessionExpanded(a.Id, false);
+        _store.SelectSession(logs.Id);
+        Rows();
+        var notified = 0;
+        _store.SidebarChanged += () => notified++;
+
+        Assert.True(_store.SetSessionExpanded(a.Id, false));
+
+        Assert.Equal(1, notified);
+        Assert.DoesNotContain(Rows(), r => r.Id == logs.Id);
+        Assert.Equal(logs.Id, _store.SelectedSessionId);
+    }
+
+    [Fact]
+    public void The_flagged_view_reveals_no_parent()
+    {
+        var (_, _, a, _, _) = Seed();
+        var logs = _store.AddCompanion(a.Id, new CompanionOptions { Name = "logs", Select = false })!;
+        _store.SetFlag(true, logs.Id);
+        _store.SetSessionExpanded(a.Id, false);
+        _store.SetSidebarMode(SidebarMode.Flagged);
+
+        _store.SelectSession(logs.Id);
+        Rows();
+
+        Assert.False(_store.IsSessionOpenInSidebar(a));
+    }
 }

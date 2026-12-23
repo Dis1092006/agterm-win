@@ -95,4 +95,21 @@ public sealed class SidebarAgentIconTests
         Assert.Equal("✳ : backend",
             SidebarAgentIcon.FormatLabel(bareStarFlagged, SidebarMode.Flagged, FlaggedViewLayout.Flat, new AppSettings()));
     }
+
+    [Fact]
+    public void A_companion_listed_flat_loses_the_star_of_its_own_name()
+    {
+        var row = new SidebarRow(SidebarRowKind.Session, Guid.NewGuid(), "api › ✳ Fix login : backend")
+        {
+            Agent = SessionAgent.Claude,
+            Name = "✳ Fix login",
+            IsCompanion = true,
+        };
+
+        Assert.Equal("api › Fix login : backend",
+            SidebarAgentIcon.FormatLabel(row, SidebarMode.Flagged, FlaggedViewLayout.Flat, new AppSettings()));
+        Assert.Equal("api › Fix login",
+            SidebarAgentIcon.FormatLabel(row with { Label = "api › ✳ Fix login" }, SidebarMode.Flagged,
+                FlaggedViewLayout.Flat, new AppSettings()));
+    }
 }

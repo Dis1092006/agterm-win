@@ -255,6 +255,7 @@ On Windows, `cmd` maps to Ctrl when an upstream default chord is decoded. `keyle
 | `OpenDirectory`            | `open_directory`             | `Implemented` | `cmd+o`                 | `opt+o`                | `alt+o`                |
 | `RenameSession`            | `rename_session`             | `Implemented` | `keyless`               | `keyless`              | `keyless`              |
 | `DuplicateSession`         | `duplicate_session`          | `Implemented` | `keyless`               | `keyless`              | `keyless`              |
+| `NewCompanion`             | `new_companion`              | `Implemented` | `keyless`               | `keyless`              | `keyless`              |
 | `CloseSession`             | `close_session`              | `Implemented` | `cmd+w`                 | `opt+w`                | `alt+w`                |
 | `ReopenRecent`             | `reopen_recent`              | `Implemented` | `cmd+shift+t`           | `cmd+shift+t`          | `ctrl+shift+t`         |
 | `UndoClose`                | `undo_close`                 | `Implemented` | `cmd+z`                 | `opt+z`                | `alt+z`                |
@@ -1072,10 +1073,16 @@ New commands and fields taken from upstream `ed831ab` (v0.36.0) beyond the pin `
   - Upstream drops a pane overlay whose terminal was never created when its pane leaves the screen, unless a terminal zoom holds it: on hiding the split, on undoing a session or workspace close, and when its view stops rendering the pane. Upstream asks a global zoom registry whether a zoom holds the overlay. In the port every window's host sets `AppStore.ZoomClaim` instead, because each window has its own zoom. Upstream's view drops the overlay when the rendered panes or the zoom target change. The headless host does the same at the two moments it has: when the zoom target changes, and when the focus moves to the other pane of a hidden split.
 - Companion sessions, the core: `session new --parent SID` (`session.companion.new`), `session collapse` and `session expand`, the session node fields `parent` and `collapsed`, the result fields `parent` and `closed`, and `parent` on the `session.created` event (upstream `ae558e69`, #840, as `c63e5158`). The commands and fields are in `parity/adopted.json`; the event field is not, as parity tracks no event field. The rules and the error strings are upstream's.
   - A companion is saved in `workspaces.json` as an ordinary session with `parentID`, right after its parent and the earlier companions. A folded parent is saved with `collapsed`. A companion whose parent is missing from the file loads as a top-level session.
-  - Not done yet: the sidebar shows a companion as a plain row after its parent, with no indent. `session collapse` stores the state and `tree` reports it, but the rows stay visible. New Companion, the action `new_companion`, the `parent › child` labels, page companions and Duplicate as Companion are missing. `docs/upstream/delta-ed831ab-to-v0.40.0.md` lists them.
+  - Not done yet: page companions and Duplicate as Companion. `docs/upstream/delta-ed831ab-to-v0.40.0.md` lists them.
   - A shell in the last pane of a parent with companions starts again in the same directory when it exits. Upstream does this on every exit. In the port the exit first passes `closeOnShellExit`: with the default `graceful`, a shell that ends with a nonzero code stays on the screen until a key is pressed, and the fresh shell starts after that key. A restarted shell that exits within 2 seconds closes the group, as upstream.
   - The close confirmation names the companions that close too, with upstream's text. The port's dialog does not block the app, so a companion can be opened behind it. The close is then dropped, because the user did not agree to that companion.
   - Upstream's companions of a remote session need its zmx transport, which the port does not have.
+- Companion sessions, the sidebar: the rows nested under their parent, the folding, the drag rules, the marker of a folded parent, the `parent › name` labels and the action `new_companion` (upstream `ae558e69`, #840, as `c63e5158`). The action is in `parity/adopted.json`.
+  - A parent folds on the chevron before its icon. A click on the row selects the session, as before.
+  - New Companion is in the session's row menu and in the command palette. Upstream also has it in the Session menu of the menu bar, which the port does not have.
+  - A drag can carry several selected rows. A parent takes its companions along, and a companion moves only among its siblings. The port draws no drop line where the drop is refused.
+  - The marker is a pair of stacked squares in the accent color, or in the row's text color on a colored row. The tooltip names the companions. It sits before the unseen badge.
+  - The row's UI Automation name says `companion` for a companion, `expanded` or `collapsed` for a parent, and names the companions of the marker.
 
 ## Windows-only extensions
 

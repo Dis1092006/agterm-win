@@ -117,6 +117,7 @@ public static class KeybindingsCatalog
         BuiltinAction.OpenDirectory => "Open Directory…",
         BuiltinAction.RenameSession => "Rename Session",
         BuiltinAction.DuplicateSession => "Duplicate Session",
+        BuiltinAction.NewCompanion => "New Companion",
         BuiltinAction.CloseSession => "Close Session",
         BuiltinAction.ReopenRecent => "Reopen Last Closed Item",
         BuiltinAction.UndoClose => "Reopen Closed Item",

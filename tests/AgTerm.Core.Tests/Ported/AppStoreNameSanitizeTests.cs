@@ -61,4 +61,47 @@ public class AppStoreNameSanitizeTests
         Assert.Single(store.Workspaces, w => w.Name == "prodtouch /tmp/pwned");
         Assert.Null(store.EnsureWorkspace("\u0007"));
     }
+
+    [Fact]
+    public void ListLabelNamesACompanionAfterItsParent()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var parent = store.AddSession(store.AddWorkspace("work").Id, "/a", name: "api")!;
+        var companion = store.AddCompanion(parent.Id, new CompanionOptions { Name = "logs" })!;
+
+        Assert.Equal("api", store.ListLabel(parent));
+        Assert.Equal("api › logs", store.ListLabel(companion));
+
+        store.RenameSession(parent.Id, "web");
+        Assert.Equal("web › logs", store.ListLabel(companion));
+    }
+
+    [Fact]
+    public void ListOrderKeepsEachGroupTogetherUnderIdenticallyNamedParents()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var workspace = store.AddWorkspace("work").Id;
+        var zeta = store.AddSession(workspace, "/z", name: "zeta")!;
+        var first = store.AddSession(workspace, "/1", name: "api")!;
+        var second = store.AddSession(workspace, "/2", name: "API")!;
+        var firstChild = store.AddCompanion(first.Id, new CompanionOptions { Name = "zz" })!;
+        var secondChild = store.AddCompanion(second.Id, new CompanionOptions { Name = "aa" })!;
+
+        Assert.Equal([first.Id, firstChild.Id, second.Id, secondChild.Id, zeta.Id],
+            store.ListOrdered(store.Workspaces[0].Sessions).Select(s => s.Id));
+        Assert.Equal([first.Id, firstChild.Id, second.Id, secondChild.Id],
+            store.ListOrdered([firstChild, first, second, secondChild]).Select(s => s.Id));
+    }
+
+    [Fact]
+    public void ACompanionListedWithoutItsParentSortsOnItsOwnLabel()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var workspace = store.AddWorkspace("work").Id;
+        var parent = store.AddSession(workspace, "/m", name: "m")!;
+        var after = store.AddSession(workspace, "/a", name: "a")!;
+        var companion = store.AddCompanion(parent.Id, new CompanionOptions { Name = "c" })!;
+
+        Assert.Equal([after.Id, companion.Id], store.ListOrdered([companion, after]).Select(s => s.Id));
+    }
 }

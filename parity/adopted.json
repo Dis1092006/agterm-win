@@ -191,7 +191,8 @@
     { "wire": "toggle_horizontal_split", "upstream": "eb29d556" },
     { "wire": "edit_flagged_sessions", "upstream": "a2552826" },
     { "wire": "edit_focused_workspaces", "upstream": "a2552826" },
-    { "wire": "toggle_overlay", "upstream": "7f450d17" }
+    { "wire": "toggle_overlay", "upstream": "7f450d17" },
+    { "wire": "new_companion", "upstream": "ae558e69" }
   ],
   "keymapChords": [
     { "wire": "dashboard", "upstream": "eb29d556" }

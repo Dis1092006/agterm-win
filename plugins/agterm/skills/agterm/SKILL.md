@@ -311,8 +311,8 @@ omitted when expanded).
   directory; it refuses `--workspace`/`--workspace-name`/`--create-workspace`/`--after`/`--before`. Moving or
   closing the parent takes its companions along, and one undo restores the group. Read it back as the tree
   node's `parent`.
-- `collapse` / `expand` `[--target]` — fold or unfold a parent's companions (`collapsed` in `tree`). In this
-  version the sidebar shows companions as plain rows and does not hide folded ones yet.
+- `collapse` / `expand` `[--target]` — fold or unfold a parent's companions (`collapsed` in `tree`). A folded
+  parent's row shows a marker while a hidden companion is blocked, completed or has unseen notifications.
 - `duplicate [--target]` — create a fresh session (a plain login shell) in the target's workspace, right
   after it, rooted at the target's focused-pane cwd; selects + focuses it and returns the new id. ONLY the
   directory carries over — no custom name, command, split, scratch, status, flag, font size, or background.

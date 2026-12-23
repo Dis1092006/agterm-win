@@ -54,9 +54,43 @@ public sealed class SidebarRowNestingSourceTests
         var model = Source("SidebarRowViewModel.cs");
         var view = Source("SidebarView.xaml.cs");
 
-        Assert.Contains("new(8 + SidebarRowIndent.Of(Kind, _nested, SidebarRowIcon.IsShown(Kind, _settings)), 0, 8, 0)",
+        Assert.Contains("new(8 + SidebarRowIndent.Of(Kind, _nested, SidebarRowIcon.IsShown(Kind, _settings), _row.ParentId is not null), 0, 8, 0)",
             Between(model, "public Thickness ContentMargin =>", ";"), StringComparison.Ordinal);
         Assert.Contains("new SidebarRowViewModel(row, _settings, snapshot.Mode, snapshot.RendersWorkspaceRows,", view, StringComparison.Ordinal);
+    }
+
+    // upstream ae558e69: the parent row folds on its own chevron, since a click on the row selects it
+    [Fact]
+    public void A_parent_row_folds_its_companions_with_a_button_in_the_indent()
+    {
+        var chevron = Between(Source("SidebarView.xaml"), "<Button Click=\"OnCompanionsChevronClick\"", "</Button>");
+        Assert.Contains("Visibility=\"{x:Bind CompanionsChevronVisibility, Mode=OneWay}\"", chevron, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.Name=\"{x:Bind ChevronAutomationName, Mode=OneWay}\"", chevron, StringComparison.Ordinal);
+        Assert.Contains("Glyph=\"{x:Bind Chevron, Mode=OneWay}\"", chevron, StringComparison.Ordinal);
+
+        var click = Between(Source("SidebarView.xaml.cs"), "private void OnCompanionsChevronClick(", "\n    }");
+        Assert.Contains("ToggleCompanionsCollapse(row.Id)", click, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_folded_parent_shows_the_companion_marker_next_to_its_own_badge()
+    {
+        var marker = Between(Source("SidebarView.xaml"), "AutomationProperties.AutomationId=\"companion-marker\"", ">");
+        Assert.Contains("Visibility=\"{x:Bind CompanionMarkerVisibility, Mode=OneWay}\"", marker, StringComparison.Ordinal);
+        Assert.Contains("ToolTipService.ToolTip=\"{x:Bind CompanionMarkerText, Mode=OneWay}\"", marker, StringComparison.Ordinal);
+
+        var raised = Between(Source("SidebarRowViewModel.cs"), "public void Update(", "internal static SolidColorBrush BrushFrom");
+        foreach (var name in new[] { "CompanionsChevronVisibility", "CompanionMarkerVisibility", "CompanionMarkerText" })
+            Assert.Contains($"nameof({name})", raised, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_row_menu_offers_a_companion_and_the_view_reads_moves_from_the_drop_model()
+    {
+        var view = Source("SidebarView.xaml.cs");
+        Assert.Contains("Item(\"New Companion\", () => _controller?.NewCompanion(row.Id))", view, StringComparison.Ordinal);
+        Assert.Contains("DropModel.MoveTargets(targets)", view, StringComparison.Ordinal);
+        Assert.Contains("point, _draggedSessions)", view, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -174,9 +208,9 @@ public sealed class SidebarRowNestingSourceTests
     }
 
     [Fact]
-    public void A_rename_seeds_the_name_the_layout_shows()
+    public void A_rename_seeds_the_bare_name()
     {
-        Assert.Contains("SidebarRenameSeed.Of(row.Label, snapshot.Mode, snapshot.FlaggedLayout)",
+        Assert.Contains("SidebarRenameSeed.Of(row.Row, _settings)",
             Between(Source("SidebarView.xaml.cs"), "private void BeginRename(SidebarRowViewModel row)", "row.IsEditing = true;"),
             StringComparison.Ordinal);
     }

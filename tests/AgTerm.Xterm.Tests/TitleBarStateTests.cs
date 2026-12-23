@@ -240,4 +240,21 @@ public sealed class TitleBarStateTests
         blocked.AgentIndicator = new AgentIndicator(AgentStatus.Blocked);
         Assert.Equal(TitleBarAttention.Blocked, TitleBarState.Project(_store).Attention);
     }
+
+    // upstream ae558e69
+    [Fact]
+    public void The_recent_and_switcher_rows_name_a_companion_after_its_parent()
+    {
+        var store = TestStores.Scratch();
+        var work = store.AddWorkspace("work").Id;
+        var api = store.AddSession(work, @"C:\work")!;
+        api.CustomName = "api";
+        store.AddCompanion(api.Id, new CompanionOptions { Name = "logs" });
+        store.AddCompanion(api.Id, new CompanionOptions { Name = "tests" });
+
+        var state = TitleBarState.Project(store);
+
+        Assert.Equal(["api › tests", "api › logs", "api"], state.SwitcherSessions.Select(r => r.Title));
+        Assert.Equal(["api › logs", "api"], state.RecentSessions.Select(r => r.Title));
+    }
 }

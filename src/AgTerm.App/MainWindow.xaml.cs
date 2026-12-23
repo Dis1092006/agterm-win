@@ -1170,6 +1170,7 @@ public sealed partial class MainWindow : Window
             [BuiltinAction.OpenDirectory] = Async(() => true, OpenDirectoryIntoActiveAsync),
             [BuiltinAction.RenameSession] = Sync(HasSelectedSession, Sidebar.BeginRenameSelected),
             [BuiltinAction.DuplicateSession] = Sync(HasSelectedSession, sidebar.DuplicateActiveSession),
+            [BuiltinAction.NewCompanion] = Sync(HasSelectedSession, sidebar.NewActiveCompanion),
             [BuiltinAction.CloseSession] = Async(
                 () => true,
                 () => new CloseSessionShortcut(host.StoreCoordinator, host.Host.Actions).ExecuteAsync(
