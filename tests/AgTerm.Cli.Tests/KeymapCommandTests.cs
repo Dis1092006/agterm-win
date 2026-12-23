@@ -136,4 +136,31 @@ public class KeymapCommandTests
         var response = new ControlResponse { Ok = true, Result = new ControlResult { Keymap = keymap, Text = "t" } };
         Assert.Equal("keymap: p\n\nactions:", ClientOutput.FormatResponse(response));
     }
+
+    [Fact]
+    public void FormatKeymap_marks_the_repeating_rows()
+    {
+        var keymap = new ControlKeymap
+        {
+            Path = "p",
+            Actions =
+            [
+                new ControlKeymapAction { Action = "next", Alternates = ["ctrl+a>ctrl+l"], Repeats = true },
+                new ControlKeymapAction { Action = "once", Alternates = ["ctrl+a>g"] },
+            ],
+            Commands =
+            [
+                new ControlKeymapCommand { Name = "Grow", Shortcut = "ctrl+a>x", Repeats = true },
+                new ControlKeymapCommand { Name = "Loud", Shortcut = "ctrl+a>y", Repeats = true, ErrorHud = true },
+            ],
+            Diagnostics = [],
+        };
+
+        var text = ClientOutput.FormatKeymap(keymap) + "\n";
+
+        Assert.Contains("    next  ctrl+a>ctrl+l  --repeat\n", text);
+        Assert.Contains("    once  ctrl+a>g\n", text);
+        Assert.Contains("    Grow  ctrl+a>x  --repeat\n", text);
+        Assert.Contains("    Loud  ctrl+a>y  --repeat  --error-hud --error-position center\n", text);
+    }
 }

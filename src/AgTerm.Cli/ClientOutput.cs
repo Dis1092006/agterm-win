@@ -193,7 +193,7 @@ internal static class ClientOutput
         {
             var mark = action.Overridden == true ? "*" : " ";
             var binds = string.Join('|', new[] { action.Chord }.Concat(action.Alternates ?? []).OfType<string>());
-            lines.Add($"  {mark} {action.Action.PadRight(width)}  {(binds.Length == 0 ? "-" : binds)}");
+            lines.Add($"  {mark} {action.Action.PadRight(width)}  {(binds.Length == 0 ? "-" : binds)}{(action.Repeats == true ? "  --repeat" : "")}");
         }
         if (keymap.Commands.Length > 0)
         {
@@ -213,7 +213,7 @@ internal static class ClientOutput
 
     private static string CommandRow(ControlKeymapCommand command)
     {
-        var row = $"    {command.Name}  {command.Shortcut ?? "(palette only)"}";
+        var row = $"    {command.Name}  {command.Shortcut ?? "(palette only)"}{(command.Repeats ? "  --repeat" : "")}";
         if (!command.ErrorHud)
         {
             return row;

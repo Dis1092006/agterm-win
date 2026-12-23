@@ -412,11 +412,14 @@ public sealed class XtermPage
             throw new ArgumentOutOfRangeException(nameof(manifest));
         if (manifest.LeaderTimeoutMs <= 0)
             throw new ArgumentOutOfRangeException(nameof(manifest));
+        if (manifest.RepeatTimeoutMs <= 0)
+            throw new ArgumentOutOfRangeException(nameof(manifest));
 
         var payload = JsonSerializer.Serialize(new
         {
             manifest.Generation,
             manifest.LeaderTimeoutMs,
+            manifest.RepeatTimeoutMs,
             manifest.BuiltinSingles,
             manifest.CustomBindings,
             manifest.BuiltinSequences,

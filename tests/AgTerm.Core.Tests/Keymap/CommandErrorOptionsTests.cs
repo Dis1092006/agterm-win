@@ -141,4 +141,36 @@ public class CommandErrorOptionsTests
         var (_, diagnostics) = KeymapParser.Parse($"command \"probe\" {body}");
         Assert.Equal(message, Assert.Single(diagnostics).Message);
     }
+
+    [Theory]
+    [InlineData("--repeat --error-hud")]
+    [InlineData("--error-hud --repeat")]
+    public void Repeat_joins_the_option_prefix_in_any_order(string options)
+    {
+        var (command, diagnostics) = ParseOne($"command \"probe\" ctrl+a>p {options} ./script");
+        Assert.Empty(diagnostics);
+        Assert.NotNull(command);
+        Assert.True(command.Repeats);
+        Assert.True(command.ErrorHud);
+        Assert.Equal("./script", command.Command);
+    }
+
+    [Fact]
+    public void Repeat_alone_needs_no_error_panel()
+    {
+        var (command, diagnostics) = ParseOne("command \"probe\" ctrl+a>p --repeat ./script --repeat");
+        Assert.Empty(diagnostics);
+        Assert.NotNull(command);
+        Assert.True(command.Repeats);
+        Assert.False(command.ErrorHud);
+        Assert.Equal("./script --repeat", command.Command);
+    }
+
+    [Fact]
+    public void A_second_repeat_skips_the_command()
+    {
+        var (command, diagnostics) = ParseOne("command \"probe\" ctrl+a>p --repeat --repeat ./script");
+        Assert.Null(command);
+        Assert.Equal(["command 'probe' repeats option '--repeat'"], diagnostics.Select(d => d.Message));
+    }
 }

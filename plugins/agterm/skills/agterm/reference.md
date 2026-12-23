@@ -1512,6 +1512,7 @@ later, so right after `keymap reload` the list already shows the new file. `--js
   "actions": [
     { "action": "new_window", "chord": "ctrl+alt+n" },
     { "action": "toggle_split", "chord": "ctrl+shift+s", "alternates": ["ctrl+a>s", "f6"], "overridden": true },
+    { "action": "next_session", "chord": "ctrl+alt+down", "alternates": ["ctrl+a>ctrl+n"], "repeats": true },
     { "action": "rename_session" }
   ],
   "commands": [
@@ -1529,9 +1530,10 @@ later, so right after `keymap reload` the list already shows the new file. `--js
   `chord` is left out for an action with no single chord. `alternates[]` has the other binds of the action, a
   leader sequence joined by `>`, and is left out when there are none. `overridden` is `true` only when the action's Windows key
   differs from its shipped Windows default, so `map ctrl+alt+n new_window` is not an override. Otherwise it is
-  left out.
+  left out. `repeats` is `true` when the `map` line has `--repeat` and kept a leader sequence, and is left out otherwise.
 - `commands[]` has the custom commands in file order. `shortcut` is written as it is in the file, alternatives
-  joined by `|`, and is left out for a palette-only command. `repeats` is always `false`: agterm-win has no `--repeat`. `errorHud` is `true` when
+  joined by `|`, and is left out for a palette-only command. `repeats` is always written: `true` when the line
+  has `--repeat` and kept a leader sequence, else `false`. `errorHud` is `true` when
   the line has `--error-hud`. `errorPosition` is the panel position, `center` unless `--error-position` set another.
   `errorPane` is `left` or `right` and is left out when `--error-pane` is not given. All three are described under
   `keymap.conf format` below.
@@ -1548,6 +1550,7 @@ keymap: C:\Users\me\.agterm-win\keymap.conf
 actions:
     new_window      ctrl+alt+n
   * toggle_split    ctrl+shift+s|ctrl+a>s|f6
+    next_session    ctrl+alt+down|ctrl+a>ctrl+n  --repeat
     rename_session  -
 
 commands:
@@ -1558,13 +1561,14 @@ diagnostics:
     line 4: unknown verb 'mapp'
 ```
 
-`*` marks an overridden action and `-` an action with no chord. A command with `--error-hud` ends its row with
+`*` marks an overridden action and `-` an action with no chord. A row whose `repeats` is true has `--repeat`
+after its chords. A command with `--error-hud` ends its row with
 `--error-hud --error-position POS`, and with ` --error-pane PANE` when a pane is set. A command without
 `--error-hud` shows no error options. The `commands:` and `diagnostics:` blocks are left out when empty.
 A diagnostic on line 0 prints without `line 0:`.
 
-Upstream also reports `menu[]` (the macOS menu key equivalents) and `--repeat`. agterm-win has no macOS menu
-and no `--repeat`, so neither is written.
+Upstream also reports `menu[]`, the macOS menu key equivalents. agterm-win has no macOS menu, so it is not
+written.
 
 `agtermctl keymap run NAME [--target T] [--window W]` — start a custom command from `keymap.conf` by name.
 Wire: `keymap.run`, with `args.name`. `--target` defaults to `active`. `NAME` is matched exactly, with no
@@ -1592,11 +1596,11 @@ A second `command` line with a name that is already taken is skipped with the di
 The file lives at `<config dir>\keymap.conf` (the config dir is settings.json `configDirectory`, default
 `~\.agterm-win`). Two verbs, line-based; blank lines and `#` comments ignored:
 
-- `map <chord> <action>` — rebind a built-in action. The chord may be a leader sequence, and several
+- `map <chord> [--repeat] <action>` — rebind a built-in action. The chord may be a leader sequence, and several
   alternatives may be joined by `|` with no spaces: `map alt+d|ctrl+a>d toggle_split`. The first single chord is
   the one the menu shows. Every other alternative must start with a modifier or a function key. The line replaces
   the default chord, so a line with only a leader sequence leaves the action without a single chord.
-- `command "<name>" [chord] [error options] <shell...>` — define a custom shell command, listed in the separate custom
+- `command "<name>" [chord] [--repeat] [error options] <shell...>` — define a custom shell command, listed in the separate custom
   command palette (`Ctrl+Shift+O`). The quoted name may contain spaces. The post-name token is the chord only if it
   parses AND starts with a modifier or a function key (another bare key is rejected). It may also hold
   alternatives joined by `|`; one that breaks the rule is dropped alone. No chord → palette-only. The error
@@ -1605,6 +1609,15 @@ The file lives at `<config dir>\keymap.conf` (the config dir is settings.json `c
 A **leader sequence** is chords joined by `>`, e.g. `ctrl+a>g`. The next chord must follow within 1.5 s, and
 Escape abandons the prefix. Leader sequences and custom command chords work while a terminal pane has the
 keyboard, not from the sidebar.
+
+`--repeat`, after the chord in either verb, is tmux's `bind -r`. After a leader sequence fires, its prefix stays
+live until 0.5 s after the last key is released, so the last chord of any `--repeat` sequence with that prefix
+fires again alone: with `map ctrl+a>ctrl+n --repeat next_session` press `ctrl+a ctrl+n ctrl+n`, or hold the last
+key. Any other key ends the window and is matched afresh; Escape ends it and still reaches the program. Moving the keyboard
+out of the terminal (another app or agterm window, the sidebar, a palette, the search field) ends it too. A last chord without a modifier
+(`ctrl+a>n`) takes that letter when it is typed within the window. Only a leader sequence can repeat: with
+single chords `--repeat` is accepted and does nothing. In a `command` line it can stand in any order among the
+error options.
 
 Conflicts do not depend on the order of the lines. A single chord of a built-in action wins over a command or a
 sequence that starts with it. Two `map` lines on one chord are both dropped, and so are two commands or sequences
@@ -1629,9 +1642,9 @@ its slot, and no panel opens over it. A command that does not start also shows t
 
 The options may come in any order. `--error-position` and `--error-pane` need `--error-hud`. A missing or invalid
 value, a repeated option, an unknown option that starts with `--error-`, or an empty shell body gives a
-diagnostic and skips the command. The first token that does not start with `--error-` ends the options and starts
+diagnostic and skips the command. The first token that is not `--repeat` and does not start with `--error-` ends the options and starts
 the shell body, so `--error-hud .\script.ps1 --error-pane right` passes `--error-pane right` to the script. `--`
-ends the options explicitly, for example before a shell body that starts with `--error-`. A palette-only command
+ends the options explicitly, for example before a shell body that starts with `--error-` or `--repeat`. A palette-only command
 puts the options right after the quoted name. A chord is never looked for after the options.
 
 A **chord** is modifier words joined by `+` then a base key: modifiers `ctrl`, `cmd`, `opt`, `shift`

@@ -2,14 +2,16 @@ namespace AgTerm.Core.Keymap;
 
 public sealed record CustomHotkeyBinding(
     Guid CommandId,
-    IReadOnlyList<PhysicalChord> Chords);
+    IReadOnlyList<PhysicalChord> Chords,
+    bool Repeats = false);
 
 /// <summary>A leader sequence of a built-in action. LayoutStep is set for the two layout actions, whose
 /// step the page answers with the text on the screen.</summary>
 public sealed record BuiltinSequenceBinding(
     string Action,
     IReadOnlyList<PhysicalChord> Chords,
-    string? LayoutStep = null);
+    string? LayoutStep = null,
+    bool Repeats = false);
 
 public sealed record HotkeyManifest(
     long Generation,
@@ -19,6 +21,9 @@ public sealed record HotkeyManifest(
     IReadOnlyList<LayoutChord>? LayoutChords = null)
 {
     public IReadOnlyList<BuiltinSequenceBinding> BuiltinSequences { get; init; } = [];
+
+    /// <summary>How long the prefix of a fired --repeat sequence stays live after its last key goes up.</summary>
+    public int RepeatTimeoutMs { get; init; } = 500;
 }
 
 public sealed record CustomHotkeyEvent(
@@ -109,7 +114,8 @@ public sealed class HotkeyRouter
         {
             foreach (var physical in ShortcutsOf(command))
             {
-                if (Take(physical)) customBindings.Add(new CustomHotkeyBinding(command.Id, physical));
+                if (Take(physical)) customBindings.Add(new CustomHotkeyBinding(
+                    command.Id, physical, command.Repeats && physical.Length > 1));
             }
         }
 
@@ -119,7 +125,11 @@ public sealed class HotkeyRouter
             foreach (var sequence in _keymap.SequencesFor(action).Where(sequence => sequence.Length > 1))
             {
                 var physical = Physical(sequence);
-                if (Take(physical)) sequences.Add(new BuiltinSequenceBinding(action.WireName(), physical, LayoutStepOf(action)));
+                if (Take(physical))
+                {
+                    sequences.Add(new BuiltinSequenceBinding(action.WireName(), physical, LayoutStepOf(action),
+                        _keymap.BuiltinRepeating.Contains(action)));
+                }
             }
         }
 

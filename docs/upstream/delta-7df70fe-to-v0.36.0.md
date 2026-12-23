@@ -113,11 +113,11 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 
 ## 7. Keymap
 
-`keymap.list`, `keymap.run`, the skip of a repeated `command` name and the `--error-*` options are implemented; see PLATFORM-NOTES "Upstream features adopted beyond the pin". Not taken: `menu[]`, `--repeat`, running from the session of an HTML page.
+`keymap.list`, `keymap.run`, the skip of a repeated `command` name and the `--error-*` options are implemented; see PLATFORM-NOTES "Upstream features adopted beyond the pin". Not taken: `menu[]`, running from the session of an HTML page.
 
 - F1 to F20 with and without modifiers, as a leader, as `global-hotkey` #619. Port: done (upstream `47886daf`); see PLATFORM-NOTES "Upstream features adopted beyond the pin".
 - Alternatives with `|` in one `map` or `command` line; leader sequences for builtin actions #420. Port: done (upstream `4ec21c68`), without `menu[]`.
-- `--repeat` for a leader (as tmux `bind -r`), `repeats` in `keymap list` #682. Port: not done.
+- `--repeat` for a leader (as tmux `bind -r`), `repeats` in `keymap list` #682. Port: done (upstream `3a1d5ac8`); see PLATFORM-NOTES "Upstream features adopted beyond the pin".
 - `global-hotkey` #441. Port: done in agterm-win #12. It takes one chord with a modifier or a function key, without alternatives or leaders.
 - `keymap.list`: what the bindings resolved to, the menu, diagnostics #301. `keymap.run NAME` #694. Port: done in port PR 57 (`026c271`). `chord` is in the Windows spelling, and there is no `menu[]`.
 - `--error-hud`, `--error-position`, `--error-pane` on custom commands #613, #622. Port: done in port PR 58 (`1617b3b`).

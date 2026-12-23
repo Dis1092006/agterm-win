@@ -9,19 +9,21 @@ public sealed class Keymap
 {
     public Keymap(IReadOnlyDictionary<BuiltinAction, Chord> builtinOverrides, IReadOnlyList<CustomCommand> commands,
                   Chord? globalHotkey = null, IReadOnlySet<BuiltinAction>? unboundDefaults = null,
-                  IReadOnlyDictionary<BuiltinAction, IReadOnlyList<Chord[]>>? builtinSequences = null)
+                  IReadOnlyDictionary<BuiltinAction, IReadOnlyList<Chord[]>>? builtinSequences = null,
+                  IReadOnlySet<BuiltinAction>? builtinRepeating = null)
     {
         BuiltinOverrides = builtinOverrides;
         Commands = commands;
         GlobalHotkey = globalHotkey;
-        UnboundDefaults = unboundDefaults ?? EmptyUnbound;
+        UnboundDefaults = unboundDefaults ?? EmptyActions;
         BuiltinSequences = builtinSequences ?? EmptySequences;
+        BuiltinRepeating = builtinRepeating ?? EmptyActions;
     }
 
     private static readonly IReadOnlyDictionary<BuiltinAction, IReadOnlyList<Chord[]>> EmptySequences =
         new Dictionary<BuiltinAction, IReadOnlyList<Chord[]>>();
 
-    private static readonly IReadOnlySet<BuiltinAction> EmptyUnbound = new HashSet<BuiltinAction>();
+    private static readonly IReadOnlySet<BuiltinAction> EmptyActions = new HashSet<BuiltinAction>();
 
     public IReadOnlyDictionary<BuiltinAction, Chord> BuiltinOverrides { get; }
 
@@ -37,6 +39,9 @@ public sealed class Keymap
     /// <summary>The binds of each action beyond its menu chord, in file order: leader sequences and
     /// further single chords.</summary>
     public IReadOnlyDictionary<BuiltinAction, IReadOnlyList<Chord[]>> BuiltinSequences { get; }
+
+    /// <summary>Actions whose `map` line carried --repeat and kept a leader sequence.</summary>
+    public IReadOnlySet<BuiltinAction> BuiltinRepeating { get; }
 
     public IReadOnlyList<Chord[]> SequencesFor(BuiltinAction action) =>
         BuiltinSequences.TryGetValue(action, out var sequences) ? sequences : [];
