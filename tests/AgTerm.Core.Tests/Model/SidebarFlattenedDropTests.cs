@@ -130,4 +130,39 @@ public class SidebarFlattenedDropTests
     [Fact]
     public void A_tree_without_workspace_rows_has_no_drop() =>
         Assert.Null(SidebarFlattenedDrop.SessionDrop([], true, new SidebarDropPoint.Gap(0)));
+
+    // ── companions (umputun/agterm ae558e69) ─────────────────────────────
+
+    private static readonly Guid A1 = Guid.NewGuid(), A2 = Guid.NewGuid();
+
+    // [W1, a, a1, a2, b, W2, c]
+    private static readonly SidebarRow[] Nested =
+        [Ws(W1), S(A) with { HasCompanions = true }, S(A1) with { ParentId = A }, S(A2) with { ParentId = A }, S(B), Ws(W2), S(C)];
+
+    private static SidebarSessionDrop? NestedGap(int flat, params Guid[] dragged) =>
+        SidebarFlattenedDrop.SessionDrop(Nested, rendersWorkspaceRows: true, new SidebarDropPoint.Gap(flat), dragged);
+
+    [Fact]
+    public void A_gap_inside_a_group_belongs_to_its_parent()
+    {
+        Assert.Equal(new SidebarSessionDrop.CompanionGap(A, 0), NestedGap(2, A2));
+        Assert.Equal(new SidebarSessionDrop.CompanionGap(A, 1), NestedGap(3, B));
+    }
+
+    [Fact]
+    public void The_gap_below_a_group_takes_its_own_companions_or_a_top_level_session()
+    {
+        Assert.Equal(new SidebarSessionDrop.CompanionGap(A, 2), NestedGap(4, A1));
+        Assert.Equal(new SidebarSessionDrop.Gap(W1, 1), NestedGap(4, B));
+        Assert.Equal(new SidebarSessionDrop.Gap(W1, 1), NestedGap(4, A, A1));
+        Assert.Equal(new SidebarSessionDrop.Gap(W1, 2), NestedGap(5, A));
+    }
+
+    [Fact]
+    public void The_gap_below_a_folded_parent_is_a_workspace_slot()
+    {
+        SidebarRow[] rows = [Ws(W1), S(A) with { HasCompanions = true, Collapsed = true }, S(B)];
+        Assert.Equal(new SidebarSessionDrop.Gap(W1, 1),
+                     SidebarFlattenedDrop.SessionDrop(rows, true, new SidebarDropPoint.Gap(2), [B]));
+    }
 }

@@ -142,6 +142,25 @@
                             BorderThickness="1"
                             CornerRadius="2"
                             Margin="4,1,4,1" />
+                    <!-- the chevron of a session with companions, in the indent before its icon -->
+                    <Button Click="OnCompanionsChevronClick"
+                            Width="16" MinWidth="0" MinHeight="0"
+                            Height="{x:Bind TitleBandHeight, Mode=OneWay}"
+                            Margin="12,0,0,0"
+                            Padding="0"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top"
+                            IsTabStop="False"
+                            Visibility="{x:Bind CompanionsChevronVisibility, Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind ChevronAutomationName, Mode=OneWay}"
+                            AutomationProperties.AutomationId="companions-chevron">
+                        <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                  Glyph="{x:Bind Chevron, Mode=OneWay}"
+                                  FontSize="10"
+                                  local:SidebarRowBrushes.Foreground="{x:Bind RowForeground, Mode=OneWay}" />
+                    </Button>
                     <!-- the title row centers in a band of the plain row height, so an info line
                          under it leaves the title where it was -->
                     <Grid ColumnSpacing="6" Margin="{x:Bind ContentMargin, Mode=OneWay}" Height="{x:Bind TitleBandHeight, Mode=OneWay}" VerticalAlignment="Top">
@@ -358,23 +377,49 @@
                                       local:SidebarRowBrushes.Foreground="{x:Bind RowForeground, Mode=OneWay}" />
                         </Button>
 
-                        <!-- unseen badge -->
-                        <Border Grid.Column="4"
-                                Background="#E81123"
-                                CornerRadius="8"
-                                MinWidth="16" Height="16"
-                                Padding="4,0,4,0"
-                                VerticalAlignment="Center"
-                                AutomationProperties.Name="{x:Bind UnseenAutomationName, Mode=OneWay}"
-                                AutomationProperties.AccessibilityView="Raw"
-                                Visibility="{x:Bind BadgeVisibility, Mode=OneWay}">
-                            <TextBlock Text="{x:Bind BadgeText, Mode=OneWay}"
-                                       Foreground="White"
-                                       FontSize="10"
-                                       FontWeight="Bold"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center" />
-                        </Border>
+                        <StackPanel Grid.Column="4"
+                                    Orientation="Horizontal"
+                                    Spacing="6"
+                                    VerticalAlignment="Center">
+                            <!-- a folded parent whose companions wait for the user; its own glyph and
+                                 badge stay as they are. The transparent grid takes the hover for the
+                                 tooltip, since the path is outlines only -->
+                            <Grid Background="Transparent"
+                                  VerticalAlignment="Center"
+                                  AutomationProperties.AutomationId="companion-marker"
+                                  AutomationProperties.Name="{x:Bind CompanionMarkerText, Mode=OneWay}"
+                                  AutomationProperties.AccessibilityView="Raw"
+                                  ToolTipService.ToolTip="{x:Bind CompanionMarkerText, Mode=OneWay}"
+                                  Visibility="{x:Bind CompanionMarkerVisibility, Mode=OneWay}">
+                                <Path Data="M1.5,4.5 H9.5 V12.5 H1.5 Z M4.5,4.5 V1.5 H12.5 V9.5 H9.5"
+                                      local:SidebarRowBrushes.Foreground="{x:Bind RowForeground, Mode=OneWay}"
+                                      StrokeThickness="1.5"
+                                      Width="14" Height="14">
+                                    <Path.Style>
+                                        <Style TargetType="Path">
+                                            <Setter Property="Stroke" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                        </Style>
+                                    </Path.Style>
+                                </Path>
+                            </Grid>
+
+                            <!-- unseen badge -->
+                            <Border Background="#E81123"
+                                    CornerRadius="8"
+                                    MinWidth="16" Height="16"
+                                    Padding="4,0,4,0"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="{x:Bind UnseenAutomationName, Mode=OneWay}"
+                                    AutomationProperties.AccessibilityView="Raw"
+                                    Visibility="{x:Bind BadgeVisibility, Mode=OneWay}">
+                                <TextBlock Text="{x:Bind BadgeText, Mode=OneWay}"
+                                           Foreground="White"
+                                           FontSize="10"
+                                           FontWeight="Bold"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Border>
+                        </StackPanel>
                     </Grid>
 
                     <!-- the session info line (upstream session-info): one line under the name,

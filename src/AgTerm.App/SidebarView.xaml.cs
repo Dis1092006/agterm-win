@@ -401,6 +401,13 @@ public sealed partial class SidebarView : UserControl
             _controller?.NewSession(row.Id);
     }
 
+    // a click on a parent row selects it, so its companions fold on the chevron alone
+    private void OnCompanionsChevronClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is SidebarRowViewModel { IsSession: true } row)
+            _controller?.ToggleCompanionsCollapse(row.Id);
+    }
+
     // MARK: - inline rename
 
     private void OnListKeyDown(object sender, KeyRoutedEventArgs e)
@@ -449,8 +456,7 @@ public sealed partial class SidebarView : UserControl
         CancelRename();
         _editing = row;
         RenameStateChanged?.Invoke(true);
-        var snapshot = _snapshot;
-        var label = snapshot is null ? row.Label : SidebarRenameSeed.Of(row.Label, snapshot.Mode, snapshot.FlaggedLayout);
+        var label = SidebarRenameSeed.Of(row.Row, _settings);
         _editingOriginal = label;
         row.EditText = label;
         row.IsEditing = true;
@@ -633,10 +639,12 @@ public sealed partial class SidebarView : UserControl
         {
             flyout.Items.Add(Item("Rename", () => BeginRename(row)));
             flyout.Items.Add(Item("Duplicate Session", () => _controller?.DuplicateSession(row.Id)));
+            flyout.Items.Add(Item("New Companion", () => _controller?.NewCompanion(row.Id)));
         }
 
+        var takers = _snapshot?.DropModel.MoveTargets(targets) ?? Array.Empty<Guid>();
         var elsewhere = (_snapshot?.Workspaces ?? Array.Empty<SidebarWorkspaceInfo>())
-            .Where(w => targetRows.Count == 0 || !AllTargetsLiveIn(w.Id, targets)).ToList();
+            .Where(w => takers.Contains(w.Id)).ToList();
         if (elsewhere.Count > 0)
         {
             var move = new MenuFlyoutSubItem { Text = "Move to" };
@@ -660,19 +668,6 @@ public sealed partial class SidebarView : UserControl
         flyout.Items.Add(Item(plural ? $"Close {targets.Count} Sessions" : "Close Session",
             () => _controller?.RequestCloseSessions(targets, CurrentCloseOptions())));
         return flyout;
-    }
-
-    private bool AllTargetsLiveIn(Guid workspaceId, IReadOnlyList<Guid> targets)
-    {
-        var rows = _snapshot?.Rows ?? Array.Empty<SidebarRow>();
-        Guid? current = null;
-        var owners = new Dictionary<Guid, Guid>();
-        foreach (var row in rows)
-        {
-            if (row.Kind == SidebarRowKind.Workspace) current = row.Id;
-            else if (current is { } ws) owners[row.Id] = ws;
-        }
-        return targets.All(t => owners.TryGetValue(t, out var owner) && owner == workspaceId);
     }
 
     private MenuFlyout WorkspaceMenu(SidebarRowViewModel row)
@@ -947,7 +942,7 @@ public sealed partial class SidebarView : UserControl
             if (RowRect(i) is { } rect) bounds.Add(new SidebarRowBounds(i, rect.Top, rect.Height));
         }
         var point = SidebarFlattenedDrop.Locate(bounds, position.Y);
-        return SidebarFlattenedDrop.SessionDrop(snapshot.Rows, snapshot.RendersWorkspaceRows, point) is { } drop
+        return SidebarFlattenedDrop.SessionDrop(snapshot.Rows, snapshot.RendersWorkspaceRows, point, _draggedSessions) is { } drop
             ? (point, drop)
             : null;
     }

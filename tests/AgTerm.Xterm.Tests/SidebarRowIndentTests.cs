@@ -56,4 +56,13 @@ public sealed class SidebarRowIndentTests
         };
         Assert.Equal(nested, snapshot.RendersWorkspaceRows);
     }
+
+    // upstream ae558e69: a companion sits one level under its parent, icon shown or not
+    [Theory]
+    [InlineData(true, 44)]
+    [InlineData(false, 22)]
+    public void A_companion_row_is_indented_one_level_past_its_parent(bool iconShown, double indent)
+    {
+        Assert.Equal(indent, SidebarRowIndent.Of(SidebarRowKind.Session, nested: true, iconShown, companion: true));
+    }
 }

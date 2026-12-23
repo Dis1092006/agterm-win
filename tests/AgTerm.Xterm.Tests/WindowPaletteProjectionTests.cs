@@ -35,7 +35,34 @@ public sealed class WindowPaletteProjectionTests
         Assert.Equal(AgentStatus.Blocked, item.Status);
         Assert.Equal("#123456", item.StatusColor);
         Assert.Equal(StatusShape.Diamond, item.StatusShape);
-        Assert.False(snapshot.PreserveInputOrderForEmptyQuery);
+    }
+
+    // upstream ae558e69: the tree is gone from these lists, so the title names the parent
+    [Fact]
+    public void Session_lists_name_a_companion_after_its_parent_and_keep_it_below()
+    {
+        var store = TestStores.Scratch();
+        var work = store.AddWorkspace("work").Id;
+        Session Add(string name)
+        {
+            var session = store.AddSession(work, @"C:\work", select: false)!;
+            session.CustomName = name;
+            return session;
+        }
+        var web = Add("web");
+        var api = Add("api");
+        store.AddCompanion(api.Id, new CompanionOptions { Name = "tests", Select = false });
+        var logs = store.AddCompanion(api.Id, new CompanionOptions { Name = "logs", Select = false })!;
+        store.SetAgentIndicator(new AgentIndicator(AgentStatus.Blocked), logs.Id);
+        WindowPaletteSnapshot Create(WindowPaletteMode mode) =>
+            WindowPaletteProjection.Create(mode, store, Keymap.Empty, StateProvider());
+
+        var sessions = Create(WindowPaletteMode.Sessions);
+        Assert.Equal(["api", "api › tests", "api › logs", "web"], sessions.Items.Select(i => i.Title));
+        Assert.True(sessions.PreserveInputOrderForEmptyQuery);
+        Assert.Equal("api › logs", Assert.Single(Create(WindowPaletteMode.Attention).Items).Title);
+        Assert.Equal(["web", "api", "api › tests", "api › logs"], Create(WindowPaletteMode.FlaggedEditor).Items.Select(i => i.Title));
+        Assert.Contains(web.Id.ToString("D"), sessions.Items[^1].Id);
     }
 
     [Fact]
@@ -414,7 +441,7 @@ public sealed class WindowPaletteProjectionTests
         }
         Assert.Null(WindowPaletteProjection.ParseInstallerCommand(BuiltinAction.ToggleSplit.WireName()));
         Assert.Null(WindowPaletteProjection.ParseInstallerCommand("app:something-else"));
-        Assert.Equal(49, BuiltinActions.All.Count);
+        Assert.Equal(50, BuiltinActions.All.Count);
     }
 
     [Fact]

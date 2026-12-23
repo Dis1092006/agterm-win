@@ -132,7 +132,7 @@ public sealed record TitleBarState(
             .Select(id => store.SessionWithId(id) is { } session
                 ? new TitleBarRecentSession(
                     id,
-                    session.DisplayName,
+                    store.ListLabel(session),
                     $"{store.WorkspaceForSession(id)?.Name ?? ""} · {session.SubtitleDetail}")
                     { Indicator = session.AgentIndicator }
                 : null)

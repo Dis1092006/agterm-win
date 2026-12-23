@@ -854,6 +854,68 @@ public sealed class SidebarControllerTests : IDisposable
 
         public void Dispose() => Interlocked.Exchange(ref _disposed, 1);
     }
+
+    [Fact]
+    public void New_companion_goes_under_its_parent_and_a_companion_gets_a_sibling()
+    {
+        var parent = Latest.SelectedSessionId!.Value;
+
+        _controller.NewCompanion(parent);
+        var first = Latest.SelectedSessionId!.Value;
+        Assert.NotEqual(parent, first);
+        Assert.Equal(parent, _host.Store.SessionWithId(first)!.ParentId);
+
+        _controller.NewActiveCompanion();
+        var second = Latest.SelectedSessionId!.Value;
+        Assert.Equal(parent, _host.Store.SessionWithId(second)!.ParentId);
+        Assert.Equal([parent, first, second],
+            Latest.Rows.Where(r => r.Kind == SidebarRowKind.Session).Select(r => r.Id));
+    }
+
+    [Fact]
+    public void The_companions_toggle_folds_a_parent_the_reveal_opened()
+    {
+        var parent = Latest.SelectedSessionId!.Value;
+        Guid child = default;
+        Mutate(store => child = store.AddCompanion(parent, new CompanionOptions { Select = false })!.Id);
+
+        _controller.ToggleCompanionsCollapse(parent);
+        Assert.True(Latest.Rows.Single(r => r.Id == parent).Collapsed);
+        Assert.False(_host.Store.SessionWithId(parent)!.IsExpanded);
+
+        _controller.Select(child);
+        Assert.Contains(Latest.Rows, r => r.Id == child);
+
+        _controller.ToggleCompanionsCollapse(parent);
+        Assert.DoesNotContain(Latest.Rows, r => r.Id == child);
+
+        _controller.ToggleCompanionsCollapse(parent);
+        Assert.Contains(Latest.Rows, r => r.Id == child);
+        Assert.True(_host.Store.SessionWithId(parent)!.IsExpanded);
+    }
+
+    [Fact]
+    public void A_dropped_companion_reorders_inside_its_group_and_stays_out_of_others()
+    {
+        var parent = Latest.SelectedSessionId!.Value;
+        Guid first = default, second = default, after = default;
+        Mutate(store =>
+        {
+            first = store.AddCompanion(parent, new CompanionOptions { Select = false })!.Id;
+            second = store.AddCompanion(parent, new CompanionOptions { Select = false })!.Id;
+            after = store.AddSession(store.Workspaces[0].Id, _stateDir, select: false)!.Id;
+        });
+        Guid[] Order() => _host.Store.Workspaces[0].Sessions.Select(s => s.Id).ToArray();
+
+        _controller.DropSessions([first], new SidebarSessionDrop.OnSession(second));
+        Assert.Equal([parent, second, first, after], Order());
+
+        _controller.DropSessions([first], new SidebarSessionDrop.OnSession(after));
+        Assert.Equal([parent, second, first, after], Order());
+
+        _controller.DropSessions([parent], new SidebarSessionDrop.OnSession(after));
+        Assert.Equal([after, parent, second, first], Order());
+    }
 }
 
 public sealed class SidebarGesturePolicyTests
@@ -1125,5 +1187,30 @@ public sealed class SidebarAutomationTextTests
 
         Assert.Equal("Session shell, flagged, orange tint", SidebarAutomationText.Row(session, SidebarSurfaceStatus.Ready));
         Assert.Equal("Workspace api, expanded, focused, red tint", SidebarAutomationText.Row(workspace, SidebarSurfaceStatus.Ready));
+    }
+
+    // upstream ae558e69
+    [Fact]
+    public void A_companion_row_says_so_and_a_parent_says_whether_it_is_folded()
+    {
+        var row = new SidebarRow(SidebarRowKind.Session, Guid.NewGuid(), "api");
+
+        Assert.Equal("Session logs, companion",
+            SidebarAutomationText.Row(row with { Label = "logs", IsCompanion = true }, SidebarSurfaceStatus.Ready));
+        Assert.Equal("Session api, expanded",
+            SidebarAutomationText.Row(row with { HasCompanions = true }, SidebarSurfaceStatus.Ready));
+        Assert.Equal("Session api, collapsed, companions need attention: logs, tests",
+            SidebarAutomationText.Row(
+                row with { HasCompanions = true, Collapsed = true, CompanionsNeedingAttention = "logs, tests" },
+                SidebarSurfaceStatus.Ready));
+    }
+
+    [Fact]
+    public void The_chevron_of_a_parent_names_its_companions()
+    {
+        var parent = new SidebarRow(SidebarRowKind.Session, Guid.NewGuid(), "api") { HasCompanions = true };
+
+        Assert.Equal("Collapse companions of api", SidebarAutomationText.Chevron(parent));
+        Assert.Equal("Expand companions of api", SidebarAutomationText.Chevron(parent with { Collapsed = true }));
     }
 }

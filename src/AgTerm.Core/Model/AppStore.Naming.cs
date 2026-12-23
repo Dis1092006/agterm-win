@@ -37,4 +37,26 @@ public sealed partial class AppStore
         ScheduleTreeChanged();
         Save();
     }
+
+    /// <summary>A session's name in a list that drops the tree: "parent › child" for a companion. The
+    /// sidebar tree and a rename keep the bare DisplayName.</summary>
+    public string ListLabel(Session session) =>
+        ParentOf(session) is { } parent ? $"{parent.DisplayName} › {session.DisplayName}" : session.DisplayName;
+
+    /// <summary>Sorts sessions A-Z by label for a flat list, each parent followed by its companions in input
+    /// order, wherever they sit in the input. A companion listed without its parent sorts on its own
+    /// label.</summary>
+    public IReadOnlyList<Session> ListOrdered(IReadOnlyList<Session> sessions)
+    {
+        var listed = sessions.Select(s => s.Id).ToHashSet();
+        var members = sessions.Where(HasListedParent).ToLookup(s => s.ParentId!.Value);
+        return
+        [
+            .. sessions.Where(s => !HasListedParent(s))
+                .OrderBy(ListLabel, StringComparer.CurrentCultureIgnoreCase)
+                .SelectMany(s => members[s.Id].Prepend(s)),
+        ];
+
+        bool HasListedParent(Session session) => session.ParentId is { } parent && listed.Contains(parent);
+    }
 }

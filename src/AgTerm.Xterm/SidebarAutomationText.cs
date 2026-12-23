@@ -36,6 +36,16 @@ public static class SidebarAutomationText
 
         if (row.Kind == SidebarRowKind.Session)
         {
+            if (row.IsCompanion)
+            {
+                parts.Add("companion");
+            }
+
+            if (row.HasCompanions)
+            {
+                parts.Add(row.Collapsed ? "collapsed" : "expanded");
+            }
+
             var surface = Surface(surfaceStatus);
             if (!string.IsNullOrEmpty(surface))
             {
@@ -59,6 +69,12 @@ public static class SidebarAutomationText
             {
                 parts.Add(unseen);
             }
+
+            var marker = CompanionMarker(row);
+            if (!string.IsNullOrEmpty(marker))
+            {
+                parts.Add(marker);
+            }
         }
 
         return string.Join(", ", parts);
@@ -71,6 +87,11 @@ public static class SidebarAutomationText
             throw new ArgumentNullException(nameof(row));
         }
 
+        if (row.HasCompanions)
+        {
+            return row.Collapsed ? $"Expand companions of {row.Label}" : $"Collapse companions of {row.Label}";
+        }
+
         if (row.Kind != SidebarRowKind.Workspace)
         {
             return string.Empty;
@@ -79,6 +100,13 @@ public static class SidebarAutomationText
         return row.Collapsed
             ? $"Expand workspace {row.Label}"
             : $"Collapse workspace {row.Label}";
+    }
+
+    /// <summary>The marker of a folded parent, naming the hidden companions that wait for the user.</summary>
+    public static string CompanionMarker(SidebarRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return row.CompanionsNeedingAttention is { } names ? $"companions need attention: {names}" : string.Empty;
     }
 
     public static string Surface(SidebarSurfaceStatus surfaceStatus) => surfaceStatus switch

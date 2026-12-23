@@ -2,23 +2,40 @@ using AgTerm.Core.Model;
 
 namespace AgTerm.Xterm.Tests;
 
-// the flat flagged list labels a row "name : workspace"; a rename starts from the bare name so the
-// tail is never committed into the custom name
 public sealed class SidebarRenameSeedTests
 {
-    [Fact]
-    public void The_flat_flagged_list_drops_the_workspace_tail()
+    private static readonly AppSettings Settings = new();
+
+    // the list labels say more than the name: "name : workspace" in the flat flagged list, and
+    // "parent › name" for a companion listed away from its parent
+    [Theory]
+    [InlineData("api : w2", "api")]
+    [InlineData("db : prod : w2", "db : prod")]
+    [InlineData("api › logs : w2", "logs")]
+    [InlineData("api › logs", "logs")]
+    public void The_rename_starts_from_the_bare_name(string label, string name)
     {
-        Assert.Equal("api", SidebarRenameSeed.Of("api : w2", SidebarMode.Flagged, FlaggedViewLayout.Flat));
+        var row = new SidebarRow(SidebarRowKind.Session, Guid.NewGuid(), label)
+        {
+            Name = name,
+            IsCompanion = label.Contains('›'),
+        };
+
+        Assert.Equal(name, SidebarRenameSeed.Of(row, Settings));
     }
 
-    [Theory]
-    [InlineData(SidebarMode.Flagged, FlaggedViewLayout.Plain)]
-    [InlineData(SidebarMode.Flagged, FlaggedViewLayout.Tree)]
-    [InlineData(SidebarMode.Tree, FlaggedViewLayout.Flat)]
-    public void A_label_without_the_tail_keeps_a_name_that_contains_the_separator(
-        SidebarMode mode, FlaggedViewLayout layout)
+    // the row hides Claude's own star behind the agent icon, so the rename does too
+    [Fact]
+    public void The_rename_starts_without_the_star_the_row_hides()
     {
-        Assert.Equal("db : prod", SidebarRenameSeed.Of("db : prod", mode, layout));
+        var row = new SidebarRow(SidebarRowKind.Session, Guid.NewGuid(), "api › ✳ Fix login")
+        {
+            Name = "✳ Fix login",
+            Agent = SessionAgent.Claude,
+            IsCompanion = true,
+        };
+
+        Assert.Equal("Fix login", SidebarRenameSeed.Of(row, Settings));
+        Assert.Equal("✳ Fix login", SidebarRenameSeed.Of(row with { HasCustomName = true }, Settings));
     }
 }

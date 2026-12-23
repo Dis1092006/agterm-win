@@ -55,8 +55,14 @@ public static class SidebarAgentIcon
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(settings);
-        if (!IsShown(row.Kind, row.Agent, settings) || row.Agent != SessionAgent.Claude || row.HasCustomName)
-            return row.Label;
+        if (!HidesStar(row, settings)) return row.Label;
+
+        // "parent › name": the star belongs to the companion's own name
+        if (row.IsCompanion && row.Label.LastIndexOf($" › {row.Name}", StringComparison.Ordinal) is var parent and >= 0)
+        {
+            var name = parent + " › ".Length;
+            return row.Label[..name] + StripLeadingClaudeStar(row.Name) + row.Label[(name + row.Name.Length)..];
+        }
 
         if (mode == SidebarMode.Flagged
             && layout == FlaggedViewLayout.Flat
@@ -67,6 +73,11 @@ public static class SidebarAgentIcon
 
         return StripLeadingClaudeStar(row.Label);
     }
+
+    /// <summary>Whether the row drops the star Claude puts before its title: the icon says it already.
+    /// A name the user typed stays as it is.</summary>
+    public static bool HidesStar(SidebarRow row, AppSettings settings) =>
+        IsShown(row.Kind, row.Agent, settings) && row.Agent == SessionAgent.Claude && !row.HasCustomName;
 
     public static string StripLeadingClaudeStar(string text)
     {

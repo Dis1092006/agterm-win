@@ -104,8 +104,8 @@ public sealed class SidebarThemeColorsSourceTests
         var xaml = Source("SidebarView.xaml");
         var model = Source("SidebarRowViewModel.cs");
 
-        Assert.Contains("<Border Grid.Column=\"4\"", xaml, StringComparison.Ordinal);
-        Assert.DoesNotContain("<StackPanel Grid.Column=\"4\"", xaml, StringComparison.Ordinal);
+        var last = xaml[xaml.IndexOf("<StackPanel Grid.Column=\"4\"", StringComparison.Ordinal)..];
+        Assert.Contains("Visibility=\"{x:Bind BadgeVisibility, Mode=OneWay}\"", last, StringComparison.Ordinal);
         Assert.DoesNotContain("Swatch", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Swatch", model, StringComparison.Ordinal);
     }

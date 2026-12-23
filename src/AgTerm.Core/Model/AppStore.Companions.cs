@@ -59,7 +59,13 @@ public sealed partial class AppStore
     public bool SetSessionExpanded(Guid sessionId, bool expanded)
     {
         if (SessionWithId(sessionId) is not { } session || Companions(sessionId).Count == 0) return false;
-        if (session.IsExpanded == expanded) return true;
+        // the saved value may already be the asked one while a reveal shows the companions
+        var folded = !expanded && _sidebarRevealedParentIds.Remove(sessionId);
+        if (session.IsExpanded == expanded)
+        {
+            if (folded) NotifySidebar();
+            return true;
+        }
         session.IsExpanded = expanded;
         ScheduleTreeChanged();
         Save();

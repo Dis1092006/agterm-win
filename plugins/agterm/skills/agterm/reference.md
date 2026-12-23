@@ -346,11 +346,15 @@ All are read-only projections of GUI state.
   the group. If the parent's shell exits while it has companions, a fresh shell starts in the same directory
   instead of the session closing (a parent created with `--command` comes back as a plain shell). A shell
   that exits within 2 seconds of such a restart closes the group.
-  In this version the sidebar lists a companion as a plain row after its parent, with no indent.
+  In the sidebar tree a companion row nests one level under its parent. The palettes, the session switcher
+  and the flagged view label it `parent › name`. The user creates one with New Companion in the session's
+  row menu, or from the command palette (the action `new_companion`, for the active session).
 - `session collapse [--target] [--window W]` — fold a parent's companions; returns the session id. Wire:
   `session.collapse`. Saved across a restart. A session without companions errors
-  `session has no companions`. Read-back: the tree session node's `collapsed`. In this version the sidebar
-  does not hide the folded rows yet; the command only stores the state. `sidebar expand|collapse` and
+  `session has no companions`. Read-back: the tree session node's `collapsed`. The sidebar hides
+  the companion rows of a folded parent; their sessions keep running. The parent's row then shows a marker
+  while a hidden companion is `blocked`, `completed` or has unseen notifications. Selecting a hidden companion
+  opens the parent on screen, and `collapsed` stays as it was saved. `sidebar expand|collapse` and
   `workspace collapse|expand` act on workspaces only.
 - `session expand [--target] [--window W]` — unfold a parent's companions, with the same return, error and
   read-back. Wire: `session.expand`.
@@ -1559,7 +1563,7 @@ later, so right after `keymap reload` the list already shows the new file. `--js
 ```
 
 - `path` is the `keymap.conf` the keymap was loaded from, the file `keymap reload` reads.
-- `actions[]` has every one of the 49 built-in actions, bound or not, in the app's order. `chord` is the Windows
+- `actions[]` has every one of the 50 built-in actions, bound or not, in the app's order. `chord` is the Windows
   spelling of the `keymap.conf` syntax: the modifiers `ctrl`, `alt`, `shift` in that order, then the key.
   `cmd` and `ctrl` both mean Ctrl, so `new_window` shows `ctrl+alt+n`. The string can be pasted into a `map` line.
   `chord` is left out for an action with no single chord. `alternates[]` has the other binds of the action, a
@@ -1720,7 +1724,7 @@ environment form for any of them:
   and `AGT_SOCKET`, as tokens and environment variables.
 
 Built-in action names for `map` include: `new_window`, `new_workspace`, `new_session`,
-`open_directory`, `rename_session`, `duplicate_session`, `close_session`, `reopen_recent`, `undo_close`, `clear_status`, `increase_font_size`,
+`open_directory`, `rename_session`, `duplicate_session`, `new_companion` (no default chord), `close_session`, `reopen_recent`, `undo_close`, `clear_status`, `increase_font_size`,
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `toggle_sidebar`, `quick_terminal`,
 `session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `edit_flagged_sessions`, `edit_focused_workspaces` (no default chord), `convert_layout` and `revert_layout` (default chords `pause` and `shift+pause`), `quit` (no default chord), and the navigation actions (`previous_session`, `next_session`,
 `first_session`, `last_session`, `previous_attention_session`, `next_attention_session`,

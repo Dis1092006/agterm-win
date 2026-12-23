@@ -235,9 +235,16 @@ public sealed class SidebarRowViewModel : INotifyPropertyChanged
 
     public string Chevron => _row.Collapsed ? "" : ""; // ChevronRight / ChevronDown
 
+    public Visibility CompanionsChevronVisibility => _row.HasCompanions ? Visibility.Visible : Visibility.Collapsed;
+
+    public string CompanionMarkerText => SidebarAutomationText.CompanionMarker(_row);
+
+    public Visibility CompanionMarkerVisibility =>
+        CompanionMarkerText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
     // a mode change rebuilds the rows, so the mode is fixed for a row's lifetime
     public Thickness ContentMargin =>
-        new(8 + SidebarRowIndent.Of(Kind, _nested, SidebarRowIcon.IsShown(Kind, _settings)), 0, 8, 0);
+        new(8 + SidebarRowIndent.Of(Kind, _nested, SidebarRowIcon.IsShown(Kind, _settings), _row.ParentId is not null), 0, 8, 0);
 
     public FontWeight LabelWeight =>
         IsWorkspace ? Microsoft.UI.Text.FontWeights.SemiBold
@@ -408,6 +415,7 @@ public sealed class SidebarRowViewModel : INotifyPropertyChanged
             LoadImage();
         }
         Raise(nameof(Label), nameof(Chevron), nameof(LabelWeight),
+              nameof(CompanionsChevronVisibility), nameof(CompanionMarkerVisibility), nameof(CompanionMarkerText),
               nameof(AgentIconVisibility), nameof(AgentIconData), nameof(AgentIconToolTip),
               nameof(WorkspaceGlyph), nameof(WorkspaceGlyphVisibility), nameof(GridIconVisibility),
               nameof(WorkspaceImage), nameof(WorkspaceImageVisibility), nameof(SessionIconVisibility), nameof(ContentMargin),

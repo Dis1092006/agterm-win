@@ -207,6 +207,10 @@ public static class SidebarDrop
         return visibleIndices[Math.Max(0, slot)];
     }
 
+    /// <summary>Maps a gap among a parent's companions to the workspace's pre-removal child index: they
+    /// follow the parent in the session list.</summary>
+    public static int CompanionChildIndex(int parentIndex, int slot) => parentIndex + 1 + Math.Max(0, slot);
+
     /// <summary>The workspace tree as the flagged tree layout sees it: every session, and which are
     /// flagged.</summary>
     public sealed class FlaggedTree(IReadOnlyList<(Guid Id, IReadOnlyList<Guid> Sessions)> workspaces,

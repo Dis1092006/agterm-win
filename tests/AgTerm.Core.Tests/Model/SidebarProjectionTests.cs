@@ -431,4 +431,85 @@ public class SidebarProjectionTests : IDisposable
     {
         Assert.Equal(shows, SessionInfoDisplays.Shows(display, mode));
     }
+
+    // ── companions (umputun/agterm ae558e69) ─────────────────────────────
+
+    private (Session Logs, Session Tests) SeedCompanions(Session parent) =>
+        (_store.AddCompanion(parent.Id, new CompanionOptions { Name = "logs", Select = false })!,
+         _store.AddCompanion(parent.Id, new CompanionOptions { Name = "tests", Select = false })!);
+
+    [Fact]
+    public void Companions_nest_under_their_parent_in_the_tree()
+    {
+        var (w1, w2, a, b, c) = Seed();
+        var (logs, tests) = SeedCompanions(a);
+
+        var rows = SidebarProjection.Project(_store);
+
+        Assert.Equal([w1.Id, a.Id, logs.Id, tests.Id, b.Id, w2.Id, c.Id], rows.Select(r => r.Id));
+        Assert.Equal([null, null, a.Id, a.Id, null, null, null], rows.Select(r => r.ParentId));
+        Assert.Equal([a.Id], rows.Where(r => r.HasCompanions).Select(r => r.Id));
+        Assert.Equal([logs.Id, tests.Id], rows.Where(r => r.IsCompanion).Select(r => r.Id));
+        Assert.Equal("logs", rows[2].Label);
+        Assert.False(rows[1].Collapsed);
+    }
+
+    [Fact]
+    public void A_folded_parent_hides_its_companions_and_names_the_ones_that_need_attention()
+    {
+        var (w1, _, a, b, _) = Seed();
+        var (logs, tests) = SeedCompanions(a);
+        _store.SetAgentIndicator(new AgentIndicator(AgentStatus.Blocked), logs.Id);
+        tests.UnseenCount = 1;
+        Assert.Null(SidebarProjection.Project(_store)[1].CompanionsNeedingAttention);
+
+        _store.SetSessionExpanded(a.Id, false);
+        var rows = SidebarProjection.Project(_store);
+
+        Assert.Equal([w1.Id, a.Id, b.Id], rows.Take(3).Select(r => r.Id));
+        Assert.True(rows[1].Collapsed);
+        Assert.True(rows[1].HasCompanions);
+        Assert.Equal("logs, tests", rows[1].CompanionsNeedingAttention);
+        Assert.Equal(AgentStatus.Idle, rows[1].Indicator.Status);
+    }
+
+    [Theory]
+    [InlineData(FlaggedViewLayout.Flat, "api : work", "api › logs : work")]
+    [InlineData(FlaggedViewLayout.Plain, "api", "api › logs")]
+    [InlineData(FlaggedViewLayout.Tree, "api", "api › logs")]
+    public void Flagged_layouts_list_a_companion_unindented_under_its_full_label(
+        FlaggedViewLayout layout, string parentLabel, string companionLabel)
+    {
+        var (_, _, a, _, _) = Seed();
+        var (logs, _) = SeedCompanions(a);
+        _store.SetFlag(true, a.Id);
+        _store.SetFlag(true, logs.Id);
+        _store.SetSessionExpanded(a.Id, false);
+        logs.UnseenCount = 1;
+        _store.SetSidebarMode(SidebarMode.Flagged);
+        _store.FlaggedLayout = layout;
+
+        var rows = SidebarProjection.Project(_store).Where(r => r.Kind == SidebarRowKind.Session).ToList();
+
+        Assert.Equal([parentLabel, companionLabel], rows.Select(r => r.Label));
+        Assert.Equal(["api", "logs"], rows.Select(r => r.Name));
+        Assert.All(rows, r => Assert.Null(r.ParentId));
+        Assert.All(rows, r => Assert.False(r.HasCompanions || r.Collapsed));
+        Assert.Null(rows[0].CompanionsNeedingAttention);
+        Assert.True(rows[1].IsCompanion);
+    }
+
+    [Fact]
+    public void Folding_a_parent_changes_the_shape_key_even_when_a_hidden_companion_is_added()
+    {
+        var (_, _, a, _, _) = Seed();
+        a.IsExpanded = false;
+        var alone = SidebarProjection.ShapeKey(_store);
+        SeedCompanions(a);
+        var folded = SidebarProjection.ShapeKey(_store);
+        _store.SetSessionExpanded(a.Id, true);
+
+        Assert.NotEqual(alone, folded);
+        Assert.NotEqual(folded, SidebarProjection.ShapeKey(_store));
+    }
 }

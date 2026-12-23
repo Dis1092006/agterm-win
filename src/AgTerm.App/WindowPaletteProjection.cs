@@ -66,7 +66,8 @@ public static class WindowPaletteProjection
             WindowPaletteMode.Sessions => new(
                 mode,
                 "Go to session…",
-                SessionItems(store.NavigableSessions, store, includeStatus: true)),
+                SessionItems(store.ListOrdered(store.NavigableSessions), store, includeStatus: true),
+                PreserveInputOrderForEmptyQuery: true),
             WindowPaletteMode.Commands => new(
                 mode,
                 "Run an action…",
@@ -216,7 +217,7 @@ public static class WindowPaletteProjection
             var indicator = session.AgentIndicator;
             return new PaletteItemViewModel(
                 session.Id.ToString("D"),
-                session.DisplayName,
+                store.ListLabel(session),
                 $"{workspaceName} · {session.SubtitleDetail}",
                 status: includeStatus ? indicator.Status : null,
                 statusColor: includeStatus ? indicator.Color : null,
@@ -230,7 +231,7 @@ public static class WindowPaletteProjection
             var indicator = session.AgentIndicator;
             return new PaletteItemViewModel(
                 session.Id.ToString("D"),
-                session.DisplayName,
+                store.ListLabel(session),
                 workspace.Name,
                 status: indicator.Status,
                 statusColor: indicator.Color,
