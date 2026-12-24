@@ -1032,6 +1032,17 @@ public sealed class SidebarGesturePolicyTests
         SidebarRowKind kind, bool onChevron, bool rowClickExpands, SidebarGestureAction expected) =>
         Assert.Equal(expected, SidebarGesturePolicy.DecideTap(kind, SidebarMode.Tree, onChevron, rowClickExpands));
 
+    // a workspace row renames only while its single click does nothing, so the fold never has to wait
+    [Theory]
+    [InlineData(SidebarRowKind.Session, false, true, SidebarGestureAction.Rename)]
+    [InlineData(SidebarRowKind.Session, false, false, SidebarGestureAction.Rename)]
+    [InlineData(SidebarRowKind.Workspace, false, false, SidebarGestureAction.Rename)]
+    [InlineData(SidebarRowKind.Workspace, false, true, SidebarGestureAction.None)]
+    [InlineData(SidebarRowKind.Workspace, true, false, SidebarGestureAction.None)]
+    public void A_double_click_renames_a_row_whose_single_click_does_not_fold_it(
+        SidebarRowKind kind, bool onChevron, bool rowClickExpands, SidebarGestureAction expected) =>
+        Assert.Equal(expected, SidebarGesturePolicy.DecideDoubleTap(kind, SidebarMode.Tree, onChevron, rowClickExpands));
+
     public static IEnumerable<object[]> GestureCases => new[]
     {
         // workspace Tap: a workspace row folds wherever it renders (the tree and the flagged tree layout)
@@ -1040,9 +1051,9 @@ public sealed class SidebarGesturePolicyTests
         // session Tap: tree or flagged, selected or unselected → ActivateSession
         new object[] { SidebarRowKind.Session,   SidebarMode.Tree,    SidebarPointerGesture.Tap,       SidebarGestureAction.ActivateSession  },
         new object[] { SidebarRowKind.Session,   SidebarMode.Flagged, SidebarPointerGesture.Tap,       SidebarGestureAction.ActivateSession  },
-        // DoubleTap → None on both kinds and both modes (no rename, no duplicate single-tap)
-        new object[] { SidebarRowKind.Session,   SidebarMode.Tree,    SidebarPointerGesture.DoubleTap, SidebarGestureAction.None            },
-        new object[] { SidebarRowKind.Session,   SidebarMode.Flagged, SidebarPointerGesture.DoubleTap, SidebarGestureAction.None            },
+        // DoubleTap: a session renames; a workspace needs the setting, which DecideDoubleTap reads
+        new object[] { SidebarRowKind.Session,   SidebarMode.Tree,    SidebarPointerGesture.DoubleTap, SidebarGestureAction.Rename          },
+        new object[] { SidebarRowKind.Session,   SidebarMode.Flagged, SidebarPointerGesture.DoubleTap, SidebarGestureAction.Rename          },
         new object[] { SidebarRowKind.Workspace, SidebarMode.Tree,    SidebarPointerGesture.DoubleTap, SidebarGestureAction.None            },
         new object[] { SidebarRowKind.Workspace, SidebarMode.Flagged, SidebarPointerGesture.DoubleTap, SidebarGestureAction.None            },
     };
@@ -1053,6 +1064,48 @@ public sealed class SidebarGesturePolicyTests
         SidebarRowKind kind, SidebarMode mode, SidebarPointerGesture gesture, SidebarGestureAction expected)
     {
         Assert.Equal(expected, SidebarGesturePolicy.Decide(kind, mode, gesture));
+    }
+}
+
+public sealed class SidebarDoubleClickRenameTests
+{
+    private static readonly Guid Row = Guid.NewGuid();
+
+    // the row takes focus when the button goes up, which would close an editor opened before that
+    [Fact]
+    public void A_double_tap_while_the_button_is_down_renames_on_release()
+    {
+        var rename = new SidebarDoubleClickRename();
+        rename.Pressed();
+
+        Assert.Null(rename.DoubleTapped(Row));
+        Assert.Equal(Row, rename.Released());
+        Assert.Null(rename.Released());
+    }
+
+    [Fact]
+    public void A_double_tap_after_the_release_renames_at_once()
+    {
+        var rename = new SidebarDoubleClickRename();
+        rename.Pressed();
+        rename.Released();
+
+        Assert.Equal(Row, rename.DoubleTapped(Row));
+    }
+
+    [Fact]
+    public void A_drag_or_a_new_press_drops_the_pending_rename()
+    {
+        var rename = new SidebarDoubleClickRename();
+        rename.Pressed();
+        rename.DoubleTapped(Row);
+        rename.Canceled();
+        Assert.Null(rename.Released());
+
+        rename.Pressed();
+        rename.DoubleTapped(Row);
+        rename.Pressed();
+        Assert.Null(rename.Released());
     }
 }
 

@@ -54,6 +54,27 @@ public sealed class SidebarAddSessionSourceTests
     }
 
     [Fact]
+    public void A_double_click_renames_through_the_policy_and_waits_for_the_release()
+    {
+        var view = Source("SidebarView.xaml.cs");
+        var body = MethodBody(view, "private void OnRowDoubleTapped(");
+
+        Assert.Contains("DoubleTapped=\"OnRowDoubleTapped\"", Source("SidebarView.xaml"), StringComparison.Ordinal);
+        Assert.Contains("if (FromButton(e.OriginalSource)) return;", body, StringComparison.Ordinal);
+        // a double click inside the open editor selects a word
+        Assert.Contains("|| row.IsEditing) return;", body, StringComparison.Ordinal);
+        Assert.Contains("SidebarGesturePolicy.DecideDoubleTap(", body, StringComparison.Ordinal);
+        Assert.Contains("_doubleClickRename.DoubleTapped(row.Id)", body, StringComparison.Ordinal);
+        // the row handles its pointer events, so the list must ask for handled ones too
+        Assert.Contains("AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => _doubleClickRename.Pressed()), true)",
+            view, StringComparison.Ordinal);
+        Assert.Contains("AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => RenameAfterClick(_doubleClickRename.Released())), true)",
+            view, StringComparison.Ordinal);
+        Assert.Contains("_doubleClickRename.Canceled();",
+            MethodBody(view, "private void OnDragItemsStarting("), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_recycled_row_forgets_the_pointer()
     {
         var body = MethodBody(Source("SidebarView.xaml.cs"), "private void OnRowsListContainerContentChanging(");

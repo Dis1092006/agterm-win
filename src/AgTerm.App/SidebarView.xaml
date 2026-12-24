@@ -101,7 +101,6 @@
         <ListView x:Name="RowsList"
                   Grid.Row="0"
                   Background="Transparent"
-                  IsDoubleTapEnabled="False"
                   SelectionMode="Extended"
                   CanDragItems="True"
                   AllowDrop="True"
@@ -114,6 +113,7 @@
                   Drop="OnListDrop"
                   ContextRequested="OnRowContextRequested"
                   Tapped="OnRowTapped"
+                  DoubleTapped="OnRowDoubleTapped"
                   KeyDown="OnListKeyDown">
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
