@@ -36,7 +36,8 @@ foreach ($pair in @(@('dotnet-runtime-LICENSE.txt', 'LICENSE.TXT'), @('dotnet-ru
 $msquic = ((Get-Item (Join-Path $AppDir 'msquic.dll')).VersionInfo.ProductVersion -split '[.+-]')[0..2] -join '.'
 
 foreach ($named in @(@('runtime', $runtime), @('msquic.dll', $msquic), @('Microsoft.Windows.SDK.NET.Ref', $sdkRef))) {
-    if (-not $notices.Contains($named[1])) { $failures.Add("THIRD-PARTY-NOTICES.md does not name $($named[0]) $($named[1])") }
+    # a whole version, so runtime 10.0.26 is not found inside 10.0.26100.57
+    if (-not [regex]::IsMatch($notices, '(?<![\d.])' + [regex]::Escape($named[1]) + '(?![\d.]*\d)')) { $failures.Add("THIRD-PARTY-NOTICES.md does not name $($named[0]) $($named[1])") }
 }
 
 if ($failures.Count) {

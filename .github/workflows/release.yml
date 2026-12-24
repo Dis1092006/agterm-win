@@ -59,10 +59,11 @@ jobs:
             git merge-base --is-ancestor "$env:GITHUB_SHA" origin/main
             if ($LASTEXITCODE -ne 0) { Write-Error "tag $env:GITHUB_REF_NAME is not on main"; exit 1 }
             $version = ./tools/get-release-version.ps1 -Tag "$env:GITHUB_REF_NAME"
+            if ($LASTEXITCODE -ne 0) { exit 1 }
           } else {
+            # without -Tag the script never calls exit, so LASTEXITCODE stays unset; it can only throw
             $version = ./tools/get-release-version.ps1
           }
-          if ($LASTEXITCODE -ne 0) { exit 1 }
           "version=$version" >> $env:GITHUB_OUTPUT
 
       # the app hosts WebView2, and the runner image does not guarantee its runtime
