@@ -23,7 +23,7 @@ Weigh what a feature adds against the code it brings with it.
 
 You need:
 
-- Windows 10 version 2004 or later, or Windows 11, with the WebView2 Runtime. Windows 11 ships it.
+- Windows 11 on x64. It ships the WebView2 Runtime. Windows 10 is not tested.
 - The .NET SDK 10.0.400 or a later .NET 10 feature band. `global.json` pins `10.0.400` with `rollForward: latestFeature`.
 - PowerShell 7 (`pwsh`) and Git on `PATH`. The terminal, live and CLI tests start them.
 - Visual Studio 2022 or later with the Desktop development with C++ workload, only to publish with Native AOT through `publish.proj`. Ordinary builds and tests do not need it.
