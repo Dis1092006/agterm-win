@@ -41,6 +41,50 @@ public sealed class SidebarAddSessionSourceTests
             MethodBody(view, "private void OnRowTapped("), StringComparison.Ordinal);
     }
 
+    // with the row click off, the chevron's whole cell is the click target, not only the glyph's ink
+    [Fact]
+    public void A_tap_is_told_apart_by_the_chevron_cell_and_the_row_click_setting()
+    {
+        Assert.Contains("SidebarGesturePolicy.DecideTap(row.Kind, mode, OnWorkspaceChevron(e.OriginalSource),",
+            MethodBody(Source("SidebarView.xaml.cs"), "private void OnRowTapped("), StringComparison.Ordinal);
+        Assert.Contains("_settings.EffectiveWorkspaceRowClickExpands",
+            MethodBody(Source("SidebarView.xaml.cs"), "private void OnRowTapped("), StringComparison.Ordinal);
+        Assert.Contains("<Border Grid.Column=\"0\" Tag=\"workspace-chevron\" Background=\"Transparent\"",
+            Source("SidebarView.xaml"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_double_click_renames_through_the_policy_and_waits_for_the_release()
+    {
+        var view = Source("SidebarView.xaml.cs");
+        var body = MethodBody(view, "private void OnRowDoubleTapped(");
+
+        Assert.Contains("DoubleTapped=\"OnRowDoubleTapped\"", Source("SidebarView.xaml"), StringComparison.Ordinal);
+        Assert.Contains("if (FromButton(e.OriginalSource)) return;", body, StringComparison.Ordinal);
+        // a double click inside the open editor selects a word
+        Assert.Contains("|| row.IsEditing) return;", body, StringComparison.Ordinal);
+        Assert.Contains("SidebarGesturePolicy.DecideDoubleTap(", body, StringComparison.Ordinal);
+        Assert.Contains("_doubleClickRename.DoubleTapped(row.Id)", body, StringComparison.Ordinal);
+        // the row handles its pointer events, so the list must ask for handled ones too
+        Assert.Contains("AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => _doubleClickRename.Pressed()), true)",
+            view, StringComparison.Ordinal);
+        Assert.Contains("AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => RenameAfterClick(_doubleClickRename.Released())), true)",
+            view, StringComparison.Ordinal);
+        Assert.Contains("_doubleClickRename.Canceled();",
+            MethodBody(view, "private void OnDragItemsStarting("), StringComparison.Ordinal);
+    }
+
+    // Space folds a workspace row and F2 restarts its rename, so neither may act while a name is typed
+    [Fact]
+    public void Keys_typed_in_the_name_box_are_not_row_keys()
+    {
+        var body = MethodBody(Source("SidebarView.xaml.cs"), "private void OnListKeyDown(");
+
+        var guard = body.IndexOf("if (e.OriginalSource is TextBox) return;", StringComparison.Ordinal);
+        Assert.True(guard >= 0, "OnListKeyDown takes the keys of the name box");
+        Assert.True(guard < body.IndexOf("ExecuteRowAction(", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_recycled_row_forgets_the_pointer()
     {

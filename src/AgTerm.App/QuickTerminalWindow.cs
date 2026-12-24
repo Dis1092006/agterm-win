@@ -175,7 +175,8 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
         _zoomed = _application.Quick.IsZoomed;
         var rect = info.Work;
         var frame = QuickPanelGeometry.Frame(new(rect.Left, rect.Top,
-            rect.Right - rect.Left, rect.Bottom - rect.Top), dpiX / 96.0, _zoomed);
+            rect.Right - rect.Left, rect.Bottom - rect.Top), dpiX / 96.0,
+            _zoomed, Settings.EffectiveQuickTerminalSizePercent);
         AppWindow.MoveAndResize(new RectInt32(frame.X, frame.Y, frame.Width, frame.Height));
     }
 

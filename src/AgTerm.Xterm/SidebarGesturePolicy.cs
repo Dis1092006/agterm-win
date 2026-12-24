@@ -42,7 +42,7 @@ public static class SidebarGesturePolicy
 
         if (gesture == SidebarPointerGesture.DoubleTap)
         {
-            return SidebarGestureAction.None;
+            return kind == SidebarRowKind.Session ? SidebarGestureAction.Rename : SidebarGestureAction.None;
         }
 
         if (kind == SidebarRowKind.Session)
@@ -56,6 +56,36 @@ public static class SidebarGesturePolicy
         }
 
         return SidebarGestureAction.None;
+    }
+
+    /// <summary>A pointer tap. With workspaceRowClickExpands off a workspace row folds on its chevron only;
+    /// the keyboard does not ask the setting.</summary>
+    public static SidebarGestureAction DecideTap(
+        SidebarRowKind kind,
+        SidebarMode mode,
+        bool onChevron,
+        bool rowClickExpands)
+    {
+        var action = Decide(kind, mode, SidebarPointerGesture.Tap);
+        return action == SidebarGestureAction.ToggleWorkspace && !onChevron && !rowClickExpands
+            ? SidebarGestureAction.None
+            : action;
+    }
+
+    /// <summary>A pointer double tap renames. A workspace row does so only while its single tap does nothing:
+    /// otherwise the fold would have to wait for the double-click interval.</summary>
+    public static SidebarGestureAction DecideDoubleTap(
+        SidebarRowKind kind,
+        SidebarMode mode,
+        bool onChevron,
+        bool rowClickExpands)
+    {
+        if (kind == SidebarRowKind.Workspace && Enum.IsDefined(mode) && !onChevron && !rowClickExpands)
+        {
+            return SidebarGestureAction.Rename;
+        }
+
+        return Decide(kind, mode, SidebarPointerGesture.DoubleTap);
     }
 
     public static SidebarGestureAction DecideKeyboard(

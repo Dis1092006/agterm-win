@@ -44,11 +44,16 @@ public sealed partial class SidebarView : UserControl
     private IReadOnlyList<Guid> _draggedSessions = Array.Empty<Guid>();
     private Guid? _draggedWorkspace;
     private readonly SidebarSpringLoad _springLoad;
+    private readonly SidebarDoubleClickRename _doubleClickRename = new();
 
     public SidebarView()
     {
         InitializeComponent();
         RowsList.ItemsSource = _items;
+        // the rows mark their pointer events handled
+        RowsList.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => _doubleClickRename.Pressed()), true);
+        RowsList.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => RenameAfterClick(_doubleClickRename.Released())), true);
+        RowsList.AddHandler(PointerCanceledEvent, new PointerEventHandler((_, _) => _doubleClickRename.Canceled()), true);
         _springLoad = new SidebarSpringLoad(
             ScheduleOnUi,
             workspace => _controller?.SpringOpenWorkspace(workspace),
@@ -370,17 +375,44 @@ public sealed partial class SidebarView : UserControl
         if (FromButton(e.OriginalSource)) return;
         if ((e.OriginalSource as FrameworkElement)?.DataContext is not SidebarRowViewModel row) return;
         var mode = _snapshot?.Mode ?? SidebarMode.Tree;
-        ExecuteRowAction(row, SidebarGesturePolicy.Decide(row.Kind, mode, SidebarPointerGesture.Tap));
+        ExecuteRowAction(row, SidebarGesturePolicy.DecideTap(row.Kind, mode, OnWorkspaceChevron(e.OriginalSource),
+            _settings.EffectiveWorkspaceRowClickExpands));
+    }
+
+    private void OnRowDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (FromButton(e.OriginalSource)) return;
+        // a double click inside the open name box selects a word
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is not SidebarRowViewModel row || row.IsEditing) return;
+        var mode = _snapshot?.Mode ?? SidebarMode.Tree;
+        var action = SidebarGesturePolicy.DecideDoubleTap(row.Kind, mode, OnWorkspaceChevron(e.OriginalSource),
+            _settings.EffectiveWorkspaceRowClickExpands);
+        if (action == SidebarGestureAction.Rename) RenameAfterClick(_doubleClickRename.DoubleTapped(row.Id));
+    }
+
+    // queued, so the row finishes its own handling of the click and takes focus before the name box does
+    private void RenameAfterClick(Guid? rowId)
+    {
+        if (rowId is not { } id) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_items.FirstOrDefault(i => i.Id == id) is { } row) BeginRename(row);
+        });
     }
 
     // whether a tap landed on a button inside the row rather than on the row itself
-    private static bool FromButton(object? source)
+    private static bool FromButton(object? source) => IsInside(source, node => node is ButtonBase);
+
+    private static bool OnWorkspaceChevron(object? source) =>
+        IsInside(source, node => node is FrameworkElement { Tag: "workspace-chevron" });
+
+    private static bool IsInside(object? source, Func<DependencyObject, bool> match)
     {
         for (var node = source as DependencyObject;
              node is not null and not ListViewItem;
              node = VisualTreeHelper.GetParent(node))
         {
-            if (node is ButtonBase) return true;
+            if (match(node)) return true;
         }
         return false;
     }
@@ -416,6 +448,8 @@ public sealed partial class SidebarView : UserControl
 
     private void OnListKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        // the name box sits inside the row: a space typed there must not fold the workspace
+        if (e.OriginalSource is TextBox) return;
         var gesture = e.Key switch
         {
             VirtualKey.Enter => SidebarKeyboardGesture.Enter,
@@ -795,6 +829,7 @@ public sealed partial class SidebarView : UserControl
 
     private void OnDragItemsStarting(object sender, DragItemsStartingEventArgs e)
     {
+        _doubleClickRename.Canceled(); // a drag that starts on the second press is not a double click
         _draggedSessions = Array.Empty<Guid>();
         _draggedWorkspace = null;
         var dragged = e.Items.OfType<SidebarRowViewModel>().ToList();

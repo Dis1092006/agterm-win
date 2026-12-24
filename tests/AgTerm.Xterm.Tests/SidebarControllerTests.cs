@@ -481,6 +481,94 @@ public sealed class SidebarControllerTests : IDisposable
         Assert.Equal(new[] { home, custom, current }, cwds);
     }
 
+    // upstream testNewSessionAfterCurrentLandsBehindTheSelectedSession; the setting is read for each session
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void New_session_after_current_lands_behind_the_selected_session(bool fromRow)
+    {
+        var settings = new AppSettings { NewSessionPlacement = "afterCurrent" };
+        using var controller = new SidebarController(_coordinator, runOnUi: work => work(), settings: () => settings);
+        var (workspace, first, last) = TwoSessionsFirstSelected();
+        void New() { if (fromRow) controller.NewSession(workspace); else controller.NewSessionInActiveWorkspace(); }
+
+        New();
+        var middle = Latest.SelectedSessionId!.Value;
+        Assert.Equal(new[] { first, middle, last }, SessionIds());
+
+        settings = new AppSettings();
+        _controller.Select(first);
+        New();
+        Assert.Equal(new[] { first, middle, last, Latest.SelectedSessionId!.Value }, SessionIds());
+    }
+
+    // companions are listed under their parent, so the new session goes past the whole group
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void New_session_after_current_goes_past_the_companions(bool companionSelected)
+    {
+        using var controller = AfterCurrentController();
+        var (_, first, last) = TwoSessionsFirstSelected();
+        Guid companion = default;
+        Mutate(store => companion = store.AddCompanion(first, new CompanionOptions { Select = companionSelected })!.Id);
+
+        controller.NewSessionInActiveWorkspace();
+
+        Assert.Equal(new[] { first, companion, Latest.SelectedSessionId!.Value, last }, SessionIds());
+    }
+
+    // upstream testOpenedDirectoryAppendsUnderAfterCurrent
+    [Fact]
+    public void An_opened_directory_is_appended_under_after_current()
+    {
+        using var controller = AfterCurrentController();
+        var (workspace, first, last) = TwoSessionsFirstSelected();
+
+        controller.NewSessionInActiveWorkspace(_stateDir);
+        var opened = Latest.SelectedSessionId!.Value;
+        _controller.Select(first);
+        controller.NewSession(workspace, _stateDir);
+
+        Assert.Equal(new[] { first, last, opened, Latest.SelectedSessionId!.Value }, SessionIds());
+    }
+
+    // upstream testNewSessionAfterCurrentAppendsWhenTheSelectionIsInAnotherWorkspace
+    [Fact]
+    public async Task New_session_after_current_appends_when_the_selection_is_in_another_workspace()
+    {
+        using var controller = AfterCurrentController();
+        Guid other = default;
+        Mutate(store =>
+        {
+            other = store.AddWorkspace("other", revealNewWorkspace: false).Id;
+            store.AddSession(other, _stateDir, select: false);
+            store.AddSession(other, _stateDir, select: false);
+        });
+
+        controller.NewSession(other);
+
+        var ids = await _coordinator.ReadAsync(store =>
+            store.Workspaces.Single(w => w.Id == other).Sessions.Select(session => session.Id).ToArray());
+        Assert.Equal(3, ids.Length);
+        Assert.Equal(Latest.SelectedSessionId, ids[^1]);
+    }
+
+    private SidebarController AfterCurrentController() => new(_coordinator, runOnUi: work => work(),
+        settings: () => new AppSettings { NewSessionPlacement = "afterCurrent" });
+
+    private (Guid Workspace, Guid First, Guid Last) TwoSessionsFirstSelected()
+    {
+        var first = Latest.SelectedSessionId!.Value;
+        var workspace = Latest.Workspaces.Single().Id;
+        Guid last = default;
+        Mutate(store => last = store.AddSession(workspace, _stateDir, select: false)!.Id);
+        return (workspace, first, last);
+    }
+
+    private Guid[] SessionIds() =>
+        Latest.Rows.Where(row => row.Kind == SidebarRowKind.Session).Select(row => row.Id).ToArray();
+
     [Fact]
     public async Task An_explicit_directory_wins_over_the_new_session_directory_setting()
     {
@@ -933,6 +1021,28 @@ public sealed class SidebarControllerTests : IDisposable
 
 public sealed class SidebarGesturePolicyTests
 {
+    // upstream bc345ee3: the setting turns off the row click only, never the disclosure triangle
+    [Theory]
+    [InlineData(SidebarRowKind.Workspace, false, true, SidebarGestureAction.ToggleWorkspace)]
+    [InlineData(SidebarRowKind.Workspace, false, false, SidebarGestureAction.None)]
+    [InlineData(SidebarRowKind.Workspace, true, true, SidebarGestureAction.ToggleWorkspace)]
+    [InlineData(SidebarRowKind.Workspace, true, false, SidebarGestureAction.ToggleWorkspace)]
+    [InlineData(SidebarRowKind.Session, false, false, SidebarGestureAction.ActivateSession)]
+    public void A_workspace_row_tap_follows_the_setting_and_its_chevron_always_toggles(
+        SidebarRowKind kind, bool onChevron, bool rowClickExpands, SidebarGestureAction expected) =>
+        Assert.Equal(expected, SidebarGesturePolicy.DecideTap(kind, SidebarMode.Tree, onChevron, rowClickExpands));
+
+    // a workspace row renames only while its single click does nothing, so the fold never has to wait
+    [Theory]
+    [InlineData(SidebarRowKind.Session, false, true, SidebarGestureAction.Rename)]
+    [InlineData(SidebarRowKind.Session, false, false, SidebarGestureAction.Rename)]
+    [InlineData(SidebarRowKind.Workspace, false, false, SidebarGestureAction.Rename)]
+    [InlineData(SidebarRowKind.Workspace, false, true, SidebarGestureAction.None)]
+    [InlineData(SidebarRowKind.Workspace, true, false, SidebarGestureAction.None)]
+    public void A_double_click_renames_a_row_whose_single_click_does_not_fold_it(
+        SidebarRowKind kind, bool onChevron, bool rowClickExpands, SidebarGestureAction expected) =>
+        Assert.Equal(expected, SidebarGesturePolicy.DecideDoubleTap(kind, SidebarMode.Tree, onChevron, rowClickExpands));
+
     public static IEnumerable<object[]> GestureCases => new[]
     {
         // workspace Tap: a workspace row folds wherever it renders (the tree and the flagged tree layout)
@@ -941,9 +1051,9 @@ public sealed class SidebarGesturePolicyTests
         // session Tap: tree or flagged, selected or unselected → ActivateSession
         new object[] { SidebarRowKind.Session,   SidebarMode.Tree,    SidebarPointerGesture.Tap,       SidebarGestureAction.ActivateSession  },
         new object[] { SidebarRowKind.Session,   SidebarMode.Flagged, SidebarPointerGesture.Tap,       SidebarGestureAction.ActivateSession  },
-        // DoubleTap → None on both kinds and both modes (no rename, no duplicate single-tap)
-        new object[] { SidebarRowKind.Session,   SidebarMode.Tree,    SidebarPointerGesture.DoubleTap, SidebarGestureAction.None            },
-        new object[] { SidebarRowKind.Session,   SidebarMode.Flagged, SidebarPointerGesture.DoubleTap, SidebarGestureAction.None            },
+        // DoubleTap: a session renames; a workspace needs the setting, which DecideDoubleTap reads
+        new object[] { SidebarRowKind.Session,   SidebarMode.Tree,    SidebarPointerGesture.DoubleTap, SidebarGestureAction.Rename          },
+        new object[] { SidebarRowKind.Session,   SidebarMode.Flagged, SidebarPointerGesture.DoubleTap, SidebarGestureAction.Rename          },
         new object[] { SidebarRowKind.Workspace, SidebarMode.Tree,    SidebarPointerGesture.DoubleTap, SidebarGestureAction.None            },
         new object[] { SidebarRowKind.Workspace, SidebarMode.Flagged, SidebarPointerGesture.DoubleTap, SidebarGestureAction.None            },
     };
@@ -954,6 +1064,48 @@ public sealed class SidebarGesturePolicyTests
         SidebarRowKind kind, SidebarMode mode, SidebarPointerGesture gesture, SidebarGestureAction expected)
     {
         Assert.Equal(expected, SidebarGesturePolicy.Decide(kind, mode, gesture));
+    }
+}
+
+public sealed class SidebarDoubleClickRenameTests
+{
+    private static readonly Guid Row = Guid.NewGuid();
+
+    // the row takes focus when the button goes up, which would close an editor opened before that
+    [Fact]
+    public void A_double_tap_while_the_button_is_down_renames_on_release()
+    {
+        var rename = new SidebarDoubleClickRename();
+        rename.Pressed();
+
+        Assert.Null(rename.DoubleTapped(Row));
+        Assert.Equal(Row, rename.Released());
+        Assert.Null(rename.Released());
+    }
+
+    [Fact]
+    public void A_double_tap_after_the_release_renames_at_once()
+    {
+        var rename = new SidebarDoubleClickRename();
+        rename.Pressed();
+        rename.Released();
+
+        Assert.Equal(Row, rename.DoubleTapped(Row));
+    }
+
+    [Fact]
+    public void A_drag_or_a_new_press_drops_the_pending_rename()
+    {
+        var rename = new SidebarDoubleClickRename();
+        rename.Pressed();
+        rename.DoubleTapped(Row);
+        rename.Canceled();
+        Assert.Null(rename.Released());
+
+        rename.Pressed();
+        rename.DoubleTapped(Row);
+        rename.Pressed();
+        Assert.Null(rename.Released());
     }
 }
 

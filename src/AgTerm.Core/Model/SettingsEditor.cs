@@ -50,10 +50,13 @@ public sealed class SettingsEditor
         new("linkOpenMode", "General", "Open links in", SettingControl.Choice,
             Choices: [.. LinkOpenModes.All.Select(mode =>
                 new SettingChoice(mode == LinkOpenMode.Browser ? null : mode.RawValue(), mode.DisplayName()))]),
+        new("workspaceRowClickExpands", "General", "Click a workspace row to expand or collapse", SettingControl.Toggle, false),
         new("newSessionDirectory", "General", "New sessions open in", SettingControl.Choice, "home",
             Choices: [new(null, "Default (Home)"), new("home", "Home"),
                 new("currentSession", "Current session"), new("custom", "Custom")]),
         new("newSessionCustomDirectory", "General", "Custom directory", SettingControl.Directory),
+        new("newSessionPlacement", "General", "New sessions are added", SettingControl.Choice,
+            Choices: [new(null, "At the end of the workspace"), new("afterCurrent", "After the current session")]),
         new("restoreRunningCommand", "General", "Restore running commands on restart", SettingControl.Toggle, false,
             Hint: "Requires an app restart. Open windows keep their current restore behavior."),
         new("resumeAgentSessions", "General", "Resume agent sessions after restart", SettingControl.Toggle, false,
@@ -96,6 +99,9 @@ public sealed class SettingsEditor
         new("sessionInfoDisplay", "Interface", "Session info", SettingControl.Choice,
             Choices: [new(null, "Always"), new("flagged", "Flagged"), new("off", "Off")],
             Hint: "Where the sidebar draws the line a session sets with session info. Flagged draws it in the flagged view only. Off hides the line; the session keeps it."),
+        new("quickTerminalSizePercent", "Interface", "Quick terminal size", SettingControl.Choice,
+            Choices: [new(null, "Default"), .. AppSettings.QuickTerminalSizePercentChoices.Select(percent =>
+                new SettingChoice(Invariant(percent), $"{Invariant(percent)}% of screen"))]),
         new("notificationsEnabled", "Notifications", "Show notification banners", SettingControl.Toggle, true),
         new("notificationBadgeEnabled", "Notifications", "Show notification badges", SettingControl.Toggle, true),
         new("notificationSoundName", "Notifications", "Notification sound", SettingControl.Choice,
@@ -141,6 +147,8 @@ public sealed class SettingsEditor
         Draft = baseline.Settings;
     }
 
+    private static string Invariant(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     public JsonNode? Value(string key) => Document(Draft)[key]?.DeepClone();
 
     public string? ChoiceValue(string key) => key switch
@@ -155,6 +163,8 @@ public sealed class SettingsEditor
             ? null : Draft.EffectiveFlaggedViewLayout.RawValue(),
         "linkOpenMode" => Draft.EffectiveLinkOpenMode == LinkOpenMode.Browser
             ? null : Draft.EffectiveLinkOpenMode.RawValue(),
+        "newSessionPlacement" => Draft.NewSessionsGoAfterCurrent ? "afterCurrent" : null,
+        "quickTerminalSizePercent" => Draft.EffectiveQuickTerminalSizePercent is { } percent ? Invariant(percent) : null,
         _ => Value(key)?.GetValue<string>(),
     };
 
@@ -188,6 +198,9 @@ public sealed class SettingsEditor
                 throw new ArgumentException("Choose a named theme while following Windows appearance.");
             if (field.Control == SettingControl.Number && field.Default is int && value is not null)
                 value = Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture);
+            // the picker's values are strings, the stored field is a number
+            if (key == "quickTerminalSizePercent" && value is string percent)
+                value = int.Parse(percent, System.Globalization.CultureInfo.InvariantCulture);
             var document = Document(Draft);
             if (value is null || Equals(value, field.Default)) document.Remove(key);
             else document[key] = JsonSerializer.SerializeToNode(value, ControlJson.Options);
