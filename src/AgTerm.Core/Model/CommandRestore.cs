@@ -11,4 +11,9 @@ public static class CommandRestore
     /// the command that ran.</summary>
     public static bool IsReplayable(IReadOnlyList<string> argv) =>
         argv.Count > 0 && argv[0].Length > 0 && !argv.Any(arg => HasControlCharacter(arg) || arg.Contains('\uFFFD'));
+
+    /// <summary>One line the command tokenizer splits back into exactly this argv: every argument in
+    /// single quotes, a single quote inside one in double quotes.</summary>
+    public static string QuotedLine(IEnumerable<string> argv) =>
+        string.Join(' ', argv.Select(arg => $"'{arg.Replace("'", "'\"'\"'")}'"));
 }

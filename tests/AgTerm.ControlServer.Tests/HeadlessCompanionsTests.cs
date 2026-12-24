@@ -332,4 +332,78 @@ public sealed class HeadlessCompanionsTests : IDisposable
         Assert.DoesNotContain(refusal, Send(Command.SurfaceCursor, "active").Error ?? "");
         Assert.Contains(refusal, Send(Command.SessionType, "active", new ControlArgs { Text = "ls" }).Error);
     }
+
+    private Session Model(string id) => _host.Store.SessionWithId(Guid.Parse(id))!;
+
+    private static FakeSurface Running(params string[] argv) => new()
+    {
+        Foreground = new PaneForeground(argv, IsIdleShell: false, Environment.ProcessPath, Path.GetTempPath()),
+    };
+
+    private int SessionCount => Tree().Sum(w => w.Sessions.Count());
+
+    [Fact]
+    public void DuplicateAsCompanionStartsEachPanesProgramAgain()
+    {
+        var parent = NewSession();
+        var other = NewSession();
+        Ok(Send(Command.SessionSplit, parent, new ControlArgs { Mode = "on" }));
+        _host.RunLocked(() =>
+        {
+            Model(parent).Surface = Running("tool", "--id", parent);
+            Model(parent).SplitSurface = new FakeSurface();
+        });
+
+        var created = Ok(Send(Command.SessionCompanionDuplicate, parent, new ControlArgs { NoSelect = true }));
+
+        Assert.Equal(parent, created.Parent);
+        var copy = Model(created.Id!);
+        Assert.Equal(CommandRestore.QuotedLine([Environment.ProcessPath!, "--id", created.Id!]), copy.InitialCommand);
+        Assert.Equal(Path.GetTempPath(), copy.InitialCwd);
+        Assert.True(copy.IsSplit);
+        Assert.Null(copy.SplitInitialCommand);
+        Assert.True(Node(other)!.Active);
+
+        var sibling = Ok(Send(Command.SessionCompanionDuplicate, parent));
+        Assert.True(Node(sibling.Id!)!.Active);
+    }
+
+    [Fact]
+    public void DuplicateAsCompanionCreatesNothingWhenAPaneIsRefused()
+    {
+        var parent = NewSession();
+        var page = Ok(Send(Command.SessionCompanionPage, parent, new ControlArgs { Html = @"C:\tmp\page.html" })).Id!;
+        var before = SessionCount;
+
+        Refused(page, "a page companion has no terminal to duplicate");
+        Refused(parent, "left pane is not realized; nothing was created");
+        _host.RunLocked(() => Model(parent).Surface = new FakeSurface { Realized = false });
+        Refused(parent, "left pane is not realized; nothing was created");
+        _host.RunLocked(() => Model(parent).Surface = new FakeSurface { Foreground = null });
+        Refused(parent, "left pane: the pane's foreground program cannot be read; nothing was created");
+        _host.RunLocked(() => Model(parent).Surface = new FakeSurface());
+        Ok(Send(Command.SessionSplit, parent, new ControlArgs { Mode = "on" }));
+        Refused(parent, "right pane is not realized; nothing was created");
+        Ok(Send(Command.SessionOverlayOpen, parent, new ControlArgs { Command = "cat", Pane = "right" }));
+        Refused(parent, "right pane is covered by a program overlay; nothing was created");
+        Ok(Send(Command.SessionOverlayOpen, parent, new ControlArgs { Command = "cat" }));
+        Refused(parent, "a program overlay covers the session; nothing was created");
+        Assert.Equal(before, SessionCount);
+
+        void Refused(string target, string error)
+        {
+            var response = Send(Command.SessionCompanionDuplicate, target);
+            Assert.Equal((false, error), (response.Ok, response.Error));
+        }
+    }
+
+    [Fact]
+    public void AnHtmlPageOverAPaneDoesNotStopTheDuplicate()
+    {
+        var parent = NewSession();
+        _host.RunLocked(() => Model(parent).Surface = new FakeSurface());
+        Ok(Send(Command.SessionOverlayOpen, parent, new ControlArgs { Html = @"C:\tmp\page.html" }));
+
+        Assert.Equal(parent, Ok(Send(Command.SessionCompanionDuplicate, parent)).Parent);
+    }
 }

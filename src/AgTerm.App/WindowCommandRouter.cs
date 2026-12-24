@@ -38,6 +38,7 @@ public sealed class WindowCommandRouter
             [BuiltinAction.RenameSession] = true,
             [BuiltinAction.DuplicateSession] = true,
             [BuiltinAction.NewCompanion] = true,
+            [BuiltinAction.DuplicateCompanion] = true,
             [BuiltinAction.CloseSession] = true,
             [BuiltinAction.ReopenRecent] = true,
             [BuiltinAction.UndoClose] = true,

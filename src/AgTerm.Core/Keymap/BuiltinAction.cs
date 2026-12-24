@@ -6,7 +6,7 @@ namespace AgTerm.Core.Keymap;
 /// Parity pin: agterm 7df70fe, 41 actions; toggle_workspace_filter is adopted from upstream 6722755a,
 /// toggle_horizontal_split from eb29d556, which also moved dashboard from cmd+shift+d to cmd+shift+g;
 /// edit_flagged_sessions and edit_focused_workspaces (keyless) from a2552826; toggle_overlay from 7f450d17;
-/// new_companion (keyless) from ae558e69.
+/// new_companion and duplicate_companion (keyless) from ae558e69.
 /// convert_layout and revert_layout are Windows-only (parity/windows-only.json): upstream has no such
 /// action, so the surface gives them no chord and <see cref="WindowsDefaultChords"/> ships theirs.
 /// quit is Windows-only too and ships without a chord (upstream quits from the macOS app menu).
@@ -15,7 +15,7 @@ public enum BuiltinAction
 {
     NewWindow, RenameWindow, DeleteWindow,
     NewWorkspace, RenameWorkspace, DeleteWorkspace,
-    NewSession, OpenDirectory, RenameSession, DuplicateSession, NewCompanion,
+    NewSession, OpenDirectory, RenameSession, DuplicateSession, NewCompanion, DuplicateCompanion,
     CloseSession, ReopenRecent, UndoClose, ClearStatus,
     IncreaseFontSize, DecreaseFontSize, ResetFontSize,
     ToggleSplit, ToggleHorizontalSplit, ToggleScratch, ToggleTerminalZoom, ToggleOverlay, ToggleSearch,
@@ -48,6 +48,7 @@ public static class BuiltinActions
         (BuiltinAction.RenameSession, "rename_session"),
         (BuiltinAction.DuplicateSession, "duplicate_session"),
         (BuiltinAction.NewCompanion, "new_companion"),
+        (BuiltinAction.DuplicateCompanion, "duplicate_companion"),
         (BuiltinAction.CloseSession, "close_session"),
         (BuiltinAction.ReopenRecent, "reopen_recent"),
         (BuiltinAction.UndoClose, "undo_close"),

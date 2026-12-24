@@ -202,6 +202,14 @@ public sealed partial class Session
 
     /// <summary>The split pane's hold-after-exit policy. Meaningful only with SplitInitialCommand.</summary>
     public bool SplitCommandWait { get; set; }
+
+    /// <summary>The token the main pane's shell will get, chosen ahead because the creation command
+    /// already names it. Transient, taken once by TakeInitialPaneToken.</summary>
+    internal string? InitialPaneToken { get; set; }
+
+    /// <summary>The split pane's token chosen ahead, the split analogue of InitialPaneToken.</summary>
+    internal string? InitialSplitPaneToken { get; set; }
+
     /// <summary>True when this session was rebuilt from a snapshot rather than freshly created;
     /// gates the InitialCommand re-run. Transient.</summary>
     public bool WasRestored { get; set; }
@@ -623,6 +631,16 @@ public sealed partial class Session
         StatusPane.Scratch => ScratchSurface?.PaneToken ?? "",
         _ => "",
     };
+
+    /// <summary>Takes the token chosen for the pane before it started, or null for a pane that names
+    /// itself. A pane that starts again gets a new one.</summary>
+    public string? TakeInitialPaneToken(StatusPane pane)
+    {
+        string? token = null;
+        if (pane == StatusPane.Left) (token, InitialPaneToken) = (InitialPaneToken, null);
+        else if (pane == StatusPane.Right) (token, InitialSplitPaneToken) = (InitialSplitPaneToken, null);
+        return token;
+    }
 
     /// <summary>
     /// Takes the pane's PENDING restore-command override, clearing it so a second surface for the

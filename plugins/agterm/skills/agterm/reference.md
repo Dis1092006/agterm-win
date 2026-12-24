@@ -362,6 +362,22 @@ All are read-only projections of GUI state.
   `workspace collapse|expand` act on workspaces only.
 - `session expand [--target] [--window W]` — unfold a parent's companions, with the same return, error and
   read-back. Wire: `session.expand`.
+- `session duplicate --companion [--target] [--no-select] [--window W]` — Duplicate as Companion: create a
+  companion of the target with its split axis and ratio, and start another copy of the program that runs in
+  each pane, in that program's working directory. Wire: `session.companion.duplicate`. A pane with a shell at
+  its prompt gets a plain shell in its directory. Each program becomes the pane's creation command, as
+  `session new --command` sets one, so the pane closes when it exits. An argument that holds the target's
+  session id or pane id gets the copy's. Every pane is checked before anything is created, and a refused pane
+  is named (`left pane: the pane's foreground program cannot be read; nothing was created`): the program, its
+  executable or its working directory cannot be read or is gone, an argument has a control character, the
+  command line is over 4096 bytes, the pane has no terminal yet, or a program overlay is shown over it. A page
+  companion is refused with `a page companion has no terminal to duplicate`. `--no-select` (only with
+  `--companion`) creates it without selecting it. Returns `result.id` and `result.parent`.
+  Windows has no foreground process, so the program is the oldest child that runs under the pane's shell. A
+  program started in the background counts too, only the first program of a pipeline is copied, and a script or
+  cmdlet running inside PowerShell itself is not seen, so that pane gets a plain shell. Name, status, flag,
+  overlays, scratch and background are not copied. The user does the same with Duplicate as Companion in the
+  session's row menu, or from the command palette (the action `duplicate_companion`).
 - `session duplicate [--target] [--window W]` — create a fresh session in the SAME workspace as the
   target, inserted directly AFTER it, rooted at the target's focused-pane working directory (the live
   cwd the sidebar row shows); selects + focuses the new session and
@@ -1593,7 +1609,7 @@ later, so right after `keymap reload` the list already shows the new file. `--js
 ```
 
 - `path` is the `keymap.conf` the keymap was loaded from, the file `keymap reload` reads.
-- `actions[]` has every one of the 50 built-in actions, bound or not, in the app's order. `chord` is the Windows
+- `actions[]` has every one of the 51 built-in actions, bound or not, in the app's order. `chord` is the Windows
   spelling of the `keymap.conf` syntax: the modifiers `ctrl`, `alt`, `shift` in that order, then the key.
   `cmd` and `ctrl` both mean Ctrl, so `new_window` shows `ctrl+alt+n`. The string can be pasted into a `map` line.
   `chord` is left out for an action with no single chord. `alternates[]` has the other binds of the action, a
@@ -1754,7 +1770,7 @@ environment form for any of them:
   and `AGT_SOCKET`, as tokens and environment variables.
 
 Built-in action names for `map` include: `new_window`, `new_workspace`, `new_session`,
-`open_directory`, `rename_session`, `duplicate_session`, `new_companion` (no default chord), `close_session`, `reopen_recent`, `undo_close`, `clear_status`, `increase_font_size`,
+`open_directory`, `rename_session`, `duplicate_session`, `new_companion` (no default chord), `duplicate_companion` (no default chord), `close_session`, `reopen_recent`, `undo_close`, `clear_status`, `increase_font_size`,
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `toggle_sidebar`, `quick_terminal`,
 `session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `edit_flagged_sessions`, `edit_focused_workspaces` (no default chord), `convert_layout` and `revert_layout` (default chords `pause` and `shift+pause`), `quit` (no default chord), and the navigation actions (`previous_session`, `next_session`,
 `first_session`, `last_session`, `previous_attention_session`, `next_attention_session`,

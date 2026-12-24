@@ -170,6 +170,42 @@ public sealed class LiveSessionEnvironmentWiringTests : IDisposable
         return null!;
     }
 
+    // the copy's program already names its pane, so the pane has to start under that name
+    [Fact]
+    public async Task A_duplicated_program_starts_in_a_pane_with_the_token_it_names()
+    {
+        var host = StartDerivedHost();
+        var sourceId = await host.StoreCoordinator.ReadAsync(store => store.SelectedSessionId!.Value);
+        await WaitForRequestAsync(LiveSurfaceKind.Main, sourceId);
+        var client = new ControlPipeClient(host.PipeName);
+        AssertOk(client.Send(new ControlRequest { Cmd = Command.SessionSplit, Args = new ControlArgs { Mode = "on" } }));
+        await WaitForRequestAsync(LiveSurfaceKind.Split, sourceId);
+        await host.StoreCoordinator.MutateAsync(store =>
+        {
+            var source = store.SessionWithId(sourceId)!;
+            source.Surface = Running("left-token");
+            source.SplitSurface = Running("right-token");
+        });
+
+        var response = client.Send(new ControlRequest { Cmd = Command.SessionCompanionDuplicate });
+
+        AssertOk(response);
+        var copyId = Guid.Parse(response.Result!.Id!);
+        foreach (var kind in new[] { LiveSurfaceKind.Main, LiveSurfaceKind.Split })
+        {
+            var options = (await WaitForRequestAsync(kind, copyId)).Options;
+            Assert.NotNull(options.PaneToken);
+            Assert.Equal([Environment.ProcessPath!, options.PaneToken, Upper(copyId)], options.Argv);
+        }
+
+        FakeSurface Running(string token) => new()
+        {
+            PaneToken = token,
+            Foreground = new([Environment.ProcessPath!, token, Upper(sourceId)], IsIdleShell: false,
+                Environment.ProcessPath, _stateDir),
+        };
+    }
+
     [Fact]
     public async Task A_literal_pipe_name_advertises_no_socket()
     {

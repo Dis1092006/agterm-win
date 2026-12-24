@@ -65,6 +65,46 @@ public sealed partial class AppStore
         return null;
     }
 
+    /// <summary>Creates a companion copying a layout: left as its primary pane and, with right, a shown
+    /// split on the axis at the ratio. A program plan becomes that pane's creation command, with the
+    /// source's session id and pane tokens in its arguments replaced by the copy's. Null when no session
+    /// has the id.</summary>
+    public Session? DuplicateAsCompanion(Guid sourceId, DuplicateReplay.Plan left, DuplicateReplay.Plan? right,
+                                         SplitAxis axis = SplitAxis.LeftRight, double? ratio = null, bool select = true)
+    {
+        if (SessionWithId(sourceId) is not { } source || CompanionSlot(sourceId) is not { } slot
+            || AddSession(slot.Workspace, left.WorkingDirectory, at: slot.Index, select: select,
+                parentId: slot.Parent.Id, configure: Prepare) is not { } copy)
+            return null;
+        if (right is not null)
+        {
+            SetSplitVisibility(copy.Id, shown: true, axis);
+            copy.SplitFocused = false;
+            if (ratio is { } fraction) ApplySplitRatio(fraction, copy.Id);
+        }
+        Save();
+        return copy;
+
+        void Prepare(Session session)
+        {
+            var ids = new Dictionary<string, string> { [WireId(source.Id)] = WireId(session.Id) };
+            session.InitialPaneToken = CopiedToken(source.Surface, ids);
+            session.InitialSplitPaneToken = right is null ? null : CopiedToken(source.SplitSurface, ids);
+            session.InitialCommand = left.Rebinding(ids).Command;
+            session.SplitInitialCommand = right?.Rebinding(ids).Command;
+            session.InitialSplitCwd = right?.WorkingDirectory;
+        }
+
+        static string WireId(Guid id) => id.ToString("D").ToUpperInvariant();
+    }
+
+    /// <summary>A token for the copy of a pane, entered in the map beside the token it replaces.</summary>
+    private static string? CopiedToken(ITerminalSurface? source, Dictionary<string, string> ids)
+    {
+        if (source?.PaneToken is not { Length: > 0 } token) return null;
+        return ids[token] = Guid.NewGuid().ToString("N");
+    }
+
     /// <summary>Where a new companion of the target goes: after the last companion of its parent.</summary>
     private (Guid Workspace, Session Parent, int Index)? CompanionSlot(Guid targetId)
     {

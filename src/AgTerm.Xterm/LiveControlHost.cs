@@ -1758,6 +1758,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
         string? cwd;
         string? commandLine = null;
         string? initialInput = null;
+        string? paneToken = null;
         Guid? sessionId;
         var baseFontSize = session.FontSize ?? _currentBaseFontSize;
         // The integration is attached HERE, to the shell argv only, and never to the argv branches
@@ -1805,6 +1806,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
 
                 cwd = session.EffectiveCwd;
                 sessionId = session.Id;
+                paneToken = session.TakeInitialPaneToken(StatusPane.Left);
                 restoredOutput = TakeRestoredOutput(session.Id, StatusPane.Left);
                 break;
             }
@@ -1837,6 +1839,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
 
                 cwd = session.InitialSplitCwd ?? session.EffectiveCwd;
                 sessionId = session.Id;
+                paneToken = session.TakeInitialPaneToken(StatusPane.Right);
                 restoredOutput = TakeRestoredOutput(session.Id, StatusPane.Right);
                 break;
             }
@@ -1897,6 +1900,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
                 Argv = argv.ToArray(),
                 CommandLine = commandLine,
                 Cwd = ExistingDirectoryOrNull(cwd),
+                PaneToken = paneToken,
                 InitialInput = initialInput,
                 BaseFontSize = baseFontSize,
                 ReadClipboard = _options.ReadClipboard,

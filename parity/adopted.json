@@ -48,7 +48,8 @@
     { "wire": "session.companion.new", "upstream": "ae558e69" },
     { "wire": "session.collapse", "upstream": "ae558e69" },
     { "wire": "session.expand", "upstream": "ae558e69" },
-    { "wire": "session.companion.page", "upstream": "ae558e69" }
+    { "wire": "session.companion.page", "upstream": "ae558e69" },
+    { "wire": "session.companion.duplicate", "upstream": "ae558e69" }
   ],
   "args": [
     { "name": "items", "upstream": "6b6323ed" },
@@ -194,7 +195,8 @@
     { "wire": "edit_flagged_sessions", "upstream": "a2552826" },
     { "wire": "edit_focused_workspaces", "upstream": "a2552826" },
     { "wire": "toggle_overlay", "upstream": "7f450d17" },
-    { "wire": "new_companion", "upstream": "ae558e69" }
+    { "wire": "new_companion", "upstream": "ae558e69" },
+    { "wire": "duplicate_companion", "upstream": "ae558e69" }
   ],
   "keymapChords": [
     { "wire": "dashboard", "upstream": "eb29d556" }

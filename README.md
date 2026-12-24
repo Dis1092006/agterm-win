@@ -226,8 +226,8 @@ either default.
 | `toggle_search`        | ⌘F            | Alt+F            | `dashboard`                  | ⌘⇧D           | Ctrl+Shift+D         |
 | `toggle_sidebar`       | ⌃⌘S           | Alt+S            | `toggle_overlay`             | ⌘⇧J           | Ctrl+Shift+J         |
 
-Keyless actions (`rename_*`, `delete_*`, `duplicate_session`, `new_companion`, `clear_status`, `select_theme`,
-`toggle_flagged_view`, `focus_workspace`, `first_session`, `last_session`, `quit`) bind via `map` in
+Keyless actions (`rename_*`, `delete_*`, `duplicate_session`, `new_companion`, `duplicate_companion`, `clear_status`,
+`select_theme`, `toggle_flagged_view`, `focus_workspace`, `first_session`, `last_session`, `quit`) bind via `map` in
 `keymap.conf`. _Shadowed_: `cmd` and `ctrl` fold onto the same physical key, and the cmd
 interpretation wins — `⌃⌥↑↓` lose to `⌘⌥↑↓`; `map` them to free chords
 (e.g. `map ctrl+shift+down next_attention_session`). Both carry Alt, so the shell is unaffected.

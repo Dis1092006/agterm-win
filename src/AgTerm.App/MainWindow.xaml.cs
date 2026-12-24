@@ -1141,6 +1141,9 @@ public sealed partial class MainWindow : Window
 
         bool HasSelectedSession() => _selectedSessionId is not null;
 
+        var duplicateAsCompanion = new DuplicateAsCompanionCommand(
+            host.StoreCoordinator, host.Host.Actions, QueueFailureNotice);
+
         bool HasSelectedTerminal() => HasSelectedSession() && !_selection.IsPage;
 
         _commandRouter = new WindowCommandRouter(new Dictionary<BuiltinAction, WindowCommandHandler>
@@ -1174,6 +1177,11 @@ public sealed partial class MainWindow : Window
             [BuiltinAction.RenameSession] = Sync(HasSelectedSession, Sidebar.BeginRenameSelected),
             [BuiltinAction.DuplicateSession] = Sync(HasSelectedSession, sidebar.DuplicateActiveSession),
             [BuiltinAction.NewCompanion] = Sync(HasSelectedSession, sidebar.NewActiveCompanion),
+            [BuiltinAction.DuplicateCompanion] = Async(
+                HasSelectedTerminal,
+                () => _selection.SessionId is { } selectedSessionId
+                    ? duplicateAsCompanion.ExecuteAsync(selectedSessionId)
+                    : Task.CompletedTask),
             [BuiltinAction.CloseSession] = Async(
                 () => true,
                 () => new CloseSessionShortcut(host.StoreCoordinator, host.Host.Actions).ExecuteAsync(
@@ -1327,6 +1335,8 @@ public sealed partial class MainWindow : Window
             Sidebar.WorkspaceThemeRequested += workspaceId => ObserveTaskFault(
                 _paletteTransitions.RunAsync(() => OpenWorkspaceThemePaletteAsync(workspaceId)),
                 "Workspace theme palette failed to open");
+            Sidebar.DuplicateAsCompanionRequested += sessionId => ObserveTaskFault(
+                duplicateAsCompanion.ExecuteAsync(sessionId), "Duplicate as Companion failed");
             Sidebar.WorkspaceIconRequested += workspaceId => ObserveTaskFault(
                 _paletteTransitions.RunAsync(() => OpenWorkspaceIconPaletteAsync(workspaceId)),
                 "Workspace icon palette failed to open");

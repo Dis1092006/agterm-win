@@ -9,6 +9,8 @@ public sealed partial class ControlDispatcher
     {
         var args = request.Args;
         if (request.Cmd == Command.SessionCompanionPage) return DispatchCompanionPage(request);
+        if (request.Cmd == Command.SessionCompanionDuplicate)
+            return _actions.DuplicateAsCompanion(request.Target, args?.Window, select: args?.NoSelect != true);
         if (request.Cmd != Command.SessionCompanionNew)
             return _actions.SetSessionExpansion(request.Target, args?.Window, request.Cmd == Command.SessionExpand);
 

@@ -569,11 +569,13 @@ public sealed partial class AppStore
     /// = the auto basename). index null appends (default); set inserts at the clamped position,
     /// backing session.new --after/--before; a place inside another session's group moves past that
     /// group. An optional tint is set before the first save (session.new --tint). parentId makes the
-    /// session a companion, and content says what its row shows. Returns null if no workspace matches.</summary>
+    /// session a companion, and content says what its row shows. configure sets the rest before the session is shown,
+    /// because showing it starts its process. Returns null if no workspace matches.</summary>
     public Session? AddSession(Guid toWorkspace, string cwd, string? command = null,
                                string? name = null, bool wait = false, int? at = null, bool select = true,
                                SidebarTint? tint = null, Guid? parentId = null,
-                               SessionContent content = SessionContent.Terminal)
+                               SessionContent content = SessionContent.Terminal,
+                               Action<Session>? configure = null)
     {
         var wsIndex = Workspaces.FindIndex(w => w.Id == toWorkspace);
         if (wsIndex < 0) return null;
@@ -585,6 +587,7 @@ public sealed partial class AppStore
             Tint = tint,
             ParentId = parentId,
         };
+        configure?.Invoke(session);
         WatchPaneFocus(session);
         var siblings = Workspaces[wsIndex].Sessions;
         siblings.Insert(at is null && parentId is null

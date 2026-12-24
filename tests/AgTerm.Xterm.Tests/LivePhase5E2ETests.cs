@@ -50,6 +50,7 @@ public class Phase5ActionCoverageTests
         new(BuiltinAction.RenameSession, ActionDisposition.Implemented, ChordDisposition.Keyless, null, null, null),
         new(BuiltinAction.DuplicateSession, ActionDisposition.Implemented, ChordDisposition.Keyless, null, null, null),
         new(BuiltinAction.NewCompanion, ActionDisposition.Implemented, ChordDisposition.Keyless, null, null, null),
+        new(BuiltinAction.DuplicateCompanion, ActionDisposition.Implemented, ChordDisposition.Keyless, null, null, null),
         new(BuiltinAction.CloseSession, ActionDisposition.Implemented, ChordDisposition.Bound, "cmd+w", "opt+w", "alt+w"),
         new(BuiltinAction.ReopenRecent, ActionDisposition.Implemented, ChordDisposition.Bound, "cmd+shift+t", "cmd+shift+t", "ctrl+shift+t"),
         new(BuiltinAction.UndoClose, ActionDisposition.Implemented, ChordDisposition.Bound, "cmd+z", "opt+z", "alt+z"),
@@ -104,7 +105,7 @@ public class Phase5ActionCoverageTests
     [Fact]
     public void Coverage_table_contains_each_builtin_action_once_with_an_explicit_disposition()
     {
-        Assert.Equal(50, Coverage.Length);
+        Assert.Equal(51, Coverage.Length);
         Assert.Equal(Coverage.Length, Coverage.Select(row => row.Action).Distinct().Count());
         Assert.Equal(BuiltinActions.All, Coverage.Select(row => row.Action).ToArray());
         Assert.All(Coverage, row => Assert.Equal(ActionDisposition.Implemented, row.Disposition));

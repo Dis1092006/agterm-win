@@ -128,6 +128,7 @@ internal static class ConPtyNative
     [DllImport("kernel32.dll", SetLastError = true)]
     internal static extern int GetProcessId(IntPtr process);
 
+    internal const int ErrorAccessDenied = 5;
     internal const int ErrorMoreData = 234;
 
     internal const int JobObjectBasicProcessIdList = 3;
@@ -172,6 +173,8 @@ internal static class ConPtyNative
         IntPtr job, int infoClass, IntPtr info, int length, out int returnLength);
 
     internal const uint ProcessTerminate = 0x0001;
+    internal const uint ProcessVmRead = 0x0010;
+    internal const uint ProcessQueryInformation = 0x0400;
     internal const uint ProcessQueryLimitedInformation = 0x1000;
     internal const uint Synchronize = 0x00100000;
 
@@ -213,5 +216,134 @@ internal static class ConPtyNative
         var status = NtQueryInformationProcess(
             process, ProcessConsoleHostProcess, ref value, IntPtr.Size, out _);
         return status == 0 ? (long)value : null;
+    }
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryInformationProcess(
+        IntPtr process, int infoClass, IntPtr info, int length, out int returnLength);
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryInformationProcess(
+        IntPtr process, int infoClass, ref ProcessBasicInformation info, int length, out int returnLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool ReadProcessMemory(
+        IntPtr process, IntPtr address, byte[] buffer, nint size, out nint read);
+
+    [DllImport("shell32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr CommandLineToArgvW(string commandLine, out int count);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr memory);
+
+    private const int ProcessBasicInformationClass = 0;
+    private const int ProcessCommandLineInformation = 60;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessBasicInformation
+    {
+        public IntPtr ExitStatus;
+        public IntPtr PebBaseAddress;
+        public IntPtr AffinityMask;
+        public IntPtr BasePriority;
+        public IntPtr UniqueProcessId;
+        public IntPtr InheritedFromUniqueProcessId;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool K32EnumProcesses([Out] int[] pids, int size, out int needed);
+
+    /// <summary>The pids of all processes, or none when they cannot be listed.</summary>
+    internal static ReadOnlySpan<int> ListProcesses()
+    {
+        for (var pids = new int[2048]; ; pids = new int[pids.Length * 2])
+        {
+            if (!K32EnumProcesses(pids, pids.Length * sizeof(int), out var needed)) return [];
+            // a full buffer may have been too small
+            if (needed < pids.Length * sizeof(int)) return pids.AsSpan(0, needed / sizeof(int));
+        }
+    }
+
+    /// <summary>The pid of the process that created this one, or 0. That process may have ended and
+    /// its pid may belong to another one by now.</summary>
+    internal static int ParentProcessId(IntPtr process)
+    {
+        var info = new ProcessBasicInformation();
+        return NtQueryInformationProcess(
+            process, ProcessBasicInformationClass, ref info, Marshal.SizeOf<ProcessBasicInformation>(), out _) == 0
+            ? (int)info.InheritedFromUniqueProcessId
+            : 0;
+    }
+
+    /// <summary>The command line a process was created with, or null if it cannot be read.</summary>
+    internal static string? QueryCommandLine(IntPtr process)
+    {
+        NtQueryInformationProcess(process, ProcessCommandLineInformation, IntPtr.Zero, 0, out var length);
+        if (length <= 0) return null;
+        var buffer = Marshal.AllocHGlobal(length);
+        try
+        {
+            // a UNICODE_STRING (byte length, then the pointer at offset 8) with its text after it
+            return NtQueryInformationProcess(process, ProcessCommandLineInformation, buffer, length, out _) == 0
+                ? Marshal.PtrToStringUni(
+                    Marshal.ReadIntPtr(buffer, 8), (ushort)Marshal.ReadInt16(buffer) / sizeof(char))
+                : null;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    /// <summary>A command line split by the rules most programs use, or null.</summary>
+    internal static string[]? SplitCommandLine(string? commandLine)
+    {
+        // CommandLineToArgvW answers an empty line with the path of this process
+        if (string.IsNullOrWhiteSpace(commandLine)) return null;
+        var argv = CommandLineToArgvW(commandLine, out var count);
+        if (argv == IntPtr.Zero) return null;
+        try
+        {
+            return [.. Enumerable.Range(0, count)
+                .Select(i => Marshal.PtrToStringUni(Marshal.ReadIntPtr(argv, i * IntPtr.Size)) ?? "")];
+        }
+        finally
+        {
+            LocalFree(argv);
+        }
+    }
+
+    /// <summary>The current directory of another process, or null. Windows has no call for it, so it
+    /// is read from the process's PEB: ProcessParameters at 0x20, and in there the UNICODE_STRING of
+    /// CurrentDirectory at 0x38 (64-bit layout, the only one the app is built for).</summary>
+    internal static string? ReadCurrentDirectory(int processId)
+    {
+        var process = OpenProcess(ProcessQueryInformation | ProcessVmRead, false, processId);
+        if (process == IntPtr.Zero) return null;
+        try
+        {
+            var info = new ProcessBasicInformation();
+            if (NtQueryInformationProcess(
+                    process, ProcessBasicInformationClass, ref info,
+                    Marshal.SizeOf<ProcessBasicInformation>(), out _) != 0
+                || info.PebBaseAddress == IntPtr.Zero
+                || Read(info.PebBaseAddress + 0x20, IntPtr.Size) is not { } parameters
+                || Read((IntPtr)BitConverter.ToInt64(parameters) + 0x38, 16) is not { } text)
+                return null;
+            var length = BitConverter.ToUInt16(text);
+            if (length == 0 || Read((IntPtr)BitConverter.ToInt64(text, 8), length) is not { } path) return null;
+            return Path.TrimEndingDirectorySeparator(System.Text.Encoding.Unicode.GetString(path));
+        }
+        finally
+        {
+            CloseHandle(process);
+        }
+
+        byte[]? Read(IntPtr address, int size)
+        {
+            var buffer = new byte[size];
+            return ReadProcessMemory(process, address, buffer, size, out var read) && read == size ? buffer : null;
+        }
     }
 }

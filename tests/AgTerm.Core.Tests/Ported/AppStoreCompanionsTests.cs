@@ -3,8 +3,8 @@ using AgTerm.Core.Protocol;
 
 namespace AgTerm.Core.Tests.Ported;
 
-/// <summary>Ported from agtermCore AppStoreCompanionsTests.swift (remote and duplicate-as-companion
-/// cases left out: the port has none of them).</summary>
+/// <summary>Ported from agtermCore AppStoreCompanionsTests.swift (remote cases left out: the port
+/// has none of them).</summary>
 public class AppStoreCompanionsTests
 {
     private const double Grace = 60;
@@ -757,4 +757,114 @@ public class AppStoreCompanionsTests
         Assert.DoesNotContain(page.Id, realized);
         Assert.Equal([g.Parent.Id], g.Store.DashboardPaneCells([page.Id, g.Parent.Id]).Select(m => m.Session));
     }
+
+    private static DuplicateReplay.Plan ShellIn(string directory) => new(null, directory);
+
+    [Fact]
+    public void Duplicate_as_companion_copies_the_layout_and_runs_each_program_as_its_command()
+    {
+        var g = new CompanionGroup();
+
+        var copy = g.Store.DuplicateAsCompanion(g.First.Id, new(["htop", "-d", "5"], "/srv"), ShellIn("/var/log"),
+            SplitAxis.TopBottom, 0.3)!;
+
+        Assert.Equal(g.Parent.Id, copy.ParentId);
+        Assert.Equal([g.Parent.Id, g.First.Id, g.Second.Id, copy.Id, g.After.Id], g.Order);
+        Assert.Equal("/srv", copy.InitialCwd);
+        Assert.Equal("'htop' '-d' '5'", copy.InitialCommand);
+        Assert.False(copy.CommandWait);
+        Assert.True(copy.IsSplit);
+        Assert.Equal(SplitAxis.TopBottom, copy.SplitAxis);
+        Assert.Equal(0.3, copy.SplitRatio);
+        Assert.Equal("/var/log", copy.InitialSplitCwd);
+        Assert.Null(copy.SplitInitialCommand);
+        Assert.Equal(copy.Id, g.Store.SelectedSessionId);
+    }
+
+    [Fact]
+    public void Duplicate_as_companion_focuses_the_left_pane_of_the_copied_split()
+    {
+        var g = new CompanionGroup();
+        g.Store.SetSplitVisibility(g.First.Id, true);
+        Assert.True(g.First.SplitFocused);
+
+        var copy = g.Store.DuplicateAsCompanion(g.First.Id, ShellIn("/srv"), ShellIn("/var/log"))!;
+
+        Assert.True(copy.HasSplit);
+        Assert.False(copy.SplitFocused);
+    }
+
+    // a copied codex kept its parent's session id in argv and sent its replies into the parent's pane
+    [Fact]
+    public void Duplicate_as_companion_rebinds_the_sources_identities_in_both_panes()
+    {
+        var g = new CompanionGroup();
+        g.Store.SetSplitVisibility(g.First.Id, true);
+        g.First.Surface = new SpySurface { PaneToken = "aaaa1111" };
+        g.First.SplitSurface = new SpySurface { PaneToken = "bbbb2222" };
+        var source = Upper(g.First.Id);
+        var unrelated = Upper(Guid.NewGuid());
+        var mixed = source[..8].ToLowerInvariant() + source[8..];
+
+        var copy = g.Store.DuplicateAsCompanion(g.First.Id,
+            new(["codex", "-c", $"set.AGTERM_SESSION_ID=\"{source}\"", "--peer", "bbbb2222", "--window", unrelated], "/srv"),
+            new(["tool", "--pane=aaaa1111", $"--session={mixed}", source.ToLowerInvariant()], "/var/log"))!;
+
+        var left = copy.TakeInitialPaneToken(StatusPane.Left)!;
+        var right = copy.TakeInitialPaneToken(StatusPane.Right)!;
+        Assert.NotEqual(left, right);
+        Assert.Equal(CommandRestore.QuotedLine(
+            ["codex", "-c", $"set.AGTERM_SESSION_ID=\"{Upper(copy.Id)}\"", "--peer", right, "--window", unrelated]),
+            copy.InitialCommand);
+        Assert.Equal(CommandRestore.QuotedLine(
+            ["tool", $"--pane={left}", $"--session={Upper(copy.Id)}", Upper(copy.Id).ToLowerInvariant()]),
+            copy.SplitInitialCommand);
+        // a pane token names one spawned pane, so a pane that starts again gets a new one
+        Assert.Null(copy.TakeInitialPaneToken(StatusPane.Left));
+    }
+
+    [Fact]
+    public void Panes_swapped_before_they_start_take_their_tokens_along()
+    {
+        var g = new CompanionGroup();
+        g.Store.SetSplitVisibility(g.First.Id, true);
+        g.First.Surface = new SpySurface("aaaa1111");
+        g.First.SplitSurface = new SpySurface("bbbb2222");
+        var copy = g.Store.DuplicateAsCompanion(g.First.Id,
+            new(["tool", "aaaa1111"], "/srv"), new(["tool", "bbbb2222"], "/var/log"))!;
+        copy.Surface = new SpySurface();
+        copy.SplitSurface = new SpySurface();
+
+        Assert.Null(g.Store.SwapPanes(copy.Id));
+
+        Assert.Equal(CommandRestore.QuotedLine(["tool", copy.TakeInitialPaneToken(StatusPane.Left)!]), copy.InitialCommand);
+        Assert.Equal(CommandRestore.QuotedLine(["tool", copy.TakeInitialPaneToken(StatusPane.Right)!]), copy.SplitInitialCommand);
+    }
+
+    [Fact]
+    public void Duplicate_as_companion_saves_the_rebound_command()
+    {
+        var g = new CompanionGroup();
+
+        var copy = g.Store.DuplicateAsCompanion(g.Parent.Id, new(["codex", "--session", Upper(g.Parent.Id)], "/srv"), null,
+            select: false)!;
+
+        var saved = g.Store.Snapshot().Workspaces.SelectMany(w => w.Sessions).Single(s => s.Id == copy.Id);
+        Assert.Equal(CommandRestore.QuotedLine(["codex", "--session", Upper(copy.Id)]), saved.InitialCommand);
+        Assert.NotEqual(copy.Id, g.Store.SelectedSessionId);
+    }
+
+    [Fact]
+    public void Duplicate_as_companion_of_a_single_pane_makes_no_split()
+    {
+        var g = new CompanionGroup();
+
+        var copy = g.Store.DuplicateAsCompanion(g.Parent.Id, ShellIn("/srv"), null)!;
+
+        Assert.Null(copy.InitialCommand);
+        Assert.False(copy.HasSplit);
+        Assert.Null(g.Store.DuplicateAsCompanion(Guid.NewGuid(), ShellIn("/srv"), null));
+    }
+
+    private static string Upper(Guid id) => id.ToString("D").ToUpperInvariant();
 }

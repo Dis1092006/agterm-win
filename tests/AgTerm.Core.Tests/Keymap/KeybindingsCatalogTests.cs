@@ -9,7 +9,7 @@ public sealed class KeybindingsCatalogTests
     {
         var groups = KeybindingsCatalog.Create(AgTerm.Core.Keymap.Keymap.Empty);
         var rows = groups.SelectMany(group => group.Items).ToArray();
-        Assert.Equal(51, rows.Length);
+        Assert.Equal(52, rows.Length);
         foreach (var action in BuiltinActions.All)
             Assert.Single(rows, row => row.Id == action.WireName());
         var session = Assert.Single(rows, row => row.Id == "new_session");
@@ -84,6 +84,7 @@ public sealed class KeybindingsCatalogTests
     // upstream a2552826: the two membership editors, keyless; ae558e69: the companion action
     [Theory]
     [InlineData("new_companion", "New Companion", "Sessions")]
+    [InlineData("duplicate_companion", "Duplicate as Companion", "Sessions")]
     [InlineData("edit_flagged_sessions", "Edit Flagged Sessions…", "Sessions")]
     [InlineData("edit_focused_workspaces", "Edit Focused Workspaces…", "Workspaces")]
     public void Lists_the_keyless_actions_unbound(string id, string title, string group)

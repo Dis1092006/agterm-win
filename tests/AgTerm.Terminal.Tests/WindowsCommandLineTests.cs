@@ -90,4 +90,15 @@ public class WindowsCommandLineTests
     {
         Assert.Equal(expected, WindowsCommandLine.IsInertForShells(argv));
     }
+
+    // cmd takes the text after /c raw: \" is not a quote to it
+    [Theory]
+    [InlineData(new[] { @"C:\Windows\System32\cmd.exe", "/s", "/c", "\"C:\\a b\\t.cmd\" \"x\"" },
+        "C:\\Windows\\System32\\cmd.exe /s /c \"\"C:\\a b\\t.cmd\" \"x\"\"")]
+    [InlineData(new[] { "cmd", "/d", "/s", "/k", "echo \"hi\"" }, "cmd /d /s /k \"echo \"hi\"\"")]
+    [InlineData(new[] { "cmd", "/c", "echo \"hi\"" }, "cmd /c \"echo \\\"hi\\\"\"")]
+    [InlineData(new[] { "tool", "/s", "/c", "a \"b\"" }, "tool /s /c \"a \\\"b\\\"\"")]
+    [InlineData(new[] { "cmd", "/s", "/c", "echo", "hi" }, "cmd /s /c echo hi")]
+    public void ForCreation_gives_cmd_its_command_as_raw_text(string[] argv, string expected) =>
+        Assert.Equal(expected, WindowsCommandLine.ForCreation(argv));
 }

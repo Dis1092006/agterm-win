@@ -313,6 +313,8 @@ public sealed class SidebarRowViewModel : INotifyPropertyChanged
     public Visibility FocusPillVisibility =>
         IsWorkspace && _row.Focused ? Visibility.Visible : Visibility.Collapsed;
 
+    public bool IsPage => _row.IsPage;
+
     // session base icon: upstream's terminal / rectangle.split.2x1 / rectangle.split.1x2 by the split
     // and its axis, or list.bullet.rectangle for a page companion, filled when flagged (+.fill), drawn as Path so no icon-font gamble
     public string IconData => PathMarkup.OrEmpty(SidebarSessionIcon.PathData(_row.HasSplit, _row.SplitAxis, _row.IsPage));

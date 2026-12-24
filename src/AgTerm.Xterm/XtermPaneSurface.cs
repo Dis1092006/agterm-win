@@ -17,6 +17,10 @@ public sealed class XtermSurfaceOptions
 
     public string? Cwd { get; init; }
 
+    /// <summary>The spawn token of the pane; null = a new one. Set when the pane's program already
+    /// names it (a duplicate as companion).</summary>
+    public string? PaneToken { get; init; }
+
     /// <summary>Optional startup keystrokes injected after the child is spawned and cancellation
     /// is re-checked. Newlines are normalized to terminal Enter (CR) via KeystrokeText.</summary>
     public string? InitialInput { get; init; }
@@ -50,7 +54,7 @@ public sealed class XtermSurfaceOptions
 /// and blocks (bounded) — a timeout or a torn-down pane reports as "not realized" (false/null),
 /// which the arms map to the pinned wire errors, never a crash.
 /// </summary>
-public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurface, ICompletedExitCodeSurface, ILiveShutdownSurface, IScrollbackSurface, IPaneRoleMutableSurface, IDisposable
+public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurface, ICompletedExitCodeSurface, ILiveShutdownSurface, IScrollbackSurface, IPaneRoleMutableSurface, IForegroundSurface, IDisposable
 {
     private static readonly TimeSpan UiCallBudget = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ShutdownBudget = TimeSpan.FromSeconds(5);
@@ -95,6 +99,8 @@ public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurfa
         ? Pane.Exited.Result
         : null;
 
+    public PaneForeground? ReadForeground() => Pane.Pty.ReadForeground();
+
     internal bool IsPromotedToPrimaryPane => Volatile.Read(ref _promotedToPrimaryPane) != 0;
 
     /// <summary>What the child gets on top of the inherited environment, and what it loses first.
@@ -122,7 +128,7 @@ public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurfa
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var token = Guid.NewGuid().ToString("N");
+        var token = options.PaneToken ?? Guid.NewGuid().ToString("N");
         var (extraEnvironment, removeEnvironment) = SpawnEnvironment(options, token);
         TerminalPane? pane = null;
         XtermPaneSurface? surface = null;

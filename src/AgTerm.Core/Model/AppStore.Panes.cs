@@ -373,6 +373,8 @@ public sealed partial class AppStore
         (session.InitialCommand, session.SplitInitialCommand) =
             (session.SplitInitialCommand, session.InitialCommand);
         (session.CommandWait, session.SplitCommandWait) = (session.SplitCommandWait, session.CommandWait);
+        (session.InitialPaneToken, session.InitialSplitPaneToken) =
+            (session.InitialSplitPaneToken, session.InitialPaneToken);
         session.PaneBackgrounds = session.PaneBackgrounds with
         {
             Left = session.PaneBackgrounds.Right,

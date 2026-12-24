@@ -69,6 +69,10 @@ public sealed partial class SidebarView : UserControl
 
     public event Action<Guid>? WorkspaceIconRequested;
 
+    /// <summary>Duplicate as Companion was chosen. The window runs it, because it reads the panes' processes
+    /// and shows the reason of a refusal.</summary>
+    public event Action<Guid>? DuplicateAsCompanionRequested;
+
     /// <summary>The empty flagged view's "Add Sessions…" link. MainWindow runs edit_flagged_sessions.</summary>
     public event Action? EditFlaggedSessionsRequested;
 
@@ -640,6 +644,8 @@ public sealed partial class SidebarView : UserControl
             flyout.Items.Add(Item("Rename", () => BeginRename(row)));
             flyout.Items.Add(Item("Duplicate Session", () => _controller?.DuplicateSession(row.Id)));
             flyout.Items.Add(Item("New Companion", () => _controller?.NewCompanion(row.Id)));
+            if (!row.IsPage)
+                flyout.Items.Add(Item("Duplicate as Companion", () => DuplicateAsCompanionRequested?.Invoke(row.Id)));
         }
 
         var takers = _snapshot?.DropModel.MoveTargets(targets) ?? Array.Empty<Guid>();
