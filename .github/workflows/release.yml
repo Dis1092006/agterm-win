@@ -1,0 +1,147 @@
+name: Release
+
+# A pushed tag v<version> builds both zips, attests them and leaves a draft release for the owner to
+# publish. A pull request that touches the release files runs the same builds without the release.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'publish.proj'
+      - 'tools/get-release-version.ps1'
+      - 'tools/check-app-starts.ps1'
+      - 'tools/check-runtime-notices.ps1'
+      - 'licenses/**'
+      - 'THIRD-PARTY-NOTICES.md'
+      - 'MICROSOFT-TERMS.txt'
+      - 'docs/release-notes/**'
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            platform: x64
+            runner: windows-latest
+          - arch: arm64
+            platform: ARM64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Check the version
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            git merge-base --is-ancestor "$env:GITHUB_SHA" origin/main
+            if ($LASTEXITCODE -ne 0) { Write-Error "tag $env:GITHUB_REF_NAME is not on main"; exit 1 }
+            $version = ./tools/get-release-version.ps1 -Tag "$env:GITHUB_REF_NAME"
+          } else {
+            $version = ./tools/get-release-version.ps1
+          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      # the app hosts WebView2, and the runner image does not guarantee its runtime
+      - name: Ensure WebView2 Runtime
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $version = (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv
+          if ($version) { "WebView2 Runtime $version is installed"; exit 0 }
+          $setup = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup
+          Start-Process $setup -ArgumentList '/silent', '/install' -Wait
+          "WebView2 Runtime $((Get-ItemProperty $key).pv) installed"
+
+      - name: Publish
+        shell: pwsh
+        run: dotnet build "publish.proj" "-p:RunnablePlatform=${{ matrix.platform }}" "-p:RunnableOutDir=$env:RUNNER_TEMP\agterm-win"
+
+      - name: Check the runtime notices
+        shell: pwsh
+        run: ./tools/check-runtime-notices.ps1 -AppDir "$env:RUNNER_TEMP\agterm-win"
+
+      - name: Test the published agtermctl
+        shell: pwsh
+        run: |
+          $env:AGTERMCTL_PUBLISHED_EXE = "$env:RUNNER_TEMP\agterm-win\agtermctl.exe"
+          dotnet test "tests\AgTerm.E2E\AgTerm.E2E.csproj" -c Release --filter "FullyQualifiedName~PublishedCliTests"
+
+      - name: Start the app
+        shell: pwsh
+        run: ./tools/check-app-starts.ps1 -AppDir "$env:RUNNER_TEMP\agterm-win"
+
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path "$env:RUNNER_TEMP\agterm-win" -DestinationPath "agterm-win-${{ steps.version.outputs.version }}-${{ matrix.arch }}.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zip-${{ matrix.arch }}
+          path: agterm-win-${{ steps.version.outputs.version }}-${{ matrix.arch }}.zip
+          retention-days: 14
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      # first: a checkout empties a workspace that is not its repository yet
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: docs/release-notes
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: zip-*
+          merge-multiple: true
+
+      - name: Sums
+        run: sha256sum agterm-win-*.zip > SHA256SUMS.txt
+
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: agterm-win-*.zip
+
+      - name: Release notes
+        run: |
+          if [ ! -f "docs/release-notes/${GITHUB_REF_NAME}.md" ]; then
+            echo "no release notes: docs/release-notes/${GITHUB_REF_NAME}.md" >&2
+            exit 1
+          fi
+          cat "docs/release-notes/${GITHUB_REF_NAME}.md" > notes.md
+          echo >> notes.md
+          echo "Before using or redistributing the bundled Microsoft SDK files, read and agree to [the Microsoft component terms](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/MICROSOFT-TERMS.txt). If you do not agree, do not use or redistribute those files. These terms do not change the MIT license for agterm-win." >> notes.md
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --notes-file notes.md --title "agterm-win ${GITHUB_REF_NAME#v}" agterm-win-*.zip SHA256SUMS.txt
