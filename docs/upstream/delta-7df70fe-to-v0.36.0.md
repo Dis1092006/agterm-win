@@ -106,7 +106,7 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 - `sidebar.width` #512. Port: done.
 - The attention list (Ctrl+Shift+I) over all windows #596. Port: not done. The port lists the sessions of the current window.
 - Where a new session goes: at the end or after the current one, the setting `newSessionPlacement` #665. Port: done in agterm-win #152.
-- A click on a workspace row expands it: `workspaceRowClickExpands` #342. Port: done in agterm-win #152.
+- A click on a workspace row expands it: `workspaceRowClickExpands` #342. Port: done in agterm-win #152, off by default (upstream: on).
 - The window closed last stays frontmost, so the next launch opens it and not the first one #377. Port: done (upstream `8fe39334`).
 - Dock menu #284, New Window in it #319. Port: not applicable: Windows has no Dock.
 - Quick terminal as a floating panel with a global hotkey #441; its size as a percent of the screen, `quickTerminalSizePercent` #459. Port: done. The panel and the hotkey came in agterm-win #12 (upstream `f8679fde`), `quickTerminalSizePercent` in agterm-win #152. See PLATFORM-NOTES "Detached quick panel and global hotkey".

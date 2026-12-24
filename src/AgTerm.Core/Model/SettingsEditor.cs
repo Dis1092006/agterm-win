@@ -50,7 +50,7 @@ public sealed class SettingsEditor
         new("linkOpenMode", "General", "Open links in", SettingControl.Choice,
             Choices: [.. LinkOpenModes.All.Select(mode =>
                 new SettingChoice(mode == LinkOpenMode.Browser ? null : mode.RawValue(), mode.DisplayName()))]),
-        new("workspaceRowClickExpands", "General", "Click a workspace row to expand or collapse", SettingControl.Toggle, true),
+        new("workspaceRowClickExpands", "General", "Click a workspace row to expand or collapse", SettingControl.Toggle, false),
         new("newSessionDirectory", "General", "New sessions open in", SettingControl.Choice, "home",
             Choices: [new(null, "Default (Home)"), new("home", "Home"),
                 new("currentSession", "Current session"), new("custom", "Custom")]),

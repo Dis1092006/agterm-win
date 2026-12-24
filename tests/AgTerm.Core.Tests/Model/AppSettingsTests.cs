@@ -172,16 +172,17 @@ public class AppSettingsTests : IDisposable
         Assert.NotEqual(new AppSettings(), new AppSettings { NewSessionPlacement = "afterCurrent" });
     }
 
-    // upstream bc345ee3: workspaceRowClickExpands defaults to on
+    // upstream bc345ee3 has it on by default; the port folds on the first click, so on would leave a
+    // workspace without the double-click rename
     [Fact]
-    public void A_workspace_row_click_expands_unless_turned_off()
+    public void A_workspace_row_click_expands_only_when_turned_on()
     {
-        Assert.True(new AppSettings().EffectiveWorkspaceRowClickExpands);
+        Assert.False(new AppSettings().EffectiveWorkspaceRowClickExpands);
         var store = new SettingsStore(_dir);
-        store.Save(new AppSettings { WorkspaceRowClickExpands = false });
-        Assert.Contains("\"workspaceRowClickExpands\":false", File.ReadAllText(FilePath));
-        Assert.False(store.Load().EffectiveWorkspaceRowClickExpands);
-        Assert.NotEqual(new AppSettings(), new AppSettings { WorkspaceRowClickExpands = false });
+        store.Save(new AppSettings { WorkspaceRowClickExpands = true });
+        Assert.Contains("\"workspaceRowClickExpands\":true", File.ReadAllText(FilePath));
+        Assert.True(store.Load().EffectiveWorkspaceRowClickExpands);
+        Assert.NotEqual(new AppSettings(), new AppSettings { WorkspaceRowClickExpands = true });
     }
 
     // upstream 2683dbdc: a percent that is not one of the choices reads as the built-in size

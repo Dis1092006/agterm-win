@@ -88,7 +88,7 @@ public sealed record AppSettings
     /// <summary>The raw LinkOpenMode for a clicked web link; null means browser. Resolved by
     /// EffectiveLinkOpenMode.</summary>
     [JsonPropertyName("linkOpenMode")] public string? LinkOpenMode { get; init; }
-    /// <summary>Whether a click on a workspace row folds it; null means on. The chevron and the keyboard
+    /// <summary>Whether a click on a workspace row folds it; null means off (upstream: on). The chevron and the keyboard
     /// fold it either way.</summary>
     [JsonPropertyName("workspaceRowClickExpands")] public bool? WorkspaceRowClickExpands { get; init; }
     /// <summary>The quick terminal's share of its screen in percent; null means the built-in size. Resolved
@@ -148,7 +148,7 @@ public sealed record AppSettings
     /// <summary>Only the exact raw value "afterCurrent" moves new sessions from the end.</summary>
     [JsonIgnore] public bool NewSessionsGoAfterCurrent => NewSessionPlacement == "afterCurrent";
 
-    [JsonIgnore] public bool EffectiveWorkspaceRowClickExpands => WorkspaceRowClickExpands ?? true;
+    [JsonIgnore] public bool EffectiveWorkspaceRowClickExpands => WorkspaceRowClickExpands ?? false;
 
     /// <summary>The sizes the Settings picker offers, as upstream.</summary>
     public static IReadOnlyList<int> QuickTerminalSizePercentChoices { get; } = [40, 50, 60, 70, 80, 90];

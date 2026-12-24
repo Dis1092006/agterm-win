@@ -213,7 +213,7 @@ public sealed class SettingsEditorTests : IDisposable
     }
 
     [Fact]
-    public async Task The_workspace_row_click_toggle_is_on_by_default_and_stores_only_off()
+    public async Task The_workspace_row_click_toggle_is_off_by_default_and_stores_only_on()
     {
         var field = Assert.Single(SettingsEditor.Fields, field => field.Key == "workspaceRowClickExpands");
         Assert.Equal("General", field.Tab);
@@ -222,10 +222,10 @@ public sealed class SettingsEditorTests : IDisposable
         Assert.Equal(general.IndexOf("linkOpenMode") + 1, general.IndexOf("workspaceRowClickExpands"));
 
         var editor = new SettingsEditor(new SettingsCoordinator(Store));
-        Assert.True(editor.ToggleValue("workspaceRowClickExpands"));
-        await editor.SetToggleAsync("workspaceRowClickExpands", false);
-        Assert.False(Store.ReadStrict().Settings.EffectiveWorkspaceRowClickExpands);
+        Assert.False(editor.ToggleValue("workspaceRowClickExpands"));
         await editor.SetToggleAsync("workspaceRowClickExpands", true);
+        Assert.True(Store.ReadStrict().Settings.EffectiveWorkspaceRowClickExpands);
+        await editor.SetToggleAsync("workspaceRowClickExpands", false);
         Assert.False(JsonNode.Parse(File.ReadAllText(Store.FilePath))!.AsObject().ContainsKey("workspaceRowClickExpands"));
     }
 
