@@ -1,6 +1,8 @@
 # Third-party notices
 
-This repository contains material from the projects below. The first three are under the MIT License. The icon names at the end are under CC BY 4.0.
+The MIT license in `LICENSE` covers the original agterm-win code. The following components keep their own licenses. For the Microsoft SDK files in the release zip, see `MICROSOFT-TERMS.txt`.
+
+This repository contains material from the first four projects below. The first three are under the MIT License, and the icon names are under CC BY 4.0. The rest are libraries that a published build carries beside the exe; their license texts are in the `licenses` folder.
 
 ## agterm
 
@@ -109,3 +111,27 @@ The copyright/license for each individual theme belongs to the author of that th
 Source: https://github.com/MicrosoftDocs/windows-dev-docs, file `hub/apps/design/iconography/segoe-fluent-icons-font.md` on the `docs` branch. Copyright Microsoft. Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
 
 Used in this repository: the icon names and code points were extracted from that file into `src/AgTerm.Core/Icons/segoe-fluent-icons.tsv`. No other text or image of the file is included. `src/AgTerm.Core/Icons/SOURCE.md` names the commit and the regenerate command.
+
+## .NET runtime
+
+The .NET 10 runtime, published self-contained with the app. MIT License: `licenses\dotnet-runtime-LICENSE.txt`. Its third-party notices, copied from runtime 10.0.16: `licenses\dotnet-runtime-THIRD-PARTY-NOTICES.txt`. Those notices name two licenses without printing them: MsQuic (`msquic.dll` 2.5.12), MIT License: `licenses\msquic-LICENSE.txt`, and the Apache License 2.0: `licenses\Apache-2.0.txt`.
+
+## Windows App SDK
+
+Windows App SDK 2.7.2: the WinUI, Base, Foundation and InteractiveExperiences packages. Microsoft Software License Terms: `licenses\windows-app-sdk-license.txt`. Notices: `licenses\windows-app-sdk-winui-NOTICE.txt` and `licenses\windows-app-sdk-base-NOTICE.txt`. See also `MICROSOFT-TERMS.txt`.
+
+## Windows SDK projections
+
+`Microsoft.Windows.SDK.NET.dll` and `WinRT.Runtime.dll` from Microsoft.Windows.SDK.NET.Ref 10.0.26100.57. Microsoft Software License Terms for the Windows SDK: `licenses\windows-sdk-license.txt`. See also `MICROSOFT-TERMS.txt`.
+
+## WebView2
+
+Microsoft.Web.WebView2 1.0.3719.77: `Microsoft.Web.WebView2.Core.dll`, `Microsoft.Web.WebView2.Core.Projection.dll` and `WebView2Loader.dll`. BSD-style license: `licenses\webview2-LICENSE.txt`. Notices: `licenses\webview2-NOTICE.txt`.
+
+## Markdig
+
+Markdig 1.4.0 (`Markdig.dll`). BSD 2-Clause License: `licenses\markdig-LICENSE.txt`.
+
+## System.CommandLine
+
+System.CommandLine 2.0.10, compiled into `agtermctl.exe`. MIT License: `licenses\System.CommandLine-LICENSE.txt`.

@@ -23,7 +23,7 @@
 - The release notes are written by hand in `docs/release-notes/v<version>.md` and reviewed in the pull request that raises the version. The workflow appends the terms notice and does not generate a list of pull requests.
 - System requirements say only what was checked: Windows 11, x64. ARM64 is "starts in CI, not tested on a device". Windows 10 is not promised. README and CONTRIBUTING say the same.
 - Public texts call the app "a terminal for Windows", never "Windows terminal": Microsoft has a product of that name.
-- Version in this PR: 0.2.0.
+- Three pull requests: Tasks 1-2 (licenses), Task 3 (workflow), Task 4 (README, notes, version). The first two raise `<Version>` by one patch as every PR does; Task 4 sets `0.2.0`. The plan travels in the first PR and moves to `docs/plans/completed/` in the third.
 - Text in README follows the owner's English rules: short sentences, no em dashes.
 
 ## Review Focus
