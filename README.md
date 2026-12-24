@@ -4,9 +4,52 @@ An unofficial Windows port of [umputun/agterm](https://github.com/umputun/agterm
 
 This is not a fork. agterm is a native macOS app in Swift; this repository re-implements its design and its wire contract in .NET. It is not maintained by the agterm author: report Windows bugs and requests in [this repository's issues](https://github.com/Dis1092006/agterm-win/issues), not in umputun/agterm. Read [CONTRIBUTING.md](CONTRIBUTING.md) before you send a pull request.
 
-**Status:** used daily by the author. There are no binary releases yet: build it from source (see [Quick start](#quick-start)).
+**Status:** early release, used daily by the author. Download a build from [Releases](https://github.com/Dis1092006/agterm-win/releases), or build it from source (see [Build from source](#build-from-source)).
 
-## Quick start
+## Install
+
+You need Windows 11 on x64. The ARM64 build starts in CI, but it was not tested on an ARM64 device. Windows 10 is not tested.
+
+1. Open the latest release on the [Releases](https://github.com/Dis1092006/agterm-win/releases) page. Pick the zip by `$env:PROCESSOR_ARCHITECTURE` in PowerShell: `AMD64` takes `agterm-win-<version>-x64.zip`, `ARM64` takes `agterm-win-<version>-arm64.zip`.
+2. Extract the zip anywhere, for example into your user folder. It holds one folder, `agterm-win`. Keep its files together.
+3. Start `agterm-win\agterm-win.exe`. The build is not signed, so Windows shows "Windows protected your PC" on the first start. Click More info, then Run anyway. With Smart App Control on, Windows blocks the app and offers no way to allow it. Build it from source instead.
+
+Nothing needs to be set up in `~\.agterm-win`. The app creates it on first start.
+
+Set up your agents (Claude Code, Codex, Copilot CLI) before the next steps. Some installers skip an agent whose configuration folder is not there yet.
+
+Then open Menu (⌄) ▸ Help in the title bar and run:
+
+- Install Command Line Tool: adds `agtermctl` to your user PATH. New panes in agterm-win and shells started from the Start menu see it. A shell started from one that was already open keeps the old PATH.
+- Install Agent Skill: lets Claude Code, Codex and Copilot CLI drive the terminal (see [Agent skill](#agent-skill)).
+- Install Agent Status Hooks: the sidebar shows when Claude Code, Copilot CLI or Pi is working, waiting or done.
+
+To get agent sessions back after a restart, open Settings > General and turn on "Restore running commands on restart" and "Resume agent sessions after restart". The hint under the second setting shows which agents got the hooks and which ones will not resume. Agents with the hooks that start after that come back with the same session. For an agent you set up later, turn the setting off and on again, or restart agterm-win. [Agent sessions after a restart](#agent-sessions-after-a-restart) has the details for Codex.
+
+To hear about new versions, use Watch > Custom > Releases on this repository.
+
+To check the download, run `gh attestation verify "agterm-win-0.2.0-x64.zip" -R "Dis1092006/agterm-win"` with your file name. It shows that the zip was built by this repository's release workflow. Without `gh`, compare `(Get-FileHash "agterm-win-0.2.0-x64.zip").Hash` with the line for that file in `SHA256SUMS.txt` of the release.
+
+Before using or redistributing the bundled Microsoft SDK files, read and agree to [the Microsoft component terms](https://github.com/Dis1092006/agterm-win/blob/main/MICROSOFT-TERMS.txt). If you do not agree, do not use or redistribute those files. These terms do not change the MIT license for agterm-win.
+
+### Update
+
+1. Use Menu (⌄) ▸ Quit agterm-win in the title bar. It keeps every window for the next launch. Closing the windows one by one brings back only the one closed last.
+2. Delete the old `agterm-win` folder. Extracting over it can leave old files behind.
+3. Extract the new zip in the same place and start `agterm-win\agterm-win.exe`.
+
+The folder name stays the same in every version, so the PATH entry and the agent hooks keep working.
+
+### Uninstall
+
+First turn off Settings > General > "Resume agent sessions after restart": it removes the resume hooks it added to Claude Code, Codex and Copilot CLI. Then quit the app and delete the `agterm-win` folder. These stay behind until you remove them:
+
+- The `agterm-win` folder entry in your user `Path`, if you ran Install Command Line Tool. Remove it in Settings > System > About > Advanced system settings > Environment Variables.
+- The agent status hooks: the agterm-win entries in `~\.claude\settings.json`, `agterm-win-status.json` in the `hooks` folder of Copilot CLI (`~\.copilot\hooks`) and `agterm-status.ts` in `~\.pi\agent\extensions`.
+- The agent skill folders `~\.claude\skills\agterm`, `~\.codex\skills\agterm` and `~\.copilot\skills\agterm`.
+- `~\.agterm-win`: your sessions, settings and keymap.
+
+## Build from source
 
 You need:
 
@@ -21,19 +64,7 @@ dotnet build "publish.proj"
 & ".\artifacts\publish\agterm-win\release_x64\agterm-win.exe"
 ```
 
-The first command puts the app and `agtermctl.exe` into `artifacts\publish\agterm-win\release_x64\`. Keep the files of that folder together. Quit the app before you build again: a running app keeps its files locked. Use Menu (⌄) ▸ Quit agterm-win in the title bar: it keeps every window for the next launch. Closing the windows one by one brings back only the one closed last.
-
-Nothing needs to be set up in `~\.agterm-win`. The app creates it on first start.
-
-Set up your agents (Claude Code, Codex, Copilot CLI) before the next steps. Some installers skip an agent whose configuration folder is not there yet.
-
-Then open Menu (⌄) ▸ Help in the title bar and run:
-
-- Install Command Line Tool: adds `agtermctl` to your user PATH. New panes in agterm-win and shells started from the Start menu see it. A shell started from one that was already open keeps the old PATH.
-- Install Agent Skill: lets Claude Code, Codex and Copilot CLI drive the terminal (see [Agent skill](#agent-skill)).
-- Install Agent Status Hooks: the sidebar shows when Claude Code, Copilot CLI or Pi is working, waiting or done.
-
-To get agent sessions back after a restart, open Settings > General and turn on "Restore running commands on restart" and "Resume agent sessions after restart". The hint under the second setting shows which agents got the hooks and which ones will not resume. Agents with the hooks that start after that come back with the same session. For an agent you set up later, turn the setting off and on again, or restart agterm-win. [Agent sessions after a restart](#agent-sessions-after-a-restart) has the details for Codex.
+The first command puts the app and `agtermctl.exe` into `artifacts\publish\agterm-win\release_x64\`. Keep the files of that folder together. Quit the app before you build again: a running app keeps its files locked. Then set it up as in [Install](#install), from "Set up your agents".
 
 ## Parity policy (strict)
 
@@ -242,3 +273,5 @@ dashboard hotkeys are implemented in the live app.
 MIT, Copyright (c) 2026 Dmitry Samsonov ([Dis1092006](https://github.com/Dis1092006)). See [LICENSE](LICENSE).
 
 The repository includes material from agterm, xterm.js and iTerm2-Color-Schemes, all under the MIT License. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists what comes from where and holds their notices.
+
+Microsoft and Windows are trademarks of the Microsoft group of companies. Microsoft does not sponsor or endorse agterm-win.
