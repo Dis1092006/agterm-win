@@ -158,6 +158,49 @@ public class AppSettingsTests : IDisposable
         Assert.NotEqual(new AppSettings(), new AppSettings { LinkOpenMode = "overlay" });
     }
 
+    // upstream 9a0e14d9: newSessionPlacement defaults to the end and resolves tolerantly
+    [Fact]
+    public void New_sessions_go_to_the_end_unless_the_placement_is_after_current()
+    {
+        Assert.False(new AppSettings().NewSessionsGoAfterCurrent);
+        var store = new SettingsStore(_dir);
+        store.Save(new AppSettings { NewSessionPlacement = "afterCurrent" });
+        Assert.Contains("\"newSessionPlacement\":\"afterCurrent\"", File.ReadAllText(FilePath));
+        Assert.True(store.Load().NewSessionsGoAfterCurrent);
+        Assert.False(new AppSettings { NewSessionPlacement = "end" }.NewSessionsGoAfterCurrent);
+        Assert.False(new AppSettings { NewSessionPlacement = "aftercurrent" }.NewSessionsGoAfterCurrent);
+        Assert.NotEqual(new AppSettings(), new AppSettings { NewSessionPlacement = "afterCurrent" });
+    }
+
+    // upstream bc345ee3: workspaceRowClickExpands defaults to on
+    [Fact]
+    public void A_workspace_row_click_expands_unless_turned_off()
+    {
+        Assert.True(new AppSettings().EffectiveWorkspaceRowClickExpands);
+        var store = new SettingsStore(_dir);
+        store.Save(new AppSettings { WorkspaceRowClickExpands = false });
+        Assert.Contains("\"workspaceRowClickExpands\":false", File.ReadAllText(FilePath));
+        Assert.False(store.Load().EffectiveWorkspaceRowClickExpands);
+        Assert.NotEqual(new AppSettings(), new AppSettings { WorkspaceRowClickExpands = false });
+    }
+
+    // upstream 2683dbdc: a percent that is not one of the choices reads as the built-in size
+    [Fact]
+    public void The_quick_terminal_size_is_one_of_the_choices_or_the_default()
+    {
+        Assert.Null(new AppSettings().EffectiveQuickTerminalSizePercent);
+        var store = new SettingsStore(_dir);
+        store.Save(new AppSettings { QuickTerminalSizePercent = 70 });
+        Assert.Contains("\"quickTerminalSizePercent\":70", File.ReadAllText(FilePath));
+        Assert.Equal(70, store.Load().EffectiveQuickTerminalSizePercent);
+        Assert.Equal([40, 50, 60, 70, 80, 90], AppSettings.QuickTerminalSizePercentChoices);
+        Assert.All(AppSettings.QuickTerminalSizePercentChoices, percent =>
+            Assert.Equal(percent, new AppSettings { QuickTerminalSizePercent = percent }.EffectiveQuickTerminalSizePercent));
+        Assert.All([75, 400, 0, -40], percent =>
+            Assert.Null(new AppSettings { QuickTerminalSizePercent = percent }.EffectiveQuickTerminalSizePercent));
+        Assert.NotEqual(new AppSettings(), new AppSettings { QuickTerminalSizePercent = 70 });
+    }
+
     // upstream SettingsModel.setLinkOpenMode: the browser is stored as absent
     [Fact]
     public void Writing_the_browser_link_mode_removes_the_key()

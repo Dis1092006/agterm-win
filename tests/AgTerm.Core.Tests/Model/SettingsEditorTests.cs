@@ -192,6 +192,67 @@ public sealed class SettingsEditorTests : IDisposable
     }
 
     [Fact]
+    public async Task New_sessions_are_added_at_the_end_or_after_the_current_one()
+    {
+        var field = Assert.Single(SettingsEditor.Fields, field => field.Key == "newSessionPlacement");
+        Assert.Equal("General", field.Tab);
+        Assert.Equal("New sessions are added", field.Label);
+        Assert.Equal([null, "afterCurrent"], field.Choices!.Select(choice => choice.Value));
+        Assert.Equal(["At the end of the workspace", "After the current session"], field.Choices!.Select(choice => choice.Label));
+        var general = SettingsEditor.Fields.Where(field => field.Tab == "General").Select(field => field.Key).ToList();
+        Assert.Equal(general.IndexOf("newSessionCustomDirectory") + 1, general.IndexOf("newSessionPlacement"));
+
+        var editor = new SettingsEditor(new SettingsCoordinator(Store));
+        await editor.SetAsync("newSessionPlacement", "afterCurrent");
+        Assert.Equal("afterCurrent", editor.ChoiceValue("newSessionPlacement"));
+        await editor.SetAsync("newSessionPlacement", null);
+        Assert.False(JsonNode.Parse(File.ReadAllText(Store.FilePath))!.AsObject().ContainsKey("newSessionPlacement"));
+
+        File.WriteAllText(Store.FilePath, """{"newSessionPlacement":"end"}""");
+        Assert.Null(new SettingsEditor(new SettingsCoordinator(Store)).ChoiceValue("newSessionPlacement"));
+    }
+
+    [Fact]
+    public async Task The_workspace_row_click_toggle_is_on_by_default_and_stores_only_off()
+    {
+        var field = Assert.Single(SettingsEditor.Fields, field => field.Key == "workspaceRowClickExpands");
+        Assert.Equal("General", field.Tab);
+        Assert.Equal("Click a workspace row to expand or collapse", field.Label);
+        var general = SettingsEditor.Fields.Where(field => field.Tab == "General").Select(field => field.Key).ToList();
+        Assert.Equal(general.IndexOf("linkOpenMode") + 1, general.IndexOf("workspaceRowClickExpands"));
+
+        var editor = new SettingsEditor(new SettingsCoordinator(Store));
+        Assert.True(editor.ToggleValue("workspaceRowClickExpands"));
+        await editor.SetToggleAsync("workspaceRowClickExpands", false);
+        Assert.False(Store.ReadStrict().Settings.EffectiveWorkspaceRowClickExpands);
+        await editor.SetToggleAsync("workspaceRowClickExpands", true);
+        Assert.False(JsonNode.Parse(File.ReadAllText(Store.FilePath))!.AsObject().ContainsKey("workspaceRowClickExpands"));
+    }
+
+    [Fact]
+    public async Task The_quick_terminal_size_is_picked_as_a_label_and_stored_as_a_number()
+    {
+        var field = Assert.Single(SettingsEditor.Fields, field => field.Key == "quickTerminalSizePercent");
+        Assert.Equal("Interface", field.Tab);
+        Assert.Equal("Quick terminal size", field.Label);
+        Assert.Equal([null, "40", "50", "60", "70", "80", "90"], field.Choices!.Select(choice => choice.Value));
+        Assert.Equal(["Default", "40% of screen", "50% of screen", "60% of screen", "70% of screen", "80% of screen", "90% of screen"],
+                     field.Choices!.Select(choice => choice.Label));
+
+        var editor = new SettingsEditor(new SettingsCoordinator(Store));
+        Assert.Null(editor.ChoiceValue("quickTerminalSizePercent"));
+        await editor.SetAsync("quickTerminalSizePercent", "70");
+        Assert.Equal(70, JsonNode.Parse(File.ReadAllText(Store.FilePath))!["quickTerminalSizePercent"]!.GetValue<int>());
+        Assert.Equal("70", editor.ChoiceValue("quickTerminalSizePercent"));
+        await Assert.ThrowsAsync<ArgumentException>(() => editor.SetAsync("quickTerminalSizePercent", "75"));
+        await editor.SetAsync("quickTerminalSizePercent", null);
+        Assert.False(JsonNode.Parse(File.ReadAllText(Store.FilePath))!.AsObject().ContainsKey("quickTerminalSizePercent"));
+
+        File.WriteAllText(Store.FilePath, """{"quickTerminalSizePercent":75}""");
+        Assert.Null(new SettingsEditor(new SettingsCoordinator(Store)).ChoiceValue("quickTerminalSizePercent"));
+    }
+
+    [Fact]
     public async Task Resume_agent_sessions_sits_under_restore_running_commands_and_needs_it()
     {
         var field = Assert.Single(SettingsEditor.Fields, field => field.Key == "resumeAgentSessions");

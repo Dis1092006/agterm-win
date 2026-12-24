@@ -105,11 +105,11 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 - Flagged view layout: `sidebar.flagged-layout flat|tree|plain|toggle`, the setting `flaggedViewLayout` #621, #718. Port: done (B5a).
 - `sidebar.width` #512. Port: done.
 - The attention list (Ctrl+Shift+I) over all windows #596. Port: not done. The port lists the sessions of the current window.
-- Where a new session goes: at the end or after the current one, the setting `newSessionPlacement` #665. Port: not done.
-- A click on a workspace row expands it: `workspaceRowClickExpands` #342. Port: not done.
+- Where a new session goes: at the end or after the current one, the setting `newSessionPlacement` #665. Port: done in agterm-win #152.
+- A click on a workspace row expands it: `workspaceRowClickExpands` #342. Port: done in agterm-win #152.
 - The window closed last stays frontmost, so the next launch opens it and not the first one #377. Port: done (upstream `8fe39334`).
 - Dock menu #284, New Window in it #319. Port: not applicable: Windows has no Dock.
-- Quick terminal as a floating panel with a global hotkey #441; its size as a percent of the screen, `quickTerminalSizePercent` #459. Port: partly. The panel and the hotkey are done in agterm-win #12 (upstream `f8679fde`); `quickTerminalSizePercent` is not done. See PLATFORM-NOTES "Detached quick panel and global hotkey".
+- Quick terminal as a floating panel with a global hotkey #441; its size as a percent of the screen, `quickTerminalSizePercent` #459. Port: done. The panel and the hotkey came in agterm-win #12 (upstream `f8679fde`), `quickTerminalSizePercent` in agterm-win #152. See PLATFORM-NOTES "Detached quick panel and global hotkey".
 
 ## 7. Keymap
 
@@ -157,7 +157,7 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 - `Snapshot`: `focusedWorkspaceID` is replaced by `focusedWorkspaceIDs` and `focusEnabled`. Old `workspaces.json` files have to be migrated on read. Port: done in agterm-win A5.
 - `SessionSnapshot`, new fields: `paneIdentity`, `splitPaneIdentity`, `hasSplit`, `splitAxis`, `context`, `splitInitialCommand`, `splitCommandWait`, `paneBackgrounds`. Port: `context` done in agterm-win A3; the others not done.
 - An unknown value of an optional field in `workspaces.json` becomes nil instead of failing the whole snapshot #363. Port: done with focus as a set of workspaces (PLATFORM-NOTES).
-- `AppSettings`, new fields: `cursorBlink`, `cursorStyle`, `flaggedViewLayout`, `htmlOverlayZoom`, `interfaceFontSize`, `linkOpenMode`, `newSessionPlacement`, `quickTerminalSizePercent`, `restoreMode`, `shownInterfaceElements`, `statusReset`, `welcomeShown`, `workspaceRowClickExpands`. Port: partly: `flaggedViewLayout` (B5a), `statusReset` and `shownInterfaceElements` (B11a), and `linkOpenMode` are done.
+- `AppSettings`, new fields: `cursorBlink`, `cursorStyle`, `flaggedViewLayout`, `htmlOverlayZoom`, `interfaceFontSize`, `linkOpenMode`, `newSessionPlacement`, `quickTerminalSizePercent`, `restoreMode`, `shownInterfaceElements`, `statusReset`, `welcomeShown`, `workspaceRowClickExpands`. Port: partly: `flaggedViewLayout` (B5a), `statusReset` and `shownInterfaceElements` (B11a), `linkOpenMode`, `newSessionPlacement`, `quickTerminalSizePercent` and `workspaceRowClickExpands` are done.
 
 ## 12. Behavior changes in commands already implemented
 

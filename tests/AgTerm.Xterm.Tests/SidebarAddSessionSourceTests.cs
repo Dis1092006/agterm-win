@@ -41,6 +41,18 @@ public sealed class SidebarAddSessionSourceTests
             MethodBody(view, "private void OnRowTapped("), StringComparison.Ordinal);
     }
 
+    // with the row click off, the chevron's whole cell is the click target, not only the glyph's ink
+    [Fact]
+    public void A_tap_is_told_apart_by_the_chevron_cell_and_the_row_click_setting()
+    {
+        Assert.Contains("SidebarGesturePolicy.DecideTap(row.Kind, mode, OnWorkspaceChevron(e.OriginalSource),",
+            MethodBody(Source("SidebarView.xaml.cs"), "private void OnRowTapped("), StringComparison.Ordinal);
+        Assert.Contains("_settings.EffectiveWorkspaceRowClickExpands",
+            MethodBody(Source("SidebarView.xaml.cs"), "private void OnRowTapped("), StringComparison.Ordinal);
+        Assert.Contains("<Border Grid.Column=\"0\" Tag=\"workspace-chevron\" Background=\"Transparent\"",
+            Source("SidebarView.xaml"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_recycled_row_forgets_the_pointer()
     {

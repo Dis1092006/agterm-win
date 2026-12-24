@@ -331,8 +331,13 @@ public sealed class SidebarController : IDisposable
     public void NewSession(Guid workspaceId, string? cwd = null)
     {
         var settings = _settings();
-        Mutate(store => store.AddSession(workspaceId, cwd ?? NewSessionCwd(store, settings)));
+        Mutate(store => AddNewSession(store, workspaceId, cwd, settings));
     }
+
+    // an opened directory is appended whatever newSessionPlacement says, as upstream
+    private void AddNewSession(AppStore store, Guid workspaceId, string? cwd, AppSettings settings) =>
+        store.AddSession(workspaceId, cwd ?? NewSessionCwd(store, settings),
+            at: cwd is null && settings.NewSessionsGoAfterCurrent ? store.IndexAfterSelection(workspaceId) : null);
 
     // upstream AppActions.resolvedNewSessionCwd: the settings are read on the calling (UI) thread,
     // the active session's focused-pane cwd under the gate, before the new session exists
@@ -474,7 +479,7 @@ public sealed class SidebarController : IDisposable
         Mutate(store =>
         {
             if (store.CurrentWorkspaceId is { } workspace)
-                store.AddSession(workspace, cwd ?? NewSessionCwd(store, settings));
+                AddNewSession(store, workspace, cwd, settings);
         });
     }
 

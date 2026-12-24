@@ -64,6 +64,9 @@ public sealed record AppSettings
     [JsonPropertyName("rightClickPaste")] public bool? RightClickPaste { get; init; }
     [JsonPropertyName("newSessionDirectory")] public string? NewSessionDirectory { get; init; }
     [JsonPropertyName("newSessionCustomDirectory")] public string? NewSessionCustomDirectory { get; init; }
+    /// <summary>Where New Session puts the session in its workspace: "end" or "afterCurrent"; null means the
+    /// end. Resolved by NewSessionsGoAfterCurrent.</summary>
+    [JsonPropertyName("newSessionPlacement")] public string? NewSessionPlacement { get; init; }
     [JsonPropertyName("confirmCloseSession")] public bool? ConfirmCloseSession { get; init; }
     /// <summary>Whether the quit action asks first; null means on.</summary>
     [JsonPropertyName("confirmQuit")] public bool? ConfirmQuit { get; init; }
@@ -85,6 +88,12 @@ public sealed record AppSettings
     /// <summary>The raw LinkOpenMode for a clicked web link; null means browser. Resolved by
     /// EffectiveLinkOpenMode.</summary>
     [JsonPropertyName("linkOpenMode")] public string? LinkOpenMode { get; init; }
+    /// <summary>Whether a click on a workspace row folds it; null means on. The chevron and the keyboard
+    /// fold it either way.</summary>
+    [JsonPropertyName("workspaceRowClickExpands")] public bool? WorkspaceRowClickExpands { get; init; }
+    /// <summary>The quick terminal's share of its screen in percent; null means the built-in size. Resolved
+    /// by EffectiveQuickTerminalSizePercent.</summary>
+    [JsonPropertyName("quickTerminalSizePercent")] public int? QuickTerminalSizePercent { get; init; }
     /// <summary>The page zoom every HTML overlay shares; null means actual size. Resolved by
     /// EffectiveHtmlOverlayZoom; it has no Settings row, the font keys and commands over a page step it.</summary>
     [JsonPropertyName("htmlOverlayZoom"), JsonConverter(typeof(Protocol.FiniteDoubleConverter))]
@@ -135,6 +144,18 @@ public sealed record AppSettings
     /// <summary>The explicit linkOpenMode when it is a known raw value, else browser.</summary>
     [JsonIgnore] public Model.LinkOpenMode EffectiveLinkOpenMode =>
         LinkOpenModes.FromRaw(LinkOpenMode) ?? Model.LinkOpenMode.Browser;
+
+    /// <summary>Only the exact raw value "afterCurrent" moves new sessions from the end.</summary>
+    [JsonIgnore] public bool NewSessionsGoAfterCurrent => NewSessionPlacement == "afterCurrent";
+
+    [JsonIgnore] public bool EffectiveWorkspaceRowClickExpands => WorkspaceRowClickExpands ?? true;
+
+    /// <summary>The sizes the Settings picker offers, as upstream.</summary>
+    public static IReadOnlyList<int> QuickTerminalSizePercentChoices { get; } = [40, 50, 60, 70, 80, 90];
+
+    /// <summary>The explicit quickTerminalSizePercent when it is one of the choices, else null.</summary>
+    [JsonIgnore] public int? EffectiveQuickTerminalSizePercent =>
+        QuickTerminalSizePercent is { } percent && QuickTerminalSizePercentChoices.Contains(percent) ? percent : null;
 
     [JsonIgnore] public double EffectiveHtmlOverlayZoom => HtmlZoom.Resolve(HtmlOverlayZoom);
 
@@ -230,6 +251,9 @@ public sealed record AppSettings
         SessionInfoDisplay == other.SessionInfoDisplay &&
         FlaggedViewLayout == other.FlaggedViewLayout &&
         LinkOpenMode == other.LinkOpenMode &&
+        NewSessionPlacement == other.NewSessionPlacement &&
+        WorkspaceRowClickExpands == other.WorkspaceRowClickExpands &&
+        QuickTerminalSizePercent == other.QuickTerminalSizePercent &&
         HtmlOverlayZoom == other.HtmlOverlayZoom &&
         AttentionIncludesActive == other.AttentionIncludesActive &&
         ConfirmQuit == other.ConfirmQuit &&

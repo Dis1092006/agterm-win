@@ -370,17 +370,23 @@ public sealed partial class SidebarView : UserControl
         if (FromButton(e.OriginalSource)) return;
         if ((e.OriginalSource as FrameworkElement)?.DataContext is not SidebarRowViewModel row) return;
         var mode = _snapshot?.Mode ?? SidebarMode.Tree;
-        ExecuteRowAction(row, SidebarGesturePolicy.Decide(row.Kind, mode, SidebarPointerGesture.Tap));
+        ExecuteRowAction(row, SidebarGesturePolicy.DecideTap(row.Kind, mode, OnWorkspaceChevron(e.OriginalSource),
+            _settings.EffectiveWorkspaceRowClickExpands));
     }
 
     // whether a tap landed on a button inside the row rather than on the row itself
-    private static bool FromButton(object? source)
+    private static bool FromButton(object? source) => IsInside(source, node => node is ButtonBase);
+
+    private static bool OnWorkspaceChevron(object? source) =>
+        IsInside(source, node => node is FrameworkElement { Tag: "workspace-chevron" });
+
+    private static bool IsInside(object? source, Func<DependencyObject, bool> match)
     {
         for (var node = source as DependencyObject;
              node is not null and not ListViewItem;
              node = VisualTreeHelper.GetParent(node))
         {
-            if (node is ButtonBase) return true;
+            if (match(node)) return true;
         }
         return false;
     }

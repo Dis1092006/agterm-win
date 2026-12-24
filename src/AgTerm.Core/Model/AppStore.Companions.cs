@@ -203,6 +203,14 @@ public sealed partial class AppStore
         return slot;
     }
 
+    /// <summary>Where a new session goes to stand right after the selected one, or null (the end) when the
+    /// selection is not in that workspace (upstream newSessionInsertionIndex). AddSession moves the place
+    /// past the selected session's companions.</summary>
+    public int? IndexAfterSelection(Guid workspaceId) =>
+        SelectedSessionId is { } id && LocationOfSession(id) is { } at && Workspaces[at.WorkspaceIndex].Id == workspaceId
+            ? at.SessionIndex + 1
+            : null;
+
     internal static int InsertionIndex(Session session, int near, IReadOnlyList<Session> sessions)
     {
         var parent = session.ParentId is { } id ? IndexOfSession(id, sessions) : -1;

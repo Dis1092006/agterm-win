@@ -144,4 +144,25 @@ public sealed class QuickPanelPolicyTests
         Assert.Equal(new QuickPanelFrame(50, 25, 900, 450),
             QuickPanelGeometry.Frame(new(0, 0, 1000, 500), 2, false));
     }
+
+    // upstream 2683dbdc: a set percent replaces both the 90% share and the 1100x700 ceiling
+    [Fact]
+    public void A_size_percent_is_a_plain_share_of_the_work_area_at_any_dpi()
+    {
+        var area = new QuickPanelFrame(-2560, 0, 2560, 1400);
+        Assert.Equal(new QuickPanelFrame(-2176, 210, 1792, 980), QuickPanelGeometry.Frame(area, 1.5, false, 70));
+        Assert.Equal(new QuickPanelFrame(-2176, 210, 1792, 980), QuickPanelGeometry.Frame(area, 1, false, 70));
+        Assert.Equal(area, QuickPanelGeometry.Frame(area, 1.5, true, 70));
+    }
+
+    // QuickTerminalWindow is a WinUI type the test project does not compile. PositionPanel runs on every
+    // show, so a changed size applies at the next one
+    [Fact]
+    public void The_panel_is_framed_with_the_size_setting()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "AgTerm.slnx"))) root = root.Parent!;
+        var source = File.ReadAllText(Path.Combine(root.FullName, "src", "AgTerm.App", "QuickTerminalWindow.cs"));
+        Assert.Contains("_zoomed, Settings.EffectiveQuickTerminalSizePercent)", source, StringComparison.Ordinal);
+    }
 }
