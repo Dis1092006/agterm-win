@@ -19,6 +19,7 @@ public class WindowCommandRouterTests
         BuiltinAction.RenameSession,
         BuiltinAction.DuplicateSession,
         BuiltinAction.NewCompanion,
+        BuiltinAction.DuplicateCompanion,
         BuiltinAction.CloseSession,
         BuiltinAction.ReopenRecent,
         BuiltinAction.UndoClose,
@@ -63,19 +64,19 @@ public class WindowCommandRouterTests
     [Fact]
     public void ActionImplementations_covers_all_builtin_actions_with_correct_implemented_state()
     {
-        // --- all 50 distinct enum members ---
+        // --- all 51 distinct enum members ---
         var all = BuiltinActions.All;
-        Assert.Equal(50, all.Count);
-        Assert.Equal(50, all.Distinct().Count());
+        Assert.Equal(51, all.Count);
+        Assert.Equal(51, all.Distinct().Count());
 
-        // --- test data covers exactly those 50 members ---
+        // --- test data covers exactly those 51 members ---
         var expected = ImplementedActions.ToHashSet();
-        Assert.Equal(50, expected.Count);
+        Assert.Equal(51, expected.Count);
         Assert.Equal(expected, all.ToHashSet());
 
-        // --- ActionImplementations has exactly the 50 keys, each once ---
+        // --- ActionImplementations has exactly the 51 keys, each once ---
         var map = WindowCommandRouter.ActionImplementations;
-        Assert.Equal(50, map.Count);
+        Assert.Equal(51, map.Count);
         Assert.Equal(expected, map.Keys.ToHashSet());
 
         // --- each expected Implemented value matches ---

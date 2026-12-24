@@ -89,6 +89,12 @@ public sealed class SidebarRowNestingSourceTests
     {
         var view = Source("SidebarView.xaml.cs");
         Assert.Contains("Item(\"New Companion\", () => _controller?.NewCompanion(row.Id))", view, StringComparison.Ordinal);
+        Assert.Contains("if (!row.IsPage)\n                flyout.Items.Add(Item(\"Duplicate as Companion\", " +
+            "() => DuplicateAsCompanionRequested?.Invoke(row.Id)));", view.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        var window = Source("MainWindow.xaml.cs");
+        Assert.Contains("[BuiltinAction.DuplicateCompanion] = Async(\n                HasSelectedTerminal,",
+            window.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Contains("Sidebar.DuplicateAsCompanionRequested +=", window, StringComparison.Ordinal);
         Assert.Contains("DropModel.MoveTargets(targets)", view, StringComparison.Ordinal);
         Assert.Contains("point, _draggedSessions)", view, StringComparison.Ordinal);
     }

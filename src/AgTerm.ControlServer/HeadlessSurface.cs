@@ -70,7 +70,8 @@ public interface IFontSizeReportingSurface
 /// the quick-terminal slot are populated externally). Settable screen text / selection model what a
 /// real terminal would show; injected text and binding actions are recorded for assertions.
 /// </summary>
-public sealed class FakeSurface : IHeadlessSurface, IFontSizeReportingSurface, IPaneRoleMutableSurface
+public sealed class FakeSurface : IHeadlessSurface, IFontSizeReportingSurface, IPaneRoleMutableSurface,
+    IForegroundSurface
 {
     /// <summary>The stable spawn token (the shell's baked AGTERM_PANE_ID) used by the --pane-id
     /// resolution in session.status / session.restore. Null = a shell that exports none.</summary>
@@ -104,6 +105,11 @@ public sealed class FakeSurface : IHeadlessSurface, IFontSizeReportingSurface, I
     public string? SelectedText => Selection;
 
     public bool IsRealized => Realized;
+
+    /// <summary>What a duplicate finds in the pane; null = its processes cannot be read.</summary>
+    public PaneForeground? Foreground { get; set; } = new(["cmd.exe"], IsIdleShell: true, null, null);
+
+    public PaneForeground? ReadForeground() => Foreground;
 
     /// <summary>The pane's own font size the tree reports; null = unknown.</summary>
     public double? FontSize { get; set; }

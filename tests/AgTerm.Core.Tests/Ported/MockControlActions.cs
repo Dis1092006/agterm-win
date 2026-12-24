@@ -20,6 +20,7 @@ public sealed class MockControlActions : IControlActions
         public sealed record SessionDuplicate(string? Target, string? Window) : Call;
         public sealed record CompanionPage(string? Target, string? Window, ControlSessionOverlayOpenOptions Options) : Call;
         public sealed record CompanionNew(string? Target, CompanionOptions Options, string? Window) : Call;
+        public sealed record CompanionDuplicate(string? Target, string? Window, bool Select) : Call;
         public sealed record SessionExpansion(string? Target, string? Window, bool Expanded) : Call;
         public sealed record SessionSelect(string? Target, string? Window) : Call;
         public sealed record SessionGo(string? Window, SessionNavigation Direction) : Call;
@@ -372,6 +373,12 @@ public sealed class MockControlActions : IControlActions
     public ControlResponse CreateCompanion(string? target, CompanionOptions options, string? window)
     {
         Calls.Add(new Call.CompanionNew(target, options, window));
+        return new ControlResponse { Ok = true };
+    }
+
+    public ControlResponse DuplicateAsCompanion(string? target, string? window, bool select)
+    {
+        Calls.Add(new Call.CompanionDuplicate(target, window, select));
         return new ControlResponse { Ok = true };
     }
 

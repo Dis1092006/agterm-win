@@ -160,6 +160,36 @@ public sealed class LiveSplitE2ETests : IDisposable
         return await splitRealized.Task.WaitAsync(TimeSpan.FromSeconds(15));
     }
 
+    [Fact]
+    public async Task Duplicate_as_companion_copies_the_running_program_and_the_shell_beside_it()
+    {
+        WaitForText(">");
+        await EnableSplitAndWaitForRealizationAsync();
+        WaitForText(">", pane: "right");
+        var other = Directory.CreateDirectory(Path.Combine(_stateDir, "other dir")).FullName;
+        CtlOk("session", "type", "--pane", "left", "ping -n 60 127.0.0.1\n");
+        WaitForText("127.0.0.1:", pane: "left");
+        CtlOk("session", "type", "--pane", "right", $"cd \"{other}\"\n");
+        WaitForText(other + ">", pane: "right");
+        string sourceToken = "";
+        _host.Host.RunLocked(() => sourceToken = _host.Store.ActiveSession!.Surface!.PaneToken!);
+
+        using var result = JsonDocument.Parse(CtlOk("session", "duplicate", "--companion", "--json"));
+
+        var copy = Guid.Parse(result.RootElement.GetProperty("result").GetProperty("id").GetString()!);
+        WaitForText("127.0.0.1:", pane: "left");
+        WaitForText(other + ">", pane: "right");
+        _host.Host.RunLocked(() =>
+        {
+            var session = _host.Store.ActiveSession!;
+            Assert.Equal(copy, session.Id);
+            Assert.Equal(["ping.exe", "-n", "60", "127.0.0.1"],
+                AgTerm.Terminal.CommandTokenizer.Tokenize(session.InitialCommand!).Select(arg => Path.GetFileName(arg).ToLowerInvariant()));
+            Assert.Null(session.SplitInitialCommand);
+            Assert.NotEqual(sourceToken, session.Surface!.PaneToken);
+        });
+    }
+
     private async Task KeyInPaneAsync(string paneId, string key, string? code = null, bool ctrl = false, bool shift = false)
     {
         var page = await _page.Value;

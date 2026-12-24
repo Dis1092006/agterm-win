@@ -97,6 +97,38 @@ public class SessionCompanionsCommandTests
     }
 
     [Fact]
+    public void DuplicateWithCompanionSendsTheCompanionCommand()
+    {
+        CanonicalJson.AssertEqual(
+            new ControlRequest { Cmd = WireCommand.SessionCompanionDuplicate, Target = "active" },
+            Request("session", "duplicate", "--companion"));
+        CanonicalJson.AssertEqual(
+            new ControlRequest
+            {
+                Cmd = WireCommand.SessionCompanionDuplicate, Target = "p1",
+                Args = new ControlArgs { NoSelect = true, Window = "win" },
+            },
+            Request("session", "duplicate", "--target", "p1", "--companion", "--no-select", "--window", "win"));
+
+        var error = Record.Exception(() => Agtermctl.ParseAsRoot(["session", "duplicate", "--no-select"]));
+        Assert.NotNull(error);
+        Assert.Contains("--no-select needs --companion", Agtermctl.Message(error));
+    }
+
+    [Fact]
+    public void ADuplicateIsNamedTooOldOnlyWithCompanion()
+    {
+        var reply = new ControlResponse
+        {
+            Ok = false, Error = "invalid request: unknown command: session.companion.duplicate",
+        };
+
+        Assert.Equal("error: the running app is too old for companions",
+            Run(reply, "session", "duplicate", "--companion").Error.Trim());
+        Assert.Contains("unknown command", Run(reply, "session", "duplicate").Error);
+    }
+
+    [Fact]
     public void AnyOtherRefusalIsPrintedAsIs()
     {
         var run = Run(new ControlResponse { Ok = false, Error = "no session matching p1" },

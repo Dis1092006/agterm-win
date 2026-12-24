@@ -2223,6 +2223,7 @@ public sealed partial class LiveApplicationHost : IDisposable
         Command.SessionDuplicate
         or Command.SessionCompanionNew
         or Command.SessionCompanionPage
+        or Command.SessionCompanionDuplicate
         or Command.SessionCollapse
         or Command.SessionExpand
         or Command.KeymapRun

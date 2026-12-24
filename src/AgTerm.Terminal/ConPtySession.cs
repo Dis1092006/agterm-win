@@ -104,6 +104,30 @@ public sealed class ConPtySession : IDisposable
         return _descendants.TryOpenActiveAgent(paneConsoleHost);
     }
 
+    /// <summary>The program in the foreground of this pane, or null when the pane's own process has
+    /// ended.</summary>
+    public PaneForeground? ReadForeground()
+    {
+        int root;
+        IntPtr handle;
+        lock (_processGate)
+        {
+            if (_processClosed || Volatile.Read(ref _consoleClosed) != 0) return null;
+            root = ConPtyNative.GetProcessId(_process);
+            // opened while _process keeps the pid from being reused
+            handle = PaneConsole.OpenForRead(root);
+        }
+        if (handle == IntPtr.Zero) return null;
+        try
+        {
+            return PaneConsole.ReadForeground(root, handle);
+        }
+        finally
+        {
+            ConPtyNative.CloseHandle(handle);
+        }
+    }
+
     /// <summary>Task that completes with the child's exit code.</summary>
     public Task<int> Exited => _exited.Task;
 
@@ -118,7 +142,7 @@ public sealed class ConPtySession : IDisposable
 
     public static ConPtySession Start(ConPtyStartInfo info)
     {
-        var commandLine = info.CommandLine ?? WindowsCommandLine.FromArgv(info.Argv);
+        var commandLine = info.CommandLine ?? WindowsCommandLine.ForCreation(info.Argv);
 
         if (!ConPtyNative.CreatePipe(out var ptyInputRead, out var ourInputWrite, IntPtr.Zero, 0))
             throw new Win32Exception();

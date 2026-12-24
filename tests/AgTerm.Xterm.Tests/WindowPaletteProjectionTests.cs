@@ -441,7 +441,7 @@ public sealed class WindowPaletteProjectionTests
         }
         Assert.Null(WindowPaletteProjection.ParseInstallerCommand(BuiltinAction.ToggleSplit.WireName()));
         Assert.Null(WindowPaletteProjection.ParseInstallerCommand("app:something-else"));
-        Assert.Equal(50, BuiltinActions.All.Count);
+        Assert.Equal(51, BuiltinActions.All.Count);
     }
 
     [Fact]

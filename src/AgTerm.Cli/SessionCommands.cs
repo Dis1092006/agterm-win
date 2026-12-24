@@ -261,20 +261,30 @@ internal static class SessionCommands
         return cmd;
     }
 
-    /// <summary>No options: the target session names both the destination workspace and the cwd, so a
-    /// duplicate is fully described by `--target` (the GUI half is the sidebar row's "Duplicate").</summary>
+    /// <summary>The target session names both the destination workspace and the cwd, so a plain duplicate
+    /// is fully described by `--target` (the GUI half is the sidebar row's "Duplicate").</summary>
     internal sealed class Duplicate : IRequestCommand
     {
         public required TargetOptions Target { get; init; }
+        public bool Companion { get; init; }
+        public bool NoSelect { get; init; }
         public required ClientOptions Client { get; init; }
         public IConnectionOptions Options => Client;
         public bool EchoesResultId => true;
 
+        public void Validate()
+        {
+            if (NoSelect && !Companion) throw new CliValidationException("--no-select needs --companion");
+        }
+
+        public int Execute(CliEnvironment env) =>
+            Companion ? CompanionRequest.Run(env, Options, MakeRequest()) : this.DefaultRun(env);
+
         public ControlRequest MakeRequest() => new()
         {
-            Cmd = WireCommand.SessionDuplicate,
+            Cmd = Companion ? WireCommand.SessionCompanionDuplicate : WireCommand.SessionDuplicate,
             Target = Target.Target,
-            Args = Client.WithWindow(),
+            Args = NoSelect ? Client.WithWindow(new ControlArgs { NoSelect = true }) : Client.WithWindow(),
         };
     }
 
@@ -282,13 +292,25 @@ internal static class SessionCommands
     {
         var cmd = new System.CommandLine.Command("duplicate",
             "Duplicate a session: a fresh shell in its directory, placed right after it.");
+        var companion = new Option<bool>("--companion")
+        {
+            Description = "Create a companion copying the session's split layout and starting another copy of each pane's program.",
+        };
+        var noSelect = new Option<bool>("--no-select")
+        {
+            Description = "With --companion: create it without selecting or focusing it.",
+        };
         var target = new TargetOptions.Binder();
         var options = new ClientOptions.Binder();
         target.AddTo(cmd);
+        cmd.Options.Add(companion);
+        cmd.Options.Add(noSelect);
         options.AddTo(cmd);
         bindings.Register(cmd, result => new Duplicate
         {
             Target = target.Read(result),
+            Companion = result.GetValue(companion),
+            NoSelect = result.GetValue(noSelect),
             Client = options.Read(result),
         });
         return cmd;

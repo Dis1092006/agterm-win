@@ -67,6 +67,17 @@ public class ControlDispatcherCompanionsTests
     }
 
     [Fact]
+    public async Task CompanionDuplicateRoutesTheWindowAndTheSelection()
+    {
+        var plain = await Dispatch(Command.SessionCompanionDuplicate, "p1", null);
+        var background = await Dispatch(Command.SessionCompanionDuplicate, "p1",
+            new ControlArgs { NoSelect = true, Window = "win" });
+
+        Assert.Equal([new MockControlActions.Call.CompanionDuplicate("p1", null, Select: true)], plain.Calls);
+        Assert.Equal([new MockControlActions.Call.CompanionDuplicate("p1", "win", Select: false)], background.Calls);
+    }
+
+    [Fact]
     public async Task CollapseAndExpandRouteToTheSession()
     {
         var collapse = await Dispatch(Command.SessionCollapse, "p1", new ControlArgs { Window = "win" });
@@ -79,6 +90,7 @@ public class ControlDispatcherCompanionsTests
     [Theory]
     [InlineData("session.companion.new", Command.SessionCompanionNew)]
     [InlineData("session.companion.page", Command.SessionCompanionPage)]
+    [InlineData("session.companion.duplicate", Command.SessionCompanionDuplicate)]
     [InlineData("session.collapse", Command.SessionCollapse)]
     [InlineData("session.expand", Command.SessionExpand)]
     public void TheCommandsDecodeFromTheirWireNames(string wire, Command expected) =>

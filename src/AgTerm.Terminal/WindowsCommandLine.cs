@@ -34,6 +34,21 @@ public static class WindowsCommandLine
     public static IReadOnlyList<string> CmdShellArgv(string comspec, string command) =>
         [comspec, "/s", "/c", command];
 
+    /// <summary>The CreateProcessW line for a new pane. The argv of <see cref="CmdShellArgv"/>, with other
+    /// switches in front of /s and with /k as well, gets the raw form; any other argv is
+    /// <see cref="FromArgv"/>.</summary>
+    public static string ForCreation(IReadOnlyList<string> argv)
+    {
+        var mode = argv.Count - 2;
+        if (mode < 2 || ShellIntegration.Identify(argv[0]) != ShellKind.Cmd
+            || !(IsSwitch(mode, "/c") || IsSwitch(mode, "/k")) || !IsSwitch(mode - 1, "/s")
+            || argv.Take(mode).Skip(1).Any(arg => !arg.StartsWith('/')))
+            return FromArgv(argv);
+        return FromArgv([.. argv.Take(mode + 1)]) + " \"" + argv[^1] + "\"";
+
+        bool IsSwitch(int index, string name) => argv[index].Equals(name, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>FromArgv quotes for CreateProcess only. A line typed into pwsh or cmd is parsed by that
     /// shell as well, and pwsh treats more than the ASCII punctuation as syntax (curly quotes close a
     /// string), so an allowlist is the only safe form: letters, digits and a few path characters.</summary>

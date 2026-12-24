@@ -657,6 +657,47 @@ public sealed partial class HeadlessControlActions : IControlActions
         });
     }
 
+    public ControlResponse DuplicateAsCompanion(string? target, string? window, bool select) =>
+        ResolveSession(target, window, (store, id) => DuplicateAsCompanion(store, id, select));
+
+    /// <summary>Plans every pane before it creates anything, so one refused pane leaves the tree as it was.</summary>
+    private static ControlResponse DuplicateAsCompanion(AppStore store, Guid id, bool select)
+    {
+        if (store.SessionWithId(id) is not { } source) return Err("no such session");
+        if (source.Content != SessionContent.Terminal) return Err("a page companion has no terminal to duplicate");
+        // the program over the panes is what the user sees; a copy of the covered shell would be a surprise
+        if (source.ProgramOverlayVisible) return Err("a program overlay covers the session; nothing was created");
+
+        var left = Plan(source.Surface, CommandContext.Pane.Left, OverlayPane.Left);
+        if (left.Refusal is { } refusal) return Err(refusal);
+        DuplicateReplay.Plan? right = null;
+        if (source.HasSplit)
+        {
+            var split = Plan(source.SplitSurface, CommandContext.Pane.Right, OverlayPane.Right);
+            if (split.Refusal is { } splitRefusal) return Err(splitRefusal);
+            right = split.Plan;
+        }
+        if (store.DuplicateAsCompanion(id, left.Plan!, right, source.SplitAxis, source.SplitRatio, select)
+            is not { ParentId: { } parentId } copy)
+            return Err("could not create companion");
+        return new ControlResponse
+        {
+            Ok = true,
+            Result = new ControlResult { Id = Uuid(copy.Id), Parent = Uuid(parentId) },
+        };
+
+        DuplicateReplay.Outcome Plan(ITerminalSurface? surface, CommandContext.Pane pane, OverlayPane slot)
+        {
+            var name = pane == CommandContext.Pane.Left ? "left" : "right";
+            if (source.PaneOverlay(slot) is { Html: null, Hidden: false })
+                return new(null, $"{name} pane is covered by a program overlay; nothing was created");
+            if (surface is not IRealizableSurface { IsRealized: true })
+                return new(null, $"{name} pane is not realized; nothing was created");
+            return DuplicateReplay.Resolve((surface as IForegroundSurface)?.ReadForeground(), name,
+                source.CwdFor(pane), File.Exists, Directory.Exists);
+        }
+    }
+
     public ControlResponse CreatePageCompanion(string? target, string? window, ControlSessionOverlayOpenOptions options)
     {
         return ResolveSession(target, window, (store, id) =>

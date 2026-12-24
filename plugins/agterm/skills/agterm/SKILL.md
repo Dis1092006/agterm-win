@@ -15,7 +15,7 @@ description: >
 when_to_use: >
   Trigger on: agterm, agterm-win, agtermctl, agterm control socket, session.new, session.close, session.type,
   session.split, session.split.close, session.swap, session.scratch, session.focus, session.resize, surface.zoom, surface.cursor, dashboard, session.go, session.copy, session.paste, session.selectall, session.text, session.search, session.status,
-  session.flag, session.context, session.info, show status or activity under a session in the sidebar, session.tint, session.seen, session.reveal, session.duplicate, session.companion.new, companion session, keep a program next to a session, session.companion.page, page companion, keep a web page next to a session, session.collapse, session.expand, session.background, session.overlay, workspace.new, workspace.select, workspace.go, workspace.move, workspace.focus, workspace.filter, workspace.flag, flag every session in a workspace, workspace.tint, tint a session or workspace row a color, window.new, window.list,
+  session.flag, session.context, session.info, show status or activity under a session in the sidebar, session.tint, session.seen, session.reveal, session.duplicate, session.companion.duplicate, duplicate as companion, session.companion.new, companion session, keep a program next to a session, session.companion.page, page companion, keep a web page next to a session, session.collapse, session.expand, session.background, session.overlay, workspace.new, workspace.select, workspace.go, workspace.move, workspace.focus, workspace.filter, workspace.flag, flag every session in a workspace, workspace.tint, tint a session or workspace row a color, window.new, window.list,
   window.select, window.go, window.resize, window.move, window.zoom, window.fullscreen, window.minimize, quick terminal, sidebar, sidebar.mode, sidebar.flagged-layout, flagged view layout, sidebar.expand, sidebar.collapse, sidebar.width, version, flagged, notify, font.inc, keymap.reload, keymap.list, keymap.run, config.reload,
   theme.set, theme.list, events, events.read, event subscription, pane.focused, app.launched, session wait, wait for session status,
   recent.list, recent.open, recent.clear, recently closed sessions, reopen closed session, clipboard set, select theme, edit keymap,
@@ -84,7 +84,7 @@ invoke it by absolute path.
 - Most commands make one request per invocation. A blocking `pick`, `ask` or `overlay open --block`
   polls for the result, and `events` polls with a fresh connection for each request. Mutating commands
   return the affected/new id; batch session mutations return the number actually changed. Create
-  commands (`session new`, `session new --parent`, `session duplicate`, `workspace new`, `window new`) print the new id.
+  commands (`session new`, `session new --parent`, `session duplicate [--companion]`, `workspace new`, `window new`) print the new id.
 
 ## PowerShell
 
@@ -311,6 +311,9 @@ omitted when expanded).
   directory; it refuses `--workspace`/`--workspace-name`/`--create-workspace`/`--after`/`--before`. Moving or
   closing the parent takes its companions along, and one undo restores the group. Read it back as the tree
   node's `parent`. To keep an HTML page there instead of a program, use `overlay open --companion` (below).
+- `duplicate --companion [--target] [--no-select]` — create a companion with the target's split layout and
+  start another copy of the program that runs in each pane. A pane with a shell at its prompt gets a plain
+  shell. When one pane cannot be copied, the error names it and nothing is created. Returns the new id.
 - `collapse` / `expand` `[--target]` — fold or unfold a parent's companions (`collapsed` in `tree`). A folded
   parent's row shows a marker while a hidden companion is blocked, completed or has unseen notifications.
 - `duplicate [--target]` — create a fresh session (a plain login shell) in the target's workspace, right

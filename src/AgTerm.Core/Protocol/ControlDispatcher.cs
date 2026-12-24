@@ -36,7 +36,8 @@ public sealed partial class ControlDispatcher
                 return DispatchSessionCommand(request);
             case Command.SessionTint or Command.WorkspaceTint:
                 return DispatchTint(request);
-            case Command.SessionCompanionNew or Command.SessionCompanionPage or Command.SessionCollapse or Command.SessionExpand:
+            case Command.SessionCompanionNew or Command.SessionCompanionPage or Command.SessionCompanionDuplicate
+                or Command.SessionCollapse or Command.SessionExpand:
                 return DispatchCompanionCommand(request);
             case Command.SessionSplit or Command.SessionSplitClose or Command.SessionSwap or Command.SessionScratch or Command.SessionFocus
                 or Command.SessionResize or Command.SurfaceZoom or Command.SurfaceCursor or Command.SessionType

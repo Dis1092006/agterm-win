@@ -382,7 +382,7 @@ internal sealed class PaneDescendants
         }
     }
 
-    private static string? QueryImagePath(IntPtr process)
+    internal static string? QueryImagePath(IntPtr process)
     {
         var name = new char[32768];
         var size = name.Length;
