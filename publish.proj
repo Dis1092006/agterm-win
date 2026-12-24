@@ -74,6 +74,12 @@
 
     <!-- MIT asks for the notices in every copy, and this directory is the copy people take. -->
     <Copy SourceFiles="$(MSBuildThisFileDirectory)LICENSE;$(MSBuildThisFileDirectory)THIRD-PARTY-NOTICES.md" DestinationFolder="$(_OutDir)" />
+    <!-- The Microsoft SDK licenses ask that every copy keeps their terms and notices. -->
+    <ItemGroup>
+      <_LicenseFile Include="$(MSBuildThisFileDirectory)licenses\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_LicenseFile)" DestinationFolder="$(_OutDir)\licenses" />
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)MICROSOFT-TERMS.txt" DestinationFolder="$(_OutDir)" />
 
     <ItemGroup>
       <_Published Include="$(_OutDir)\*" />

@@ -15,3 +15,6 @@ src/AgTerm.Xterm/Themes/** -text
 plugins/** text eol=lf
 # upstream's markdown renderer and stylesheet, byte for byte, like the themes
 src/AgTerm.Xterm/Markdown/** -text
+# license texts copied from the packages, byte for byte: RuntimeLicenseTests compares them with the
+# restored packages, and a CRLF rewrite on checkout would make them differ
+licenses/** -text

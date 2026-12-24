@@ -23,6 +23,10 @@ public sealed class DistributionNoticeTests
         Assert.Contains(
             "Copy-Item LICENSE, THIRD-PARTY-NOTICES.md \"artifacts\\publish\\agtermctl\\${{ matrix.rid }}\"",
             workflow, StringComparison.Ordinal);
+        // the notices point to licenses\ for the libraries compiled into agtermctl.exe
+        Assert.Contains(
+            "Copy-Item licenses -Recurse \"artifacts\\publish\\agtermctl\\${{ matrix.rid }}\\licenses\"",
+            workflow, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -33,6 +37,53 @@ public sealed class DistributionNoticeTests
 
         Assert.Equal(3, notices.Split("Permission is hereby granted, free of charge").Length - 1);
         Assert.DoesNotContain("src/AgTerm.Xterm/Themes/LICENSE", notices, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Publish_copies_the_licenses_and_the_microsoft_terms()
+    {
+        var publish = Source("publish.proj");
+
+        Assert.Contains(
+            "<Copy SourceFiles=\"@(_LicenseFile)\" DestinationFolder=\"$(_OutDir)\\licenses\" />",
+            publish, StringComparison.Ordinal);
+        Assert.Contains("<_LicenseFile Include=\"$(MSBuildThisFileDirectory)licenses\\*\" />", publish, StringComparison.Ordinal);
+        Assert.Contains(
+            "<Copy SourceFiles=\"$(MSBuildThisFileDirectory)MICROSOFT-TERMS.txt\" DestinationFolder=\"$(_OutDir)\" />",
+            publish, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Third_party_notices_point_to_every_license_file()
+    {
+        var notices = Source("THIRD-PARTY-NOTICES.md");
+        string[] sections =
+        [
+            "## .NET runtime", "## Windows App SDK", "## Windows SDK projections", "## WebView2", "## Markdig", "## System.CommandLine",
+        ];
+
+        Assert.All(sections, section => Assert.Contains(section, notices, StringComparison.Ordinal));
+        var files = Directory.GetFiles(Path.Combine(FindRepoRoot(), "licenses")).Select(Path.GetFileName).ToArray();
+        Assert.Equal(12, files.Length);
+        Assert.All(files, file => Assert.Contains($"`licenses\\{file}`", notices, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Microsoft_terms_name_both_sdk_licenses()
+    {
+        var terms = Source("MICROSOFT-TERMS.txt");
+
+        foreach (var license in new[] { "windows-app-sdk-license.txt", "windows-sdk-license.txt" })
+        {
+            Assert.Contains($"licenses\\{license}", terms, StringComparison.Ordinal);
+            Assert.True(File.Exists(Path.Combine(FindRepoRoot(), "licenses", license)), license);
+        }
+    }
+
+    [Fact]
+    public void The_executables_carry_the_copyright()
+    {
+        Assert.Contains("<Copyright>Copyright (c) 2026 Dmitry Samsonov</Copyright>", Source("Directory.Build.props"), StringComparison.Ordinal);
     }
 
     private static string Source(params string[] parts) =>
