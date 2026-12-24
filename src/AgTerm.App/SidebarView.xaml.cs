@@ -448,6 +448,8 @@ public sealed partial class SidebarView : UserControl
 
     private void OnListKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        // the name box sits inside the row: a space typed there must not fold the workspace
+        if (e.OriginalSource is TextBox) return;
         var gesture = e.Key switch
         {
             VirtualKey.Enter => SidebarKeyboardGesture.Enter,

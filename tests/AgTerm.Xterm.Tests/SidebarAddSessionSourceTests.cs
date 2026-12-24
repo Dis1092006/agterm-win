@@ -74,6 +74,17 @@ public sealed class SidebarAddSessionSourceTests
             MethodBody(view, "private void OnDragItemsStarting("), StringComparison.Ordinal);
     }
 
+    // Space folds a workspace row and F2 restarts its rename, so neither may act while a name is typed
+    [Fact]
+    public void Keys_typed_in_the_name_box_are_not_row_keys()
+    {
+        var body = MethodBody(Source("SidebarView.xaml.cs"), "private void OnListKeyDown(");
+
+        var guard = body.IndexOf("if (e.OriginalSource is TextBox) return;", StringComparison.Ordinal);
+        Assert.True(guard >= 0, "OnListKeyDown takes the keys of the name box");
+        Assert.True(guard < body.IndexOf("ExecuteRowAction(", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_recycled_row_forgets_the_pointer()
     {
