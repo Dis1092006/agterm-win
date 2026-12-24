@@ -23,6 +23,10 @@ public sealed class DistributionNoticeTests
         Assert.Contains(
             "Copy-Item LICENSE, THIRD-PARTY-NOTICES.md \"artifacts\\publish\\agtermctl\\${{ matrix.rid }}\"",
             workflow, StringComparison.Ordinal);
+        // the notices point to licenses\ for the libraries compiled into agtermctl.exe
+        Assert.Contains(
+            "Copy-Item licenses -Recurse \"artifacts\\publish\\agtermctl\\${{ matrix.rid }}\\licenses\"",
+            workflow, StringComparison.Ordinal);
     }
 
     [Fact]
