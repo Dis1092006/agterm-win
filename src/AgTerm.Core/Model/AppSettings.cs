@@ -25,6 +25,10 @@ public sealed record AppSettings
     public const double DefaultSidebarFontSize = 13;
     public const double SidebarFontSizeMin = 9;
     public const double SidebarFontSizeMax = 20;
+    /// <summary>The Windows body text size; upstream's default is 13, the macOS one.</summary>
+    public const double DefaultInterfaceFontSize = 14;
+    public const double InterfaceFontSizeMin = 9;
+    public const double InterfaceFontSizeMax = 20;
 
     /// <summary>The built-in status glyph tints: active = muted lavender-grey; blocked/completed
     /// pin the macOS systemOrange/systemGreen light-appearance values (the Windows port has no
@@ -76,6 +80,14 @@ public sealed record AppSettings
     [JsonPropertyName("attentionIncludesActive")] public bool? AttentionIncludesActive { get; init; }
     [JsonPropertyName("attentionNavigationAcrossWindows")] public bool? AttentionNavigationAcrossWindows { get; init; }
     [JsonPropertyName("sidebarFontSize")] public double? SidebarFontSize { get; init; }
+    /// <summary>The text size of the palettes, the session switcher and the title bar menus. Resolved by
+    /// EffectiveInterfaceFontSize.</summary>
+    [JsonPropertyName("interfaceFontSize")] public double? InterfaceFontSize { get; init; }
+    /// <summary>The raw CursorStyle; null means block. Resolved by EffectiveCursorStyle.</summary>
+    [JsonPropertyName("cursorStyle")] public string? CursorStyle { get; init; }
+    /// <summary>Whether the cursor blinks. Null blinks and lets a program change it with DEC mode 12; a set value
+    /// makes the terminal ignore that mode. DECSCUSR works in every case.</summary>
+    [JsonPropertyName("cursorBlink")] public bool? CursorBlink { get; init; }
     [JsonPropertyName("hiddenInterfaceElements")] public IReadOnlyList<string>? HiddenInterfaceElements { get; init; }
     [JsonPropertyName("shownInterfaceElements")] public IReadOnlyList<string>? ShownInterfaceElements { get; init; }
     [JsonPropertyName("autoHideSidebarInactiveWindows")] public bool? AutoHideSidebarInactiveWindows { get; init; }
@@ -144,6 +156,13 @@ public sealed record AppSettings
     /// <summary>The explicit linkOpenMode when it is a known raw value, else browser.</summary>
     [JsonIgnore] public Model.LinkOpenMode EffectiveLinkOpenMode =>
         LinkOpenModes.FromRaw(LinkOpenMode) ?? Model.LinkOpenMode.Browser;
+
+    /// <summary>The explicit cursorStyle when it is a known raw value, else block.</summary>
+    [JsonIgnore] public Model.CursorStyle EffectiveCursorStyle =>
+        CursorStyles.FromRaw(CursorStyle) ?? Model.CursorStyle.Block;
+
+    [JsonIgnore] public double EffectiveInterfaceFontSize =>
+        ClampInterfaceFontSize(InterfaceFontSize ?? DefaultInterfaceFontSize);
 
     /// <summary>Only the exact raw value "afterCurrent" moves new sessions from the end.</summary>
     [JsonIgnore] public bool NewSessionsGoAfterCurrent => NewSessionPlacement == "afterCurrent";
@@ -259,6 +278,8 @@ public sealed record AppSettings
         ConfirmQuit == other.ConfirmQuit &&
         AttentionNavigationAcrossWindows == other.AttentionNavigationAcrossWindows &&
         ResumeAgentSessions == other.ResumeAgentSessions &&
+        InterfaceFontSize == other.InterfaceFontSize &&
+        CursorStyle == other.CursorStyle && CursorBlink == other.CursorBlink &&
         SameList(HiddenInterfaceElements, other.HiddenInterfaceElements) &&
         SameList(ShownInterfaceElements, other.ShownInterfaceElements) &&
         SameList(LayoutConversionPair, other.LayoutConversionPair);
@@ -300,6 +321,9 @@ public sealed record AppSettings
     /// produce a degenerate row.</summary>
     public static double ClampSidebarFontSize(double size) =>
         Math.Clamp(size, SidebarFontSizeMin, SidebarFontSizeMax);
+
+    public static double ClampInterfaceFontSize(double size) =>
+        Math.Clamp(size, InterfaceFontSizeMin, InterfaceFontSizeMax);
 
     /// <summary>The sidebar row height for a font size: the clamped point size plus a fixed 15pt of
     /// vertical padding (the default 13pt maps to the historical 28pt row).</summary>

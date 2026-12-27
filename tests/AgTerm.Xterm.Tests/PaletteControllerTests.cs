@@ -1,4 +1,5 @@
 using AgTerm.App;
+using AgTerm.Core.Model;
 
 namespace AgTerm.Xterm.Tests;
 
@@ -416,27 +417,56 @@ public sealed class PaletteControllerTests
 public sealed class PaletteLayoutTests
 {
     [Theory]
-    [InlineData(800, 320)]
-    [InlineData(459, 320)]
-    [InlineData(400, 301)]
-    [InlineData(219, 120)]
-    [InlineData(160, 61)]
-    [InlineData(100, 48)]
+    [InlineData(14, 800, 320)]
+    [InlineData(14, 459, 320)]
+    [InlineData(14, 400, 301)]
+    [InlineData(14, 219, 120)]
+    [InlineData(14, 160, 61)]
+    [InlineData(14, 100, 48)]
+    [InlineData(20, 800, 457)]
+    [InlineData(20, 617, 457)]
+    [InlineData(20, 616, 457)]
+    [InlineData(20, 500, 380)]
     public void ResultHeight_is_stable_until_the_window_requires_it_to_shrink(
+        double fontSize,
         double availableHeight,
         double expected)
     {
-        Assert.Equal(expected, PaletteLayout.ResultHeight(availableHeight));
+        Assert.Equal(expected, PaletteLayout.ResultHeight(availableHeight, new InterfaceMetrics(fontSize)));
     }
 
     [Theory]
-    [InlineData(459, 64)]
-    [InlineData(458, 24)]
+    [InlineData(14, 459, 64)]
+    [InlineData(14, 458, 24)]
+    [InlineData(20, 617, 64)]
+    [InlineData(20, 616, 24)]
     public void PanelTopMargin_compacts_below_full_panel_height(
+        double fontSize,
         double availableHeight,
         double expected)
     {
-        Assert.Equal(expected, PaletteLayout.PanelTopMargin(availableHeight));
+        Assert.Equal(expected, PaletteLayout.PanelTopMargin(availableHeight, new InterfaceMetrics(fontSize)));
+    }
+
+    [Theory]
+    [InlineData(true, true, 220)]
+    [InlineData(false, true, 0)]
+    [InlineData(true, false, 0)]
+    public void Only_a_sidebar_beside_the_terminal_moves_the_terminal_area(bool open, bool beside, double expected)
+    {
+        Assert.Equal(expected, PaletteLayout.TerminalAreaInset(open, beside, sidebarWidth: 220));
+    }
+
+    [Theory]
+    [InlineData(520, 1000, 0, 240)]
+    // the middle of 220..1000 is 610
+    [InlineData(520, 1000, 220, 350)]
+    // never past the right edge of the window
+    [InlineData(520, 600, 400, 80)]
+    public void PanelLeft_centers_the_panel_over_the_terminal_area(
+        double width, double windowWidth, double inset, double expected)
+    {
+        Assert.Equal(expected, PaletteLayout.PanelLeft(width, windowWidth, inset));
     }
 
     [Theory]
@@ -445,7 +475,7 @@ public sealed class PaletteLayoutTests
     [InlineData(double.PositiveInfinity)]
     public void ResultHeight_rejects_invalid_available_height(double availableHeight)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => PaletteLayout.ResultHeight(availableHeight));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PaletteLayout.ResultHeight(availableHeight, new InterfaceMetrics(14)));
     }
 }
 
@@ -580,13 +610,11 @@ public sealed class PaletteViewSourceTests
         Assert.Contains("x:Name=\"DismissSurface\"", source, StringComparison.Ordinal);
         Assert.Contains("Tapped=\"OnDismissSurfaceTapped\"", source, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"PalettePanel\"", source, StringComparison.Ordinal);
-        Assert.Contains("MaxWidth=\"520\"", source, StringComparison.Ordinal);
         Assert.Contains("CornerRadius=\"8\"", source, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"QueryBox\"", source, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.Name=\"Filter palette items\"", source, StringComparison.Ordinal);
         Assert.Contains("KeyDown=\"OnQueryBoxKeyDown\"", source, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"ResultsList\"", source, StringComparison.Ordinal);
-        Assert.Contains("MaxHeight=\"320\"", source, StringComparison.Ordinal);
         Assert.Contains("SizeChanged=\"OnPaletteSizeChanged\"", source, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.Name=\"Palette results\"", source, StringComparison.Ordinal);
         Assert.Contains("IsItemClickEnabled=\"True\"", source, StringComparison.Ordinal);

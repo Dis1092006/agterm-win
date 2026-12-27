@@ -10,7 +10,6 @@
          keys and the switcher's key monitor drives it -->
     <UserControl.Resources>
         <Style x:Key="SwitcherRowStyle" TargetType="Border">
-            <Setter Property="Padding" Value="12,6,12,6" />
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Background" Value="Transparent" />
         </Style>
@@ -19,10 +18,9 @@
         </Style>
     </UserControl.Resources>
     <Grid Background="#33000000">
-        <Border MaxWidth="460"
-                Margin="24,0,24,24"
+        <Border Margin="24,0,0,0"
                 Padding="6"
-                HorizontalAlignment="Stretch"
+                HorizontalAlignment="Left"
                 VerticalAlignment="Top"
                 x:Name="SwitcherPanel"
                 Style="{StaticResource OverlayPanelStyle}"
@@ -31,7 +29,13 @@
                 CornerRadius="12"
                 AutomationProperties.Name="Session switcher"
                 AutomationProperties.AutomationId="session-switcher">
-            <StackPanel x:Name="Rows" />
+            <ScrollViewer x:Name="RowsScroller"
+                          IsTabStop="False"
+                          HorizontalScrollMode="Disabled"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Hidden">
+                <StackPanel x:Name="Rows" />
+            </ScrollViewer>
         </Border>
     </Grid>
 </UserControl>

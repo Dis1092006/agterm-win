@@ -252,6 +252,59 @@ public sealed class SettingsEditorTests : IDisposable
         Assert.Null(new SettingsEditor(new SettingsCoordinator(Store)).ChoiceValue("quickTerminalSizePercent"));
     }
 
+    // the port has no Ghostty config, so upstream's "From config" is the block xterm.js draws
+    [Fact]
+    public async Task The_cursor_shape_and_blink_are_picked_right_after_the_font_size()
+    {
+        var appearance = SettingsEditor.Fields.Where(field => field.Tab == "Appearance").Select(field => field.Key).ToList();
+        Assert.Equal(["fontSize", "cursorStyle", "cursorBlink"], appearance.Skip(appearance.IndexOf("fontSize")).Take(3));
+        var style = SettingsEditor.Fields.Single(field => field.Key == "cursorStyle");
+        Assert.Equal("Cursor", style.Label);
+        Assert.Equal([null, "bar", "underline"], style.Choices!.Select(choice => choice.Value));
+        Assert.Equal(["Block", "Bar", "Underline"], style.Choices!.Select(choice => choice.Label));
+        var blink = SettingsEditor.Fields.Single(field => field.Key == "cursorBlink");
+        Assert.Equal("Cursor blink", blink.Label);
+        Assert.Equal([null, "true", "false"], blink.Choices!.Select(choice => choice.Value));
+        Assert.Equal(["Program controlled", "Blink by default", "Steady by default"], blink.Choices!.Select(choice => choice.Label));
+
+        var editor = new SettingsEditor(new SettingsCoordinator(Store));
+        await editor.SetAsync("cursorStyle", "bar");
+        Assert.Equal("bar", editor.ChoiceValue("cursorStyle"));
+        foreach (var value in new[] { "false", "true" })
+        {
+            await editor.SetAsync("cursorBlink", value);
+            Assert.Equal(value, JsonNode.Parse(File.ReadAllText(Store.FilePath))!["cursorBlink"]!.ToJsonString());
+            Assert.Equal(value, editor.ChoiceValue("cursorBlink"));
+        }
+        await editor.SetAsync("cursorStyle", null);
+        await editor.SetAsync("cursorBlink", null);
+        var saved = JsonNode.Parse(File.ReadAllText(Store.FilePath))!.AsObject();
+        Assert.False(saved.ContainsKey("cursorStyle"));
+        Assert.False(saved.ContainsKey("cursorBlink"));
+        Assert.Null(editor.ChoiceValue("cursorBlink"));
+    }
+
+    [Theory]
+    [InlineData("block", null)]
+    [InlineData("block_hollow", null)]
+    [InlineData("underline", "underline")]
+    public void The_cursor_picker_shows_the_effective_shape(string stored, string? shown)
+    {
+        File.WriteAllText(Store.FilePath, $$"""{"cursorStyle":"{{stored}}"}""");
+
+        Assert.Equal(shown, new SettingsEditor(new SettingsCoordinator(Store)).ChoiceValue("cursorStyle"));
+    }
+
+    [Fact]
+    public void The_palette_font_size_sits_right_after_the_sidebar_font_size()
+    {
+        var appearance = SettingsEditor.Fields.Where(field => field.Tab == "Appearance").ToList();
+        var field = appearance[appearance.FindIndex(field => field.Key == "sidebarFontSize") + 1];
+        Assert.Equal("interfaceFontSize", field.Key);
+        Assert.Equal("Palette and switcher font size", field.Label);
+        Assert.Equal((SettingControl.Number, 14d, 9d, 20d), (field.Control, field.Default, field.Minimum, field.Maximum));
+    }
+
     [Fact]
     public async Task Resume_agent_sessions_sits_under_restore_running_commands_and_needs_it()
     {

@@ -11,10 +11,33 @@ namespace AgTerm.App;
 /// highlighted one marked. It only draws; SessionSwitcher holds the state.</summary>
 public sealed partial class SessionSwitcherView : UserControl
 {
+    private const double IdealWidth = 460;
+    private const double TopFraction = 0.12;
+
+    private InterfaceMetrics _metrics = new(AppSettings.DefaultInterfaceFontSize);
+    private double _terminalAreaInset;
+
     public SessionSwitcherView()
     {
         InitializeComponent();
-        SizeChanged += (_, e) => SwitcherPanel.Margin = new Thickness(24, e.NewSize.Height * 0.12, 24, 24);
+        SizeChanged += (_, e) => ApplyLayout(e.NewSize.Width, e.NewSize.Height);
+    }
+
+    /// <summary>The width a sidebar takes from the left of the window; the panel sits in the middle of the rest.</summary>
+    public void SetTerminalAreaInset(double inset)
+    {
+        _terminalAreaInset = inset;
+        ApplyLayout(ActualWidth, ActualHeight);
+    }
+
+    private void ApplyLayout(double availableWidth, double availableHeight)
+    {
+        var width = _metrics.FittedPanelWidth(IdealWidth, availableWidth, _terminalAreaInset);
+        SwitcherPanel.Width = width;
+        SwitcherPanel.Margin = new Thickness(
+            PaletteLayout.PanelLeft(width, availableWidth, _terminalAreaInset), availableHeight * TopFraction, 0, 0);
+        RowsScroller.MaxHeight = InterfaceMetrics.FittedPanelHeight(availableHeight, TopFraction)
+            - SwitcherPanel.Padding.Top - SwitcherPanel.Padding.Bottom;
     }
 
     public void SetPanelBackground(Brush? background)
@@ -27,10 +50,17 @@ public sealed partial class SessionSwitcherView : UserControl
 
     public void Show(IReadOnlyList<TitleBarRecentSession> candidates, int index, AppSettings settings)
     {
+        _metrics = new InterfaceMetrics(settings.EffectiveInterfaceFontSize);
         Rows.Children.Clear();
         for (var i = 0; i < candidates.Count; i++)
             Rows.Children.Add(Row(candidates[i], selected: i == index, settings));
         Visibility = Visibility.Visible;
+        ApplyLayout(ActualWidth, ActualHeight);
+        if (index < 0 || index >= Rows.Children.Count)
+            return;
+        // a row has no position to scroll to before the layout runs
+        UpdateLayout();
+        Rows.Children[index].StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
     }
 
     public void Hide()
@@ -42,11 +72,16 @@ public sealed partial class SessionSwitcherView : UserControl
     private Border Row(TitleBarRecentSession session, bool selected, AppSettings settings)
     {
         var text = new StackPanel { Spacing = 1 };
-        text.Children.Add(new TextBlock { Text = session.Title, TextTrimming = TextTrimming.CharacterEllipsis });
+        text.Children.Add(new TextBlock
+        {
+            Text = session.Title,
+            FontSize = _metrics.Base,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
         text.Children.Add(new TextBlock
         {
             Text = session.Subtitle,
-            FontSize = 12,
+            FontSize = _metrics.Secondary,
             Opacity = 0.7,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
@@ -70,6 +105,7 @@ public sealed partial class SessionSwitcherView : UserControl
         var row = new Border
         {
             Style = (Style)Resources[selected ? "SwitcherSelectedRowStyle" : "SwitcherRowStyle"],
+            Padding = new Thickness(_metrics.Scaled(12), _metrics.Scaled(6), _metrics.Scaled(12), _metrics.Scaled(6)),
             Child = content,
         };
         AutomationProperties.SetName(row, presentation.AutomationName);

@@ -77,6 +77,12 @@ public sealed class SettingsEditor
             Hint: "Not available: Windows uses xterm.js, not Ghostty. The stored value is preserved."),
         new("fontFamily", "Appearance", "Terminal font", SettingControl.Font),
         new("fontSize", "Appearance", "Default font size", SettingControl.Number, 14d, 8, 32),
+        new("cursorStyle", "Appearance", "Cursor", SettingControl.Choice,
+            Choices: [.. CursorStyles.All.Select(style =>
+                new SettingChoice(style == CursorStyle.Block ? null : style.RawValue(), style.DisplayName()))]),
+        new("cursorBlink", "Appearance", "Cursor blink", SettingControl.Choice,
+            Choices: [new(null, "Program controlled"), new("true", "Blink by default"), new("false", "Steady by default")],
+            Hint: "Default for the cursor. A program can still set its own shape and blink."),
         new("toolbarMode", "Appearance", "Toolbar", SettingControl.Choice, "compact",
             Choices: [new("normal", "Normal"), new("compact", "Compact")]),
         new("theme", "Appearance", "Theme / light theme", SettingControl.Theme),
@@ -88,6 +94,8 @@ public sealed class SettingsEditor
             Hint: "Needs opacity below 1. Windows Acrylic controls the blur strength; this enables it above zero."),
         new("sidebarBackgroundShift", "Appearance", "Sidebar tint", SettingControl.Number, 5, 0, 10),
         new("sidebarFontSize", "Appearance", "Sidebar font size", SettingControl.Number, 13d, 9, 20),
+        new("interfaceFontSize", "Appearance", "Palette and switcher font size", SettingControl.Number,
+            AppSettings.DefaultInterfaceFontSize, AppSettings.InterfaceFontSizeMin, AppSettings.InterfaceFontSizeMax),
         new("inactivePaneMuteStrength", "Appearance", "Inactive pane mute", SettingControl.Number, 5, 0, 10),
         new("overlayOpacity", "Appearance", "Panel opacity", SettingControl.Number, null, 0, 1,
             Hint: "Default uses the theme brush. Zero is transparent; one is opaque."),
@@ -164,6 +172,8 @@ public sealed class SettingsEditor
         "linkOpenMode" => Draft.EffectiveLinkOpenMode == LinkOpenMode.Browser
             ? null : Draft.EffectiveLinkOpenMode.RawValue(),
         "newSessionPlacement" => Draft.NewSessionsGoAfterCurrent ? "afterCurrent" : null,
+        "cursorStyle" => Draft.EffectiveCursorStyle == CursorStyle.Block ? null : Draft.EffectiveCursorStyle.RawValue(),
+        "cursorBlink" => Draft.CursorBlink switch { true => "true", false => "false", null => null },
         "quickTerminalSizePercent" => Draft.EffectiveQuickTerminalSizePercent is { } percent ? Invariant(percent) : null,
         _ => Value(key)?.GetValue<string>(),
     };
@@ -201,6 +211,7 @@ public sealed class SettingsEditor
             // the picker's values are strings, the stored field is a number
             if (key == "quickTerminalSizePercent" && value is string percent)
                 value = int.Parse(percent, System.Globalization.CultureInfo.InvariantCulture);
+            if (key == "cursorBlink" && value is string blink) value = blink == "true";
             var document = Document(Draft);
             if (value is null || Equals(value, field.Default)) document.Remove(key);
             else document[key] = JsonSerializer.SerializeToNode(value, ControlJson.Options);

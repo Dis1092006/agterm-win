@@ -242,6 +242,11 @@ public sealed partial class MainWindow : Window
             ShowWorkspaceThemePreviewAsync,
             ShowSavedWorkspaceThemesAsync);
         PaletteOverlay.SelectionChanged += OnPaletteSelectionChanged;
+        // the display mode is set by a visual state and the width by a drag, so the properties are watched
+        ShellSplitView.RegisterPropertyChangedCallback(SplitView.IsPaneOpenProperty, OnSidebarPlacementChanged);
+        ShellSplitView.RegisterPropertyChangedCallback(SplitView.DisplayModeProperty, OnSidebarPlacementChanged);
+        ShellSplitView.RegisterPropertyChangedCallback(SplitView.OpenPaneLengthProperty, OnSidebarPlacementChanged);
+        OnSidebarPlacementChanged(ShellSplitView, SplitView.OpenPaneLengthProperty);
         PaletteOverlay.ItemAccepted += item => ObserveTaskFault(
             HandlePaletteItemAcceptedAsync(item),
             "Palette item acceptance failed");
@@ -4239,6 +4244,7 @@ public sealed partial class MainWindow : Window
         _recentSessionsOpen = true;
         RefreshUiAutoFollowSuppression();
         RecentSessionsFlyout.Items.Clear();
+        var metrics = new InterfaceMetrics(_settings.EffectiveInterfaceFontSize);
         foreach (var recent in _titleBarState.RecentSessions)
         {
             var indicator = recent.Indicator;
@@ -4250,6 +4256,8 @@ public sealed partial class MainWindow : Window
                 Text = $"{recent.Title} — {recent.Subtitle}",
                 Tag = row,
                 Style = (Style)RootGrid.Resources["RecentSessionItemStyle"],
+                FontSize = metrics.Base,
+                MinHeight = metrics.Scaled(36),
             };
             item.SetBinding(Microsoft.UI.Xaml.Automation.AutomationProperties.NameProperty,
                 new Microsoft.UI.Xaml.Data.Binding { Source = row, Path = new PropertyPath(nameof(row.AutomationName)) });
@@ -4277,7 +4285,19 @@ public sealed partial class MainWindow : Window
 
     private MenuFlyoutItem CustomCommandMenuItem(CustomCommand command, string automationId)
     {
-        var item = new MenuFlyoutItem { Text = command.Name, KeyboardAcceleratorTextOverride = command.Shortcut };
+        var metrics = new InterfaceMetrics(_settings.EffectiveInterfaceFontSize);
+        var item = new MenuFlyoutItem
+        {
+            Text = command.Name,
+            KeyboardAcceleratorTextOverride = command.Shortcut,
+            FontSize = metrics.Base,
+        };
+        // the default template draws the chord in this style, whatever the font size of the item is
+        item.Resources["CaptionTextBlockStyle"] = new Style(typeof(TextBlock))
+        {
+            BasedOn = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            Setters = { new Setter(TextBlock.FontSizeProperty, metrics.Shortcut) },
+        };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(item, automationId);
         var commandId = command.Id;
         item.Click += (_, _) => ObserveTaskFault(_menuItemRuns.RunAsync(CustomCommandsFlyout, () => RunCustomCommandFromMenuAsync(commandId)), "Custom command failed");
@@ -4390,6 +4410,7 @@ public sealed partial class MainWindow : Window
         var page = await _pageTask;
         await page.ApplyRendererSettingsAsync(presentation.RendererSettings);
         Sidebar.ApplySettings(settings);
+        PaletteOverlay.SetMetrics(new InterfaceMetrics(settings.EffectiveInterfaceFontSize));
         ApplyInterfaceElements(settings);
         ApplyComposition(presentation.RendererSettings);
         ApplyChromeColors(presentation, settings);
@@ -4512,6 +4533,16 @@ public sealed partial class MainWindow : Window
         PaletteOverlay.SetScrimTopInset(inset);
         IconPaletteOverlay.SetScrimTopInset(inset);
         KeybindingsOverlay.SetScrimTopInset(inset);
+    }
+
+    // the panels sit in the middle of the terminal area, not of the window (upstream 6b74787a)
+    private void OnSidebarPlacementChanged(DependencyObject sender, DependencyProperty property)
+    {
+        var inset = PaletteLayout.TerminalAreaInset(ShellSplitView.IsPaneOpen,
+            ShellSplitView.DisplayMode == SplitViewDisplayMode.Inline, ShellSplitView.OpenPaneLength);
+        PaletteOverlay.SetTerminalAreaInset(inset);
+        IconPaletteOverlay.SetTerminalAreaInset(inset);
+        SwitcherOverlay.SetTerminalAreaInset(inset);
     }
 
     private void OnAdvancedEffectsEnabledChanged(UISettings sender, object args)
