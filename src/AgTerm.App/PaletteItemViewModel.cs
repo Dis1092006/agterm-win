@@ -21,6 +21,7 @@ public sealed class PaletteItemViewModel : INotifyPropertyChanged
 
     private AgentIndicator _indicator;
     private AppSettings _settings = new();
+    private InterfaceMetrics _metrics = new(AppSettings.DefaultInterfaceFontSize);
     private bool _hasIndicator;
     private bool _markOn;
     private bool _isEnabled = true;
@@ -155,6 +156,21 @@ public sealed class PaletteItemViewModel : INotifyPropertyChanged
             foreach (var name in new[] { nameof(IsEnabled), nameof(RowOpacity), nameof(AutomationName) })
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         }
+    }
+
+    public double TitleFontSize => _metrics.Base;
+    public double SubtitleFontSize => _metrics.Secondary;
+    public double BadgeFontSize => _metrics.Badge;
+    public double ShortcutFontSize => _metrics.Shortcut;
+    public double RowMinHeight => _metrics.Scaled(36);
+
+    public void SetMetrics(InterfaceMetrics metrics)
+    {
+        if (_metrics == metrics) return;
+        _metrics = metrics;
+        foreach (var name in new[] { nameof(TitleFontSize), nameof(SubtitleFontSize), nameof(BadgeFontSize),
+                     nameof(ShortcutFontSize), nameof(RowMinHeight) })
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 
     public double RowOpacity => _isEnabled ? 1 : 0.35;

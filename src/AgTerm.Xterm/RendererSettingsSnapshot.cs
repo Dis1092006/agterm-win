@@ -26,6 +26,9 @@ public sealed record RendererSettingsSnapshot(
 
     public bool PreservePaneFontSizes { get; init; }
 
+    /// <summary>A program may turn the blink on and off with DEC mode 12.</summary>
+    public bool CursorBlinkProgramControlled { get; init; }
+
     /// <summary>"selection", "clipboard" or "off": whether a mouse selection is copied.</summary>
     public string CopyOnSelect { get; init; } = "selection";
 
@@ -43,8 +46,6 @@ public sealed record RendererSettingsSnapshot(
     private const string DefaultSelectionBackgroundColor = "#FFFFFF40";
     private const double DefaultBackgroundOpacity = 1.0;
     private const int DefaultBackgroundBlur = 0;
-    private const bool DefaultCursorBlink = true;
-    private const string DefaultCursorStyle = "block";
     private const double DefaultScrollSensitivity = 3.0;
     private const int DefaultScrollback = 10000;
     private const bool DefaultRightClickPaste = true;
@@ -76,8 +77,8 @@ public sealed record RendererSettingsSnapshot(
             theme?.SelectionBackgroundColor ?? DefaultSelectionBackgroundColor,
             backgroundOpacity,
             backgroundBlur,
-            DefaultCursorBlink,
-            DefaultCursorStyle,
+            settings.CursorBlink ?? true,
+            settings.EffectiveCursorStyle.RawValue(),
             scrollSensitivity,
             DefaultScrollback,
             rightClickPaste,
@@ -85,6 +86,7 @@ public sealed record RendererSettingsSnapshot(
         {
             AnsiColors = theme?.AnsiColors,
             CursorTextColor = theme?.CursorTextColor,
+            CursorBlinkProgramControlled = settings.CursorBlink is null,
             SelectionForegroundColor = theme?.SelectionForegroundColor,
             PreservePaneFontSizes = preservePaneFontSizes,
             InactivePaneMuteOpacity = backgroundOpacity * AppSettings.MuteOpacity(

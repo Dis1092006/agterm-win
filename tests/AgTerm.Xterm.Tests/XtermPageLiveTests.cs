@@ -664,6 +664,54 @@ public class XtermPageLiveTests
         Assert.Equal("\"transparent\"", bodyBg);
     }
 
+    // DEC mode 12 turns the blink on and off; an explicit setting makes the terminal ignore it (upstream 46a5386a)
+    [Fact]
+    public async Task Mode_12_changes_the_blink_only_while_the_program_controls_it()
+    {
+        var (page, view) = await BootPageAsync();
+        var terminal = await _webView.RunAsync(_ => page.OpenTerminalAsync("blink"));
+        var writes = 0;
+        async Task Apply(AgTerm.Core.Model.AppSettings settings) => await _webView.RunAsync<object?>(async _ =>
+        {
+            await page.ApplyRendererSettingsAsync(RendererSettingsSnapshot.From(settings));
+            return null;
+        });
+        async Task<bool> Blinks() => (await ReadRendererSettingsAsync(view, "blink"))!.CursorBlink;
+        async Task Write(string text)
+        {
+            var marker = $"WRITTEN{++writes};";
+            await _webView.RunAsync(_ =>
+            {
+                terminal.FeedOutput(Encoding.UTF8.GetBytes(text + marker));
+                return Task.FromResult(true);
+            });
+            await WaitForTextAsync(terminal, marker, work => _webView.RunAsync(_ => work()));
+        }
+
+        await Apply(new AgTerm.Core.Model.AppSettings());
+        Assert.True(await Blinks());
+        await Write("\u001b[?12l");
+        Assert.False(await Blinks());
+        // another setting does not take the program's choice away
+        await Apply(new AgTerm.Core.Model.AppSettings { FontSize = 16 });
+        Assert.False(await Blinks());
+        await Write("\u001b[?12h");
+        Assert.True(await Blinks());
+
+        await Apply(new AgTerm.Core.Model.AppSettings { CursorBlink = false });
+        Assert.False(await Blinks());
+        await Write("\u001b[?12h");
+        Assert.False(await Blinks());
+
+        await Apply(new AgTerm.Core.Model.AppSettings { CursorBlink = true });
+        await Write("\u001b[?12l");
+        Assert.True(await Blinks());
+
+        await Apply(new AgTerm.Core.Model.AppSettings());
+        await Write("\u001b[?12l");
+        Assert.False(await Blinks());
+    }
+
     [Fact]
     public async Task Renderer_settings_applied_before_open_inherited_by_future_pane()
     {

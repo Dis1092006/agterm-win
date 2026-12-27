@@ -18,9 +18,8 @@
         </Grid>
 
         <Border x:Name="PalettePanel"
-                MaxWidth="520"
-                Margin="24,64,24,24"
-                HorizontalAlignment="Stretch"
+                Margin="24,64,0,24"
+                HorizontalAlignment="Left"
                 VerticalAlignment="Top"
                 Style="{StaticResource OverlayPanelStyle}"
                 BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
@@ -28,7 +27,7 @@
                 CornerRadius="8">
             <Grid>
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="48" />
+                    <RowDefinition x:Name="SearchRow" Height="48" />
                     <RowDefinition Height="1" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -37,10 +36,11 @@
 
                 <Grid Grid.Row="0" Padding="12,6" ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="20" />
+                        <ColumnDefinition x:Name="SearchIconColumn" Width="20" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <FontIcon Grid.Column="0"
+                    <FontIcon x:Name="SearchIcon"
+                              Grid.Column="0"
                               FontFamily="{ThemeResource SymbolThemeFontFamily}"
                               Glyph="&#xE721;"
                               FontSize="14"
@@ -62,7 +62,6 @@
 
                 <ListView x:Name="ResultsList"
                           Grid.Row="2"
-                          MaxHeight="320"
                           Background="Transparent"
                           SelectionMode="Single"
                           IsItemClickEnabled="True"
@@ -72,14 +71,14 @@
                           AutomationProperties.Name="Palette results">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
-                            <Setter Property="MinHeight" Value="44" />
+                            <Setter Property="MinHeight" Value="0" />
                             <Setter Property="Padding" Value="12,4" />
                             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                         </Style>
                     </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="local:PaletteItemViewModel">
-                            <Grid MinHeight="36"
+                            <Grid MinHeight="{x:Bind RowMinHeight, Mode=OneWay}"
                                   ColumnSpacing="10"
                                   Opacity="{x:Bind RowOpacity, Mode=OneWay}"
                                   AutomationProperties.Name="{x:Bind AutomationName, Mode=OneWay}">
@@ -118,20 +117,21 @@
                                 </Grid>
                                 <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
                                     <TextBlock Text="{x:Bind Title, Mode=OneWay}"
+                                               FontSize="{x:Bind TitleFontSize, Mode=OneWay}"
                                                TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{x:Bind Subtitle, Mode=OneWay}"
-                                               FontSize="12"
+                                               FontSize="{x:Bind SubtitleFontSize, Mode=OneWay}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                                 <TextBlock Grid.Column="2"
                                            Text="{x:Bind Badge, Mode=OneWay}"
-                                           FontSize="11"
+                                           FontSize="{x:Bind BadgeFontSize, Mode=OneWay}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="3"
                                            Text="{x:Bind Shortcut, Mode=OneWay}"
-                                           FontSize="12"
+                                           FontSize="{x:Bind ShortcutFontSize, Mode=OneWay}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            VerticalAlignment="Center" />
                                 <local:SessionStatusGlyph Grid.Column="4"

@@ -80,7 +80,7 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 
 `pick`, `ask` and `session.hud` are implemented; see PLATFORM-NOTES "Upstream features adopted beyond the pin".
 
-- **pick**: `pick.open`, `pick.result`, `pick.cancel`. Items from stdin as lines or JSON, blocking and non-blocking modes, `allowCustom`, `--query`, `--select ID`. Only the label is matched; with an empty query the caller's order is kept; an empty list is allowed. In `tree`: `pickPending` #316, #339, #597. Port: done in commits `8943d22` to `76564fb`. The picker is centered in the window, not over the terminal area (#367, section 10).
+- **pick**: `pick.open`, `pick.result`, `pick.cancel`. Items from stdin as lines or JSON, blocking and non-blocking modes, `allowCustom`, `--query`, `--select ID`. Only the label is matched; with an empty query the caller's order is kept; an empty list is allowed. In `tree`: `pickPending` #316, #339, #597. Port: done in commits `8943d22` to `76564fb`. It is centered over the terminal area since the font size of the palettes was ported (#367, section 10).
 - **ask**: `ask.open`, `ask.result`, `ask.cancel`. 1 to 6 buttons; the result is a button, `escaped` or `cancelled`. The `terminal` style belongs to a session or a pane and covers only it; the `gui` style is modal for the window and shares the slot with `pick`. In `tree`: `ask` on the session, `askPending` at the top #556, #561. Port: done in commits `b03f3c4` to `838afa6`. Remote presentation of a question (section 2) is not ported.
 - **HUD**: `session.hud.open`, `.update`, `.close` #361. Position on a 3x3 grid; `top` and `bottom` stay as aliases #386. `--pane`, `--pane-id` #536. `--markdown` up to 4096 characters, `--font-size`, `--file` #641. `--hide-after` #613. `--sticky`, `--no-frame` #709. Markdown links open on Command-click #707. In `tree`: `hud`. Port: done in commits `6c06ca4` to `872931c`. A link opens on Ctrl+click. Alt+W takes a HUD and the other covers down before it closes the session, as upstream's Command-W, since port PR 26 (`cc8f6bb`); see PLATFORM-NOTES, the `session.hud` entry.
 
@@ -149,7 +149,7 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 - `agtermctl clipboard set [TEXT]`: a CLI subcommand; it is not in the protocol command list #722. Port: done. It writes the Windows clipboard; the zmx and OSC 52 paths are not ported (PLATFORM-NOTES).
 - When the socket is taken, `agtermctl` tells "the app is not running" from "an owner exists but does not accept" #633. Port: done. The port asks the pipe with `WaitNamedPipe` instead of reading a lock file (PLATFORM-NOTES).
 - Workspace name in the window title #601; a custom-command button in the title bar #582, with the most-run commands on top #584 (`68e17937`). The list of shown elements is `shownInterfaceElements`. Port: done. `shownInterfaceElements` and the workspace name in B11a, the custom-command button as a menu, with its run counts in `custom-command-usage.json`, in B11b (PLATFORM-NOTES).
-- Font of palettes and the picker: `interfaceFontSize` #367. Cursor: `cursorStyle`, `cursorBlink` #487. Port: not done.
+- Font of palettes and the picker: `interfaceFontSize` #367. Cursor: `cursorStyle`, `cursorBlink` #487. Port: done in agterm-win #158.
 - A welcome window on first launch: `welcomeShown` #353. Port: not done.
 
 ## 11. Persistence and settings (breaking)

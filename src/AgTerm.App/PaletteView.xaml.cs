@@ -15,6 +15,8 @@ public sealed partial class PaletteView : UserControl
     private readonly ActivationClickFilter _activationClicks = new();
     private bool _syncing;
     private IReadOnlyList<PaletteItemViewModel>? _shownItems;
+    private InterfaceMetrics _metrics = new(AppSettings.DefaultInterfaceFontSize);
+    private double _terminalAreaInset;
 
     public PaletteView()
     {
@@ -59,6 +61,29 @@ public sealed partial class PaletteView : UserControl
     public void SetScrimTopInset(double inset) =>
         Scrim.Margin = new Thickness(0, inset, 0, 0);
 
+    /// <summary>The font size setting; an open palette follows it at once.</summary>
+    public void SetMetrics(InterfaceMetrics metrics)
+    {
+        if (_metrics == metrics)
+            return;
+        _metrics = metrics;
+        SearchRow.Height = new GridLength(PaletteLayout.SearchHeight(metrics));
+        SearchIconColumn.Width = new GridLength(metrics.Scaled(20));
+        SearchIcon.FontSize = metrics.Base;
+        QueryBox.FontSize = metrics.Base;
+        HintText.FontSize = metrics.Secondary;
+        foreach (var item in _items)
+            item.SetMetrics(metrics);
+        ApplyLayout(ActualWidth, ActualHeight);
+    }
+
+    /// <summary>The width a sidebar takes from the left of the window; the panel sits in the middle of the rest.</summary>
+    public void SetTerminalAreaInset(double inset)
+    {
+        _terminalAreaInset = inset;
+        ApplyLayout(ActualWidth, ActualHeight);
+    }
+
     public void Open(string placeholder, IReadOnlyList<PaletteItemViewModel> items)
     {
         Open(placeholder, items, preserveInputOrderForEmptyQuery: false);
@@ -86,7 +111,7 @@ public sealed partial class PaletteView : UserControl
         Scrim.Visibility = options.Dimmed ? Visibility.Visible : Visibility.Collapsed;
         SetHint(options.Hint);
         Visibility = Visibility.Visible;
-        ApplyAvailableHeight(ActualHeight);
+        ApplyLayout(ActualWidth, ActualHeight);
         _controller.Open(items, options);
         // focusing the query box activates the window, which a pick sent to a background window
         // must not do; the host calls FocusQuery when the user activates the window
@@ -156,7 +181,10 @@ public sealed partial class PaletteView : UserControl
             {
                 _items.Clear();
                 foreach (var item in _controller.FilteredItems)
+                {
+                    item.SetMetrics(_metrics);
                     _items.Add(item);
+                }
                 _shownItems = _controller.FilteredItems;
             }
 
@@ -190,18 +218,20 @@ public sealed partial class PaletteView : UserControl
         XamlRoot is not null
         && VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot).Any(popup => popup.Child is ContentDialog);
 
-    private void ApplyAvailableHeight(double availableHeight)
+    private void ApplyLayout(double availableWidth, double availableHeight)
     {
+        var width = _metrics.FittedPanelWidth(PaletteLayout.IdealPanelWidth, availableWidth, _terminalAreaInset);
+        PalettePanel.Width = width;
         PalettePanel.Margin = new Thickness(
-            24,
-            PaletteLayout.PanelTopMargin(availableHeight),
-            24,
+            PaletteLayout.PanelLeft(width, availableWidth, _terminalAreaInset),
+            PaletteLayout.PanelTopMargin(availableHeight, _metrics),
+            0,
             24);
-        ResultsList.Height = PaletteLayout.ResultHeight(availableHeight);
+        ResultsList.Height = PaletteLayout.ResultHeight(availableHeight, _metrics);
     }
 
     private void OnPaletteSizeChanged(object sender, SizeChangedEventArgs e) =>
-        ApplyAvailableHeight(e.NewSize.Height);
+        ApplyLayout(e.NewSize.Width, e.NewSize.Height);
 
     private void OnQueryBoxTextChanged(object sender, TextChangedEventArgs e)
     {

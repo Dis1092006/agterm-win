@@ -23,9 +23,8 @@
         </Grid>
 
         <Border x:Name="PalettePanel"
-                MaxWidth="520"
-                Margin="24,64,24,24"
-                HorizontalAlignment="Stretch"
+                Margin="24,64,0,24"
+                HorizontalAlignment="Left"
                 VerticalAlignment="Top"
                 Style="{StaticResource OverlayPanelStyle}"
                 BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"

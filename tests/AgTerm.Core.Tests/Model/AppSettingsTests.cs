@@ -202,6 +202,56 @@ public class AppSettingsTests : IDisposable
         Assert.NotEqual(new AppSettings(), new AppSettings { QuickTerminalSizePercent = 70 });
     }
 
+    // upstream 46a5386a, without block_hollow, which it does not offer either
+    [Fact]
+    public void The_cursor_style_is_a_block_unless_a_known_shape_is_stored()
+    {
+        Assert.Equal(CursorStyle.Block, new AppSettings().EffectiveCursorStyle);
+        var store = new SettingsStore(_dir);
+        foreach (var style in CursorStyles.All)
+        {
+            store.Save(new AppSettings { CursorStyle = style.RawValue() });
+            Assert.Contains($"\"cursorStyle\":\"{style.RawValue()}\"", File.ReadAllText(FilePath));
+            Assert.Equal(style, store.Load().EffectiveCursorStyle);
+        }
+        Assert.Equal(["block", "bar", "underline"], CursorStyles.All.Select(style => style.RawValue()));
+        Assert.Equal(["Block", "Bar", "Underline"], CursorStyles.All.Select(style => style.DisplayName()));
+        store.Save(new AppSettings { CursorStyle = "block_hollow" });
+        Assert.Equal(CursorStyle.Block, store.Load().EffectiveCursorStyle);
+        Assert.Equal("block_hollow", store.Load().CursorStyle);
+        Assert.Equal(CursorStyle.Block, new AppSettings { CursorStyle = "Bar" }.EffectiveCursorStyle);
+        Assert.NotEqual(new AppSettings(), new AppSettings { CursorStyle = "bar" });
+    }
+
+    [Theory]
+    [InlineData(true, "\"cursorBlink\":true")]
+    [InlineData(false, "\"cursorBlink\":false")]
+    public void The_cursor_blink_is_stored_only_when_set(bool blink, string json)
+    {
+        var store = new SettingsStore(_dir);
+        store.Save(new AppSettings { CursorBlink = blink });
+        Assert.Contains(json, File.ReadAllText(FilePath));
+        Assert.Equal(blink, store.Load().CursorBlink);
+        store.Save(new AppSettings());
+        Assert.DoesNotContain("cursorBlink", File.ReadAllText(FilePath));
+        Assert.NotEqual(new AppSettings(), new AppSettings { CursorBlink = blink });
+    }
+
+    // upstream 6b74787a: its own size, not the sidebar's
+    [Fact]
+    public void The_interface_font_size_is_stored_apart_from_the_sidebar_size()
+    {
+        var store = new SettingsStore(_dir);
+        store.Save(new AppSettings { InterfaceFontSize = 18 });
+        Assert.Contains("\"interfaceFontSize\":18", File.ReadAllText(FilePath));
+        Assert.Equal(18, store.Load().EffectiveInterfaceFontSize);
+        Assert.Null(store.Load().SidebarFontSize);
+        Assert.Equal(14, new AppSettings { SidebarFontSize = 20 }.EffectiveInterfaceFontSize);
+        Assert.Equal(20, new AppSettings { InterfaceFontSize = 99 }.EffectiveInterfaceFontSize);
+        Assert.Equal(9, new AppSettings { InterfaceFontSize = 2 }.EffectiveInterfaceFontSize);
+        Assert.NotEqual(new AppSettings(), new AppSettings { InterfaceFontSize = 18 });
+    }
+
     // upstream SettingsModel.setLinkOpenMode: the browser is stored as absent
     [Fact]
     public void Writing_the_browser_link_mode_removes_the_key()
@@ -302,6 +352,9 @@ public class AppSettingsTests : IDisposable
             AutoFollowAttention = "s30",
             AutoFollowStayOnActive = true,
             SidebarFontSize = 15,
+            InterfaceFontSize = 16,
+            CursorStyle = "bar",
+            CursorBlink = false,
             HiddenInterfaceElements = new[] { "flaggedView", "someFutureElement" },
             AutoHideSidebarInactiveWindows = true,
             SidebarThemeStyle = "label",

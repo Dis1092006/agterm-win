@@ -1,4 +1,5 @@
 using AgTerm.Core.Icons;
+using AgTerm.Core.Model;
 using AgTerm.Xterm;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -29,6 +30,10 @@ public sealed partial class IconPaletteView : UserControl
 {
     private const double CellSize = 36;
     private const double LabelRowHeight = 32;
+
+    // the port's own palette: the font size setting does not change it, upstream has no such panel
+    private static readonly InterfaceMetrics Metrics = new(AppSettings.DefaultInterfaceFontSize);
+    private double _terminalAreaInset;
 
     private readonly ActivationClickFilter _activationClicks = new();
     private IconPaletteModel _model = new([], _ => true, null);
@@ -64,6 +69,13 @@ public sealed partial class IconPaletteView : UserControl
     public void SetScrimTopInset(double inset) =>
         Scrim.Margin = new Thickness(0, inset, 0, 0);
 
+    /// <summary>The width a sidebar takes from the left of the window; the panel sits in the middle of the rest.</summary>
+    public void SetTerminalAreaInset(double inset)
+    {
+        _terminalAreaInset = inset;
+        ApplyLayout(ActualWidth, ActualHeight);
+    }
+
     public void NoteActivation() => _activationClicks.Activated(Environment.TickCount64);
 
     public void Open(string? currentIcon)
@@ -73,7 +85,7 @@ public sealed partial class IconPaletteView : UserControl
         QueryBox.Text = "";
         _open = true;
         Visibility = Visibility.Visible;
-        ApplyAvailableHeight(ActualHeight);
+        ApplyLayout(ActualWidth, ActualHeight);
         ShowModel(notify: false);
         FocusFilter();
         DispatcherQueue.TryEnqueue(ScrollSelectedIntoView);
@@ -179,14 +191,20 @@ public sealed partial class IconPaletteView : UserControl
             SelectionChanged?.Invoke(_model.Selected is { } selected ? _model.Cells[selected] : null);
     }
 
-    private void ApplyAvailableHeight(double availableHeight)
+    private void ApplyLayout(double availableWidth, double availableHeight)
     {
-        PalettePanel.Margin = new Thickness(24, PaletteLayout.PanelTopMargin(availableHeight), 24, 24);
-        IconGrid.Height = Math.Max(CellSize, PaletteLayout.ResultHeight(availableHeight) - LabelRowHeight);
+        var width = Metrics.FittedPanelWidth(PaletteLayout.IdealPanelWidth, availableWidth, _terminalAreaInset);
+        PalettePanel.Width = width;
+        PalettePanel.Margin = new Thickness(
+            PaletteLayout.PanelLeft(width, availableWidth, _terminalAreaInset),
+            PaletteLayout.PanelTopMargin(availableHeight, Metrics),
+            0,
+            24);
+        IconGrid.Height = Math.Max(CellSize, PaletteLayout.ResultHeight(availableHeight, Metrics) - LabelRowHeight);
     }
 
     private void OnPaletteSizeChanged(object sender, SizeChangedEventArgs e) =>
-        ApplyAvailableHeight(e.NewSize.Height);
+        ApplyLayout(e.NewSize.Width, e.NewSize.Height);
 
     private void OnGridSizeChanged(object sender, SizeChangedEventArgs e)
     {
