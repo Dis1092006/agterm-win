@@ -66,7 +66,7 @@ public static class WindowPaletteProjection
             WindowPaletteMode.Sessions => new(
                 mode,
                 "Go to session…",
-                SessionItems(store.ListOrdered(store.NavigableSessions), store, includeStatus: true),
+                SessionItems(store.ListOrdered(store.NavigableSessions), store),
                 PreserveInputOrderForEmptyQuery: true),
             WindowPaletteMode.Commands => new(
                 mode,
@@ -76,11 +76,6 @@ public static class WindowPaletteProjection
                 mode,
                 "Run a custom command…",
                 CustomCommandItems(keymap)),
-            WindowPaletteMode.Attention => new(
-                mode,
-                "Go to a session that needs attention…",
-                SessionItems(store.AttentionSessions, store, includeStatus: true),
-                PreserveInputOrderForEmptyQuery: true),
             WindowPaletteMode.Themes => new(
                 mode,
                 "Select a theme…",
@@ -182,6 +177,28 @@ public static class WindowPaletteProjection
         return false;
     }
 
+    /// <summary>The attention palette lists every open window (upstream #596), so it comes from the
+    /// application host's snapshot, not from one store.</summary>
+    public static WindowPaletteSnapshot Attention(AttentionSnapshot attention)
+    {
+        ArgumentNullException.ThrowIfNull(attention);
+        return new(
+            WindowPaletteMode.Attention,
+            "Go to a session that needs attention…",
+            attention.Entries.Select(entry => new PaletteItemViewModel(
+                entry.SessionId.ToString("D"),
+                entry.Title,
+                entry.Subtitle,
+                status: entry.Indicator.Status,
+                statusColor: entry.Indicator.Color,
+                statusShape: entry.Indicator.Shape)
+            {
+                WindowId = entry.WindowId,
+                IsEnabled = attention.Selectable.Contains(entry.SessionId),
+            }).ToArray(),
+            PreserveInputOrderForEmptyQuery: true);
+    }
+
     /// <summary>The workspace row's Theme… palette. The current row is the one on screen, so a
     /// stored name the catalog lacks opens on the global row, which is what that workspace shows.</summary>
     public static WindowPaletteSnapshot WorkspaceThemes(
@@ -209,8 +226,7 @@ public static class WindowPaletteProjection
 
     private static IReadOnlyList<PaletteItemViewModel> SessionItems(
         IReadOnlyList<Session> sessions,
-        AppStore store,
-        bool includeStatus = false) =>
+        AppStore store) =>
         sessions.Select(session =>
         {
             var workspaceName = store.WorkspaceForSession(session.Id)?.Name ?? string.Empty;
@@ -219,9 +235,9 @@ public static class WindowPaletteProjection
                 session.Id.ToString("D"),
                 store.ListLabel(session),
                 $"{workspaceName} · {session.SubtitleDetail}",
-                status: includeStatus ? indicator.Status : null,
-                statusColor: includeStatus ? indicator.Color : null,
-                statusShape: includeStatus ? indicator.Shape : null);
+                status: indicator.Status,
+                statusColor: indicator.Color,
+                statusShape: indicator.Shape);
         }).ToArray();
 
     // every session, tree order; the focus filter and the flagged view hide none of them

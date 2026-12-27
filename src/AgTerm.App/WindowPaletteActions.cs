@@ -19,7 +19,8 @@ public static class WindowPaletteAcceptance
         Func<string, CancellationToken, Task>? executeInstallerCommandAsync = null,
         Func<PaletteAppCommand, CancellationToken, Task>? executeAppCommandAsync = null,
         bool uiActionsEnabled = true,
-        Func<TintColor?, CancellationToken, Task>? executeTintAsync = null)
+        Func<TintColor?, CancellationToken, Task>? executeTintAsync = null,
+        Func<Guid, Guid, CancellationToken, Task<bool>>? selectAttentionAsync = null)
     {
         // upstream runPaletteCommand and the row actions at 7df70fe: while zoom or the dashboard is
         // modal only the zoom toggle row runs; theme rows are not gated
@@ -32,8 +33,15 @@ public static class WindowPaletteAcceptance
 
         switch (mode)
         {
-            case WindowPaletteMode.Sessions:
             case WindowPaletteMode.Attention:
+                if (item.WindowId is { } windowId && selectAttentionAsync is not null &&
+                    WindowPaletteProjection.ParseSessionId(item.Id) is { } attentionId)
+                {
+                    var moved = await selectAttentionAsync(windowId, attentionId, cancellationToken);
+                    return new(!moved);
+                }
+                break;
+            case WindowPaletteMode.Sessions:
                 if (WindowPaletteProjection.ParseSessionId(item.Id) is { } sessionId)
                 {
                     var selectionChanged = await selectSessionAsync(sessionId, cancellationToken);

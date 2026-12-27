@@ -35,6 +35,8 @@ public sealed partial class PaletteView : UserControl
     public void RefreshIndicators(IReadOnlyDictionary<Guid, AgentIndicator> indicators, AppSettings settings, bool liveSessions) =>
         _controller.RefreshIndicators(indicators, settings, liveSessions);
 
+    public void RefreshEnabled(IReadOnlySet<Guid> selectable) => _controller.RefreshEnabled(selectable);
+
     public void RefreshMarks(IReadOnlySet<Guid> on) => _controller.RefreshMarks(on);
 
     /// <summary>The editor footer; it follows the store while the editor is open.</summary>
@@ -125,7 +127,12 @@ public sealed partial class PaletteView : UserControl
     {
         var selected = _controller.AcceptSelected();
         if (selected is null)
+        {
+            // a click on a disabled row took focus from the query box
+            if (_controller.IsOpen)
+                FocusQuery();
             return;
+        }
 
         // an editor runs the row in place and stays open; a click took focus from the query box
         if (_controller.IsOpen)

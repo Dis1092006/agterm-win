@@ -101,9 +101,19 @@ public sealed partial class AppStore
     /// StatusChangedAt DESCENDING (newest change first; a null stamp sorts last within its rank group).
     /// </summary>
     public List<Session> AttentionSessions =>
-        Workspaces.SelectMany(w => w.Sessions)
-            .Where(s => s.AgentIndicator.Status != AgentStatus.Idle)
-            .OrderBy(s => s.AgentIndicator.Status.AttentionRank())
-            .ThenByDescending(s => s.StatusChangedAt ?? DateTimeOffset.MinValue)
+        AttentionList.InOrder(
+                Workspaces.SelectMany(w => w.Sessions).Where(s => s.AgentIndicator.Status != AgentStatus.Idle),
+                s => s.AgentIndicator.Status, s => s.StatusChangedAt)
             .ToList();
+
+    /// <summary>AttentionSessions as rows for the list over all windows.</summary>
+    public IReadOnlyList<AttentionRow> AttentionRows() =>
+        AttentionSessions.Select(session => new AttentionRow(
+                session.Id,
+                ListLabel(session),
+                WorkspaceForSession(session.Id)?.Name ?? string.Empty,
+                session.SubtitleDetail,
+                session.AgentIndicator,
+                session.StatusChangedAt))
+            .ToArray();
 }

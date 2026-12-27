@@ -156,7 +156,21 @@ public abstract record TerminalZoomTarget
 /// <summary>Per-window zoom state: which surface (if any) is maximized over the whole window.</summary>
 public sealed class TerminalZoomController
 {
-    public TerminalZoomTarget? Target { get; private set; }
+    private TerminalZoomTarget? _target;
+
+    public TerminalZoomTarget? Target
+    {
+        get => _target;
+        private set
+        {
+            if (_target == value) return;
+            _target = value;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Raised when the target changes, under the window's lock.</summary>
+    public event Action? Changed;
 
     public Func<TerminalZoomTarget?>? TargetResolver { get; set; }
 

@@ -38,15 +38,15 @@ public sealed record TitleBarRecentSession(Guid Id, string Title, string Subtitl
 
 /// <summary>
 /// What the title bar's trailing buttons draw, read from the window's store under the host gate:
-/// upstream WindowContentView's recent-sessions, attention, scratch, split and overlay buttons, and the
+/// upstream WindowContentView's recent-sessions, scratch, split and overlay buttons, and the
 /// workspace name in the title. The dashboard
-/// and quick-terminal buttons need only whether a session is active.
+/// and quick-terminal buttons need only whether a session is active. The attention bell spans every open
+/// window: see <see cref="AttentionSnapshot.Bell"/>.
 /// </summary>
 public sealed record TitleBarState(
     bool HasActiveSession,
     bool ScratchActive,
     TitleBarSplit Split,
-    TitleBarAttention Attention,
     IReadOnlyList<TitleBarRecentSession> RecentSessions,
     IReadOnlyList<TitleBarRecentSession> SwitcherSessions)
 {
@@ -73,7 +73,7 @@ public sealed record TitleBarState(
     public const int MaxRecentSessions = 10;
 
     public static TitleBarState Empty { get; } =
-        new(false, false, TitleBarSplit.None, TitleBarAttention.None, [], []);
+        new(false, false, TitleBarSplit.None, [], []);
 
     public static TitleBarState Project(AppStore store)
     {
@@ -82,7 +82,6 @@ public sealed record TitleBarState(
             active is not null,
             active?.ScratchActive == true,
             SplitOf(active),
-            AttentionOf(store.AttentionSessions),
             RecentOf(store, active),
             SwitcherOf(store))
         {
@@ -112,11 +111,6 @@ public sealed record TitleBarState(
         { OverlayActive: true } => TitleBarOverlay.Shown,
         _ => TitleBarOverlay.None,
     };
-
-    private static TitleBarAttention AttentionOf(IReadOnlyList<Session> sessions) =>
-        sessions.Count == 0 ? TitleBarAttention.None
-        : sessions.Any(s => s.AgentIndicator.Status == AgentStatus.Blocked) ? TitleBarAttention.Blocked
-        : TitleBarAttention.Attention;
 
     // upstream recentSessions: the window's MRU sessions inside the visible/filtered set, without the
     // current one (it is not a jump target)

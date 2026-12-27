@@ -104,7 +104,7 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 - Focus as a set of workspaces: `workspace.filter`, `workspace focus add`, the action `toggle_workspace_filter` #297. Port: done in agterm-win A5.
 - Flagged view layout: `sidebar.flagged-layout flat|tree|plain|toggle`, the setting `flaggedViewLayout` #621, #718. Port: done (B5a).
 - `sidebar.width` #512. Port: done.
-- The attention list (Ctrl+Shift+I) over all windows #596. Port: not done. The port lists the sessions of the current window.
+- The attention list (Ctrl+Shift+I) over all windows #596. Port: done (upstream `d6ef00f4`).
 - Where a new session goes: at the end or after the current one, the setting `newSessionPlacement` #665. Port: done in agterm-win #152.
 - A click on a workspace row expands it: `workspaceRowClickExpands` #342. Port: done in agterm-win #152, off by default (upstream: on).
 - The window closed last stays frontmost, so the next launch opens it and not the first one #377. Port: done (upstream `8fe39334`).

@@ -23,6 +23,7 @@ public sealed class PaletteItemViewModel : INotifyPropertyChanged
     private AppSettings _settings = new();
     private bool _hasIndicator;
     private bool _markOn;
+    private bool _isEnabled = true;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -139,6 +140,25 @@ public sealed class PaletteItemViewModel : INotifyPropertyChanged
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 
+    /// <summary>The window an attention row leads to; null for every other row.</summary>
+    public Guid? WindowId { get; init; }
+
+    /// <summary>False for a session behind a zoom, a dashboard, a pick or a question (upstream #596). The
+    /// row stays listed and highlightable; accepting it does nothing.</summary>
+    public bool IsEnabled
+    {
+        get => _isEnabled;
+        set
+        {
+            if (_isEnabled == value) return;
+            _isEnabled = value;
+            foreach (var name in new[] { nameof(IsEnabled), nameof(RowOpacity), nameof(AutomationName) })
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        }
+    }
+
+    public double RowOpacity => _isEnabled ? 1 : 0.35;
+
     public IReadOnlyList<string> SearchKeys { get; }
 
     public string AutomationName => string.Join(", ", new[]
@@ -146,5 +166,6 @@ public sealed class PaletteItemViewModel : INotifyPropertyChanged
         Title, MarkValue, Subtitle,
         HasStatusGlyph ? $"{Status!.Value.ToString().ToLowerInvariant()} status" : null,
         Badge, Shortcut,
+        _isEnabled ? null : "unavailable",
     }.Where(value => value is not null));
 }
