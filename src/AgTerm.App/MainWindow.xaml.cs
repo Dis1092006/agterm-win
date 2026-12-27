@@ -897,14 +897,13 @@ public sealed partial class MainWindow : Window
             _pageTask = _pageLifecycle.Current;
             await reload;
             var host = await _hostReady.Task;
-            _surfaces.Clear();
             _paneThemes.Update(PaneThemeTable.Empty, true);
             _paneBackgrounds.Reset();
             // a new terminal page starts unmuted
             _sessionBackdropMuted = false;
             PresentSessionBackdrop(_selection);
             PresentPaneThemes(_selection);
-            await host.ReloadSurfacesAsync(_bootstrapCancellation.Token);
+            await host.ReloadSurfacesAsync(ReattachSurfaceAsync, _bootstrapCancellation.Token);
             if (_settingsSubscription is null)
                 await SubscribeToSettingsAsync(host);
             SubmitLayout();
@@ -3411,6 +3410,36 @@ public sealed partial class MainWindow : Window
                 done.TrySetCanceled(cancellationToken);
             else
                 done.TrySetException(new InvalidOperationException("Failed to enqueue surface open on the UI thread."));
+        }
+
+        return done.Task;
+    }
+
+    /// <summary>Moves a pane whose process outlived the old page to the current page. The layout is sent
+    /// after each pane, so the selected session, which comes first, shows before the others are done.</summary>
+    private Task ReattachSurfaceAsync(IReattachableSurface surface, string? themeName)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!DispatcherQueue.TryEnqueue(async () =>
+        {
+            try
+            {
+                await surface.ReattachAsync(await _pageTask, _paneThemes.Resolve(themeName));
+                if (surface.PaneToken is { Length: > 0 } token)
+                {
+                    SendPaneThemeChanges(_paneThemes.Opened(token, themeName));
+                    SendPaneBackgrounds(_paneBackgrounds.Opened(token));
+                }
+                SubmitLayout();
+                done.TrySetResult();
+            }
+            catch (Exception ex)
+            {
+                done.TrySetException(ex);
+            }
+        }))
+        {
+            done.TrySetException(new InvalidOperationException("Failed to enqueue surface reattach on the UI thread."));
         }
 
         return done.Task;

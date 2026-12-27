@@ -31,7 +31,7 @@ public sealed class XtermTerminal
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    private readonly XtermPage _page;
+    private XtermPage _page;
     private readonly string _pane;
 
     internal XtermTerminal(XtermPage page, string paneId, int cols, int rows)
@@ -42,6 +42,12 @@ public sealed class XtermTerminal
         Cols = cols;
         Rows = rows;
     }
+
+    /// <summary>The page that renders this terminal now.</summary>
+    internal XtermPage Page => _page;
+
+    /// <summary>From now on this handle addresses the pane of the same id on another page.</summary>
+    internal void MoveTo(XtermPage page) => _page = page;
 
     /// <summary>The pane id addressing this terminal in the page (also the surface's spawn token).</summary>
     public string PaneId { get; }
@@ -98,6 +104,19 @@ public sealed class XtermTerminal
             type = "output",
             paneId = PaneId,
             data = Convert.ToBase64String(chunk.Span),
+        }));
+
+    /// <summary>Shows recorded output on a page that just opened this pane, at the grid the output was
+    /// written for. The page reports nothing it parses here: the replies to the program's queries,
+    /// its titles and its notifications were already delivered once.</summary>
+    internal void Replay(byte[] output) =>
+        _page.PostJson(JsonSerializer.Serialize(new
+        {
+            type = "replay",
+            paneId = PaneId,
+            cols = Cols,
+            rows = Rows,
+            data = Convert.ToBase64String(output),
         }));
 
     public void SetFontSize(double px) =>

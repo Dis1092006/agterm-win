@@ -2,6 +2,7 @@ using AgTerm.ControlServer;
 using AgTerm.Core.Model;
 using AgTerm.Core.Protocol;
 using AgTerm.Terminal;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 
 namespace AgTerm.Xterm;
@@ -396,37 +397,22 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
         }
     }
 
-    /// <summary>Replace renderers bound to this window's old page without replacing its store or pipe.</summary>
-    public Task ReloadSurfacesAsync(CancellationToken cancellationToken = default) =>
-        _storeCoordinator.MutateAsync(store =>
+    /// <summary>Gives this window's panes a new terminal page after the old one died. A pane whose
+    /// process lives moves to it: <paramref name="attach"/> gets the surface and its workspace theme.
+    /// A pane without a process starts a new one, as on an app launch. Pages of the html overlays died
+    /// with the old page, so those overlays close.</summary>
+    public async Task ReloadSurfacesAsync(
+        Func<IReattachableSurface, string?, Task>? attach = null,
+        CancellationToken cancellationToken = default)
+    {
+        var kept = new List<(IReattachableSurface Surface, string? Theme)>();
+        await _storeCoordinator.MutateAsync(store =>
         {
-            foreach (var session in store.Workspaces.SelectMany(workspace => workspace.Sessions))
+            foreach (var session in SelectedFirst(store))
             {
-                var surfaces = new[]
-                {
-                    session.Surface,
-                    session.SplitSurface,
-                    session.ScratchSurface,
-                };
-                session.Surface = null;
-                session.SplitSurface = null;
-                session.ScratchSurface = null;
-                foreach (var surface in surfaces)
-                {
-                    // the replacement renderer carries a new pane token, so the old mailbox has no reader
-                    store.DisposeMailbox(surface);
-                    surface?.Teardown();
-                }
-
-                var overlay = session.OverlaySurface;
-                if (!store.CloseOverlay(session.Id))
-                {
-                    session.OverlaySurface = null;
-                    overlay?.Teardown();
-                }
-
-                foreach (var pane in session.OpenPaneOverlays)
-                    store.ClosePaneOverlay(session.Id, pane);
+                var theme = PaneThemeAssignment.ForSession(store, session.Id);
+                foreach (var surface in ReleaseDeadSurfaces(store, session, canKeep: attach is not null))
+                    kept.Add((surface, theme));
             }
 
             if (_options.QuickTerminal is null)
@@ -435,7 +421,97 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
                 Host.Actions.Quick.Surface = null;
                 quick?.Teardown();
             }
-        }, cancellationToken);
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (attach is not null) await AttachAllAsync(kept, attach, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static IEnumerable<Session> SelectedFirst(AppStore store) =>
+        store.Workspaces.SelectMany(workspace => workspace.Sessions)
+            .OrderByDescending(session => session.Id == store.SelectedSessionId);
+
+    /// <summary>Tears down what cannot move to a new page and returns what can, still in its slot.</summary>
+    private static List<IReattachableSurface> ReleaseDeadSurfaces(AppStore store, Session session, bool canKeep)
+    {
+        var kept = new List<IReattachableSurface>();
+        bool Keeps(ITerminalSurface? surface)
+        {
+            if (!canKeep || surface is not IReattachableSurface { CanReattach: true } living) return false;
+            kept.Add(living);
+            return true;
+        }
+
+        void Drop(ITerminalSurface? surface)
+        {
+            // a replacement pane carries a new token, so the old mailbox has no reader
+            store.DisposeMailbox(surface);
+            surface?.Teardown();
+        }
+
+        if (!Keeps(session.Surface))
+        {
+            var main = session.Surface;
+            session.Surface = null;
+            Drop(main);
+            session.RearmRestoreCommand(StatusPane.Left);
+        }
+
+        if (!Keeps(session.SplitSurface))
+        {
+            var split = session.SplitSurface;
+            session.SplitSurface = null;
+            Drop(split);
+            if (session.HasSplit) session.RearmRestoreCommand(StatusPane.Right);
+        }
+
+        if (!Keeps(session.ScratchSurface))
+        {
+            var scratch = session.ScratchSurface;
+            session.ScratchSurface = null;
+            Drop(scratch);
+        }
+
+        if (!Keeps(session.OverlaySurface))
+        {
+            var overlay = session.OverlaySurface;
+            if (!store.CloseOverlay(session.Id))
+            {
+                session.OverlaySurface = null;
+                overlay?.Teardown();
+            }
+        }
+
+        foreach (var pane in session.OpenPaneOverlays.ToArray())
+        {
+            if (!Keeps(session.PaneOverlaySurface(pane))) store.ClosePaneOverlay(session.Id, pane);
+        }
+
+        return kept;
+    }
+
+    /// <summary>One pane that fails must not leave the others without a page; its process stays, and
+    /// another reload can move it.</summary>
+    private static async Task AttachAllAsync(
+        List<(IReattachableSurface Surface, string? Theme)> kept,
+        Func<IReattachableSurface, string?, Task> attach,
+        CancellationToken cancellationToken)
+    {
+        ExceptionDispatchInfo? failure = null;
+        foreach (var (surface, theme) in kept)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await attach(surface, theme).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                failure ??= ExceptionDispatchInfo.Capture(ex);
+            }
+        }
+
+        failure?.Throw();
+    }
 
     public async Task ApplySearchTotalAsync(
         string paneId,

@@ -44,26 +44,33 @@ public sealed class TerminalPane : IDisposable
     public static string ExitedBannerText(int exitCode) =>
         $"[process exited with code {exitCode}; press any key to close]";
 
+    /// <summary>Between the two sizes a program is given to make it paint again: ConPTY reports only
+    /// the last of two sizes that arrive together.</summary>
+    private static readonly TimeSpan RepaintResizeGap = TimeSpan.FromMilliseconds(100);
+
     private readonly SynchronizationContext _ui;
     private int _disposed;
     private int _outputStopped;
     private int _terminated;
     private readonly Task<int> _exited;
     private readonly PaneLayoutConversion _layoutConversion;
+    private readonly bool _readlineMarker;
 
     private TerminalPane(
-        XtermPage page,
         XtermTerminal terminal,
         ConPtySession pty,
         TerminalOutputPump outputPump,
+        TerminalHistory history,
+        bool readlineMarker,
         SynchronizationContext ui,
         IKeyboardLayouts? layouts = null,
         Func<IReadOnlyList<string>?>? configuredPair = null)
     {
-        Page = page;
         Terminal = terminal;
         Pty = pty;
         OutputPump = outputPump;
+        History = history;
+        _readlineMarker = readlineMarker;
         _ui = ui;
         Input = new PaneInput(text => pty.WriteText(text));
         _layoutConversion = new PaneLayoutConversion(
@@ -71,14 +78,14 @@ public sealed class TerminalPane : IDisposable
         _layoutConversion.Attach(terminal);
         _exited = AwaitExitAndFlushAsync();
         terminal.DataReceived += Input.Typed;
-        terminal.Resized += pty.Resize;
+        terminal.Resized += ResizePty;
         terminal.TitleChanged += t => TitleChanged?.Invoke(t);
         terminal.CwdChanged += c => CwdChanged?.Invoke(c);
         pty.AgentChanged += a => AgentChanged?.Invoke(a);
     }
 
     /// <summary>The shared page hosting this pane's renderer (show/close address it by pane id).</summary>
-    public XtermPage Page { get; }
+    public XtermPage Page => Terminal.Page;
 
     public XtermTerminal Terminal { get; }
 
@@ -88,6 +95,12 @@ public sealed class TerminalPane : IDisposable
     internal PaneInput Input { get; }
 
     internal TerminalOutputPump OutputPump { get; }
+
+    /// <summary>What a new page shows when the pane moves to it (ReattachAsync).</summary>
+    internal TerminalHistory History { get; }
+
+    /// <summary>The pty got a new size; for tests.</summary>
+    internal event Action<int, int>? PtyResized;
 
     /// <summary>What the journal holds now; for tests.</summary>
     internal IReadOnlyList<KeyEntry> TypedEntries => _layoutConversion.JournalEntries;
@@ -130,8 +143,9 @@ public sealed class TerminalPane : IDisposable
 
         try
         {
-            terminal = await page.OpenTerminalAsync(paneId, theme: options.Theme,
-                readlineMarker: ShellIntegration.ReportsReadline(options.Argv));
+            var readlineMarker = ShellIntegration.ReportsReadline(options.Argv);
+            var history = new TerminalHistory();
+            terminal = await page.OpenTerminalAsync(paneId, theme: options.Theme, readlineMarker: readlineMarker);
             // CreateProcessW starts a child without a directory in the app's own
             terminal.SetStartDirectory(options.Cwd ?? Environment.CurrentDirectory);
 
@@ -141,12 +155,12 @@ public sealed class TerminalPane : IDisposable
             if (restored)
             {
                 // posted before any pty output, so the page renders it first
-                terminal.FeedOutput(System.Text.Encoding.UTF8.GetBytes(
+                RecordAndFeed(terminal, history, System.Text.Encoding.UTF8.GetBytes(
                     options.RestoredOutput + "\x1b[0m\r\n\x1b[2m" + RestoredBannerText + "\x1b[0m\r\n"));
             }
             outputPump = new TerminalOutputPump(
                 new TerminalOutputPumpOptions(),
-                chunk => PostBatchToUiAndFeedAsync(ui, terminal, chunk, () => pane is { IsOutputStopped: true }));
+                chunk => PostBatchToUiAndFeedAsync(ui, terminal, history, chunk, () => pane is { IsOutputStopped: true }));
 
             pty = ConPtySession.Start(new ConPtyStartInfo
             {
@@ -174,7 +188,8 @@ public sealed class TerminalPane : IDisposable
                     }
                 },
             });
-            pane = new TerminalPane(page, terminal, pty, outputPump, ui, layouts, configuredPair);
+            pane = new TerminalPane(
+                terminal, pty, outputPump, history, readlineMarker, ui, layouts, configuredPair);
 
             cancellationToken.ThrowIfCancellationRequested();
             return pane;
@@ -199,6 +214,55 @@ public sealed class TerminalPane : IDisposable
             }
 
             throw;
+        }
+    }
+
+    /// <summary>Moves the running pane to a new page after its page died: the child, the pane id and
+    /// every subscriber of this pane and its terminal stay. The new page shows the recorded output.
+    /// Must run on the WebView2 UI thread.</summary>
+    internal async Task ReattachAsync(XtermPage page, double fontSize, TerminalTheme? theme)
+    {
+        await page.AdoptTerminalAsync(Terminal, fontSize, theme, _readlineMarker);
+        if (IsOutputStopped)
+        {
+            // torn down meanwhile: the teardown may have closed the pane on the old page only
+            await page.ClosePaneAsync(Terminal.PaneId);
+            return;
+        }
+
+        // output reaches the history and the page on this thread, so none falls between the two calls
+        Terminal.MoveTo(page);
+        Terminal.Replay(History.Replay());
+        if (History is { IsTrimmed: true, ShowsAlternateScreen: true }) await RequestRepaintAsync();
+    }
+
+    /// <summary>A full-screen program paints its whole screen once and then only what changes, so
+    /// after that first paint was dropped only the program can restore it. It does on a resize.</summary>
+    private async Task RequestRepaintAsync()
+    {
+        if (Terminal.Rows < 2) return;
+        ResizePty(Terminal.Cols, Terminal.Rows - 1);
+        await Task.Delay(RepaintResizeGap);
+        ResizePty(Terminal.Cols, Terminal.Rows);
+    }
+
+    private void ResizePty(int cols, int rows)
+    {
+        Pty.Resize(cols, rows);
+        PtyResized?.Invoke(cols, rows);
+    }
+
+    private static void RecordAndFeed(XtermTerminal terminal, TerminalHistory history, ReadOnlyMemory<byte> output)
+    {
+        history.Append(output.Span);
+        try
+        {
+            terminal.FeedOutput(output);
+        }
+        catch (Exception)
+        {
+            // The page's process died. A failure here would stop the output pump, and the child would
+            // then block on its next write; the history shows this output on the next page.
         }
     }
 
@@ -238,7 +302,7 @@ public sealed class TerminalPane : IDisposable
         {
             await RunOnUiAsync<object?>(() =>
             {
-                Terminal.FeedOutput(System.Text.Encoding.UTF8.GetBytes(
+                RecordAndFeed(Terminal, History, System.Text.Encoding.UTF8.GetBytes(
                     "\x1b[0m\r\n\x1b[2m" + ExitedBannerText(exitCode) + "\x1b[0m\r\n"));
                 return Task.FromResult<object?>(null);
             }).ConfigureAwait(false);
@@ -312,6 +376,7 @@ public sealed class TerminalPane : IDisposable
     private static Task PostBatchToUiAndFeedAsync(
         SynchronizationContext ui,
         XtermTerminal terminal,
+        TerminalHistory history,
         ReadOnlyMemory<byte> chunk,
         Func<bool> isOutputStopped)
     {
@@ -326,7 +391,7 @@ public sealed class TerminalPane : IDisposable
                 {
                     if (!callbackState.IsOutputStopped())
                     {
-                        callbackState.Terminal.FeedOutput(callbackState.Chunk);
+                        RecordAndFeed(callbackState.Terminal, callbackState.History, callbackState.Chunk);
                     }
 
                     callbackState.Done.TrySetResult();
@@ -335,7 +400,7 @@ public sealed class TerminalPane : IDisposable
                 {
                     callbackState.Done.TrySetException(ex);
                 }
-                }, new OutputFeedCallbackState(terminal, chunk, isOutputStopped, done));
+                }, new OutputFeedCallbackState(terminal, history, chunk, isOutputStopped, done));
         }
         catch (Exception ex)
         {
@@ -347,6 +412,7 @@ public sealed class TerminalPane : IDisposable
 
     private sealed record OutputFeedCallbackState(
         XtermTerminal Terminal,
+        TerminalHistory History,
         ReadOnlyMemory<byte> Chunk,
         Func<bool> IsOutputStopped,
         TaskCompletionSource Done);
