@@ -1,7 +1,7 @@
 {
   "name": "agterm",
-  "version": "0.1.99",
-  "description": "Drive agterm-win, a native Windows terminal, programmatically via its agtermctl CLI and local control named pipe.",
+  "version": "0.1.100",
+  "description": "Drive agterm-win, a native terminal for Windows, programmatically via its agtermctl CLI and local control named pipe.",
   "author": {
     "name": "Dis1092006"
   },
