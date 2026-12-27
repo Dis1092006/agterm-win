@@ -118,7 +118,21 @@ public sealed class HeadlessQuickTerminal
 /// isOpen derives from a non-empty member set, so Close() is the single source of open/closed.</summary>
 public sealed class HeadlessDashboard
 {
-    public IReadOnlyList<DashboardMember> Members { get; private set; } = Array.Empty<DashboardMember>();
+    private IReadOnlyList<DashboardMember> _members = Array.Empty<DashboardMember>();
+
+    public IReadOnlyList<DashboardMember> Members
+    {
+        get => _members;
+        private set
+        {
+            var wasOpen = IsOpen;
+            _members = value;
+            if (IsOpen != wasOpen) Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Raised when the dashboard opens or closes, under the window's lock.</summary>
+    public event Action? Changed;
 
     public DashboardMember? Highlighted { get; private set; }
 

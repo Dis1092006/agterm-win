@@ -81,6 +81,7 @@
                         <DataTemplate x:DataType="local:PaletteItemViewModel">
                             <Grid MinHeight="36"
                                   ColumnSpacing="10"
+                                  Opacity="{x:Bind RowOpacity, Mode=OneWay}"
                                   AutomationProperties.Name="{x:Bind AutomationName, Mode=OneWay}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />

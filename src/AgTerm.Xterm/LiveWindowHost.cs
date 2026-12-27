@@ -25,6 +25,7 @@ public sealed class LiveWindowHost
     private readonly HeadlessQuickTerminal _quick;
     private readonly AgTerm.Core.Hooks.HooksController? _hooks;
     private readonly PersistentBrowserStore? _persistentBrowser;
+    private readonly Action? _attentionChanged;
 
     internal LiveWindowHost(
         Guid windowId,
@@ -40,8 +41,10 @@ public sealed class LiveWindowHost
         HeadlessQuickTerminal? quick = null,
         AgTerm.Core.Hooks.HooksController? hooks = null,
         FlaggedViewLayout flaggedLayout = FlaggedViewLayout.Flat,
-        PersistentBrowserStore? persistentBrowser = null)
+        PersistentBrowserStore? persistentBrowser = null,
+        Action? attentionChanged = null)
     {
+        _attentionChanged = attentionChanged;
         _hooks = hooks;
         _persistentBrowser = persistentBrowser;
         _quick = quick ?? new HeadlessQuickTerminal();
@@ -94,7 +97,10 @@ public sealed class LiveWindowHost
         bootstrapping = false;
 
         Actions = CreateActions();
+        WatchCovers(Actions);
         _dispatcher = new ControlDispatcher(Actions);
+        Store.SidebarChanged += RaiseAttentionChanged;
+        Pick.Changed += RaiseAttentionChanged;
         // Last, so pick.open cannot reach a window whose store and actions are still being built.
         Picks.Register(WindowId, Pick);
     }
@@ -305,6 +311,8 @@ public sealed class LiveWindowHost
                 throw new InvalidOperationException($"window is already attached: {WindowId:D}");
 
             Actions = actions;
+            WatchCovers(actions);
+            RaiseAttentionChanged();
             actions.Hooks = _hooks;
             actions.PersistentBrowser = _persistentBrowser;
             _dispatcher = new ControlDispatcher(actions);
@@ -336,6 +344,8 @@ public sealed class LiveWindowHost
             Store.EagerSurfaceRealization = false;
             _dispatchScopeFactory = null;
             Actions = CreateActions();
+            WatchCovers(Actions);
+            RaiseAttentionChanged();
             _dispatcher = new ControlDispatcher(Actions);
             _liveAttached = false;
         }
@@ -369,6 +379,19 @@ public sealed class LiveWindowHost
     {
         lock (_gate) Store.CancelPendingSave();
     }
+
+    /// <summary>False while terminal zoom, the dashboard, a pick or a question covers the window
+    /// (upstream uiActionsEnabled). Call it under the window's lock.</summary>
+    internal bool AttentionSelectable =>
+        Actions.Zoom.Target is null && !Actions.Dashboard.IsOpen && !Pick.ModalPending;
+
+    private void WatchCovers(HeadlessControlActions actions)
+    {
+        actions.Zoom.Changed += RaiseAttentionChanged;
+        actions.Dashboard.Changed += RaiseAttentionChanged;
+    }
+
+    private void RaiseAttentionChanged() => _attentionChanged?.Invoke();
 
     private HeadlessControlActions CreateActions() =>
         new(

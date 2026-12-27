@@ -111,7 +111,6 @@ public sealed class TitleBarStateTests
         Assert.False(state.HasActiveSession);
         Assert.Equal(TitleBarSplit.None, state.Split);
         Assert.Empty(state.RecentSessions);
-        Assert.Equal(TitleBarAttention.None, state.Attention);
     }
 
     [Fact]
@@ -244,18 +243,6 @@ public sealed class TitleBarStateTests
         Assert.Equal(SplitAxis.TopBottom, TitleBarState.Project(_store).SplitAxis);
         Assert.Equal(TitleBarSplit.Both, TitleBarState.Project(_store).Split);
         Assert.Equal(SplitAxis.LeftRight, TitleBarState.Empty.SplitAxis);
-    }
-
-    [Fact]
-    public void Attention_is_blocked_when_any_session_is_blocked()
-    {
-        var active = Add(@"C:\a");
-        var blocked = Add(@"C:\b");
-        active.AgentIndicator = new AgentIndicator(AgentStatus.Active);
-        Assert.Equal(TitleBarAttention.Attention, TitleBarState.Project(_store).Attention);
-
-        blocked.AgentIndicator = new AgentIndicator(AgentStatus.Blocked);
-        Assert.Equal(TitleBarAttention.Blocked, TitleBarState.Project(_store).Attention);
     }
 
     // upstream ae558e69

@@ -249,6 +249,11 @@ public sealed partial class LiveApplicationHost : IDisposable
     private string HooksConfigDirectory(AppSettings settings) => settings.ConfigDirectory ?? _stateDirectory;
     public event Action<Keymap>? KeymapReloaded;
 
+    /// <summary>The attention list or what a pick from it may do can have changed: a status, a name, a
+    /// cover, or the set of open windows. It can come under a window's lock on any thread, so a handler
+    /// only queues work.</summary>
+    public event Action? AttentionChanged;
+
     private bool CanShowQuick()
     {
         lock (_gate)
@@ -811,7 +816,7 @@ public sealed partial class LiveApplicationHost : IDisposable
 
     /// <summary>One attention step for the GUI chords (upstream stepAttention). With
     /// attentionNavigationAcrossWindows on it scans every open window, skipping those under terminal zoom,
-    /// the dashboard or a pending pick; otherwise only the source window. The target window is raised
+    /// the dashboard, a pick or a question; otherwise only the source window. The target window is raised
     /// first, and its blocked pane is revealed. Returns the landing, or null when nothing stops.</summary>
     public async Task<(Guid WindowId, Guid SessionId)?> StepAttentionAsync(
         Guid sourceWindowId, bool forward, CancellationToken cancellationToken = default)
@@ -842,8 +847,7 @@ public sealed partial class LiveApplicationHost : IDisposable
                 if (!across && host != source) continue;
                 host.RunLocked(() => snapshot.Add(new AttentionWindow(
                     host.WindowId,
-                    Eligible: host.Actions.Zoom.Target is null && !host.Actions.Dashboard.IsOpen
-                        && host.Actions.Pick.PendingId is null,
+                    Eligible: host.AttentionSelectable,
                     host.Store.NavigableSessions
                         .Select(session => new AttentionCandidate(session.Id, host.Store.StopsAttentionNavigation(session)))
                         .ToList())));
@@ -856,12 +860,60 @@ public sealed partial class LiveApplicationHost : IDisposable
             return null;
         }
 
+        // the snapshot is a beat old: the target window may have closed or gone under a cover since
+        if (landing.WindowId != sourceWindowId && !await CanSelectAttentionAsync(landing, cancellationToken).ConfigureAwait(false))
+            return null;
+        return await LandOnAttentionAsync(sourceWindowId, landing, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The non-idle sessions of every open window (upstream attentionAcrossWindows).</summary>
+    public Task<AttentionSnapshot> ReadAttentionAsync(CancellationToken cancellationToken = default) => Task.Run(() =>
+    {
+        LiveWindowHost[] windows;
+        lock (_gate)
+        {
+            if (_disposed) return AttentionSnapshot.Empty;
+            windows = _windows.Where(entry => entry.IsOpen)
+                .Select(entry => _openWindows.GetValueOrDefault(entry.Id))
+                .Where(host => host is not null).Select(host => host!).ToArray();
+        }
+        var rows = new List<AttentionWindowRows>();
+        var indicators = new Dictionary<Guid, AgentIndicator>();
+        var selectable = new HashSet<Guid>();
+        foreach (var host in windows)
+        {
+            host.RunLocked(() =>
+            {
+                rows.Add(new AttentionWindowRows(host.WindowId, host.WindowName, host.Store.AttentionRows()));
+                var open = host.AttentionSelectable;
+                foreach (var session in host.Store.Workspaces.SelectMany(workspace => workspace.Sessions))
+                {
+                    indicators[session.Id] = session.AgentIndicator;
+                    if (open) selectable.Add(session.Id);
+                }
+            });
+        }
+        return new AttentionSnapshot(AttentionList.Across(rows), indicators, selectable);
+    }, cancellationToken);
+
+    /// <summary>A pick from the attention list (upstream selectAttention): raises the owning window when
+    /// it is not the source, selects the session there and reveals the pane that needs attention. Returns
+    /// null and changes nothing when the window closed or is under a cover, or the session is gone.</summary>
+    public async Task<(Guid WindowId, Guid SessionId)?> SelectAttentionAsync(
+        Guid sourceWindowId, Guid windowId, Guid sessionId, CancellationToken cancellationToken = default)
+    {
+        var landing = (windowId, sessionId);
+        return await CanSelectAttentionAsync(landing, cancellationToken).ConfigureAwait(false)
+            ? await LandOnAttentionAsync(sourceWindowId, landing, cancellationToken).ConfigureAwait(false)
+            : null;
+    }
+
+    private async Task<(Guid WindowId, Guid SessionId)?> LandOnAttentionAsync(
+        Guid sourceWindowId, (Guid WindowId, Guid SessionId) landing, CancellationToken cancellationToken)
+    {
         if (landing.WindowId != sourceWindowId)
         {
-            // the snapshot is a beat old: the target window may have closed or gone under a cover since,
-            // and SelectWindowAsync would reopen a closed one (upstream canSelectAttention at the pick)
-            if (_windowController is null || !await CanSelectAttentionAsync(landing, cancellationToken).ConfigureAwait(false))
-                return null;
+            if (_windowController is null) return null;
             var response = await SelectWindowAsync(landing.WindowId.ToString("D"), cancellationToken).ConfigureAwait(false);
             if (response.Error == QuittingError) return null;
             if (!response.Ok) throw new InvalidOperationException(response.Error);
@@ -891,8 +943,7 @@ public sealed partial class LiveApplicationHost : IDisposable
         return Task.Run(() =>
         {
             var eligible = false;
-            window.RunLocked(() => eligible = window.Actions.Zoom.Target is null && !window.Actions.Dashboard.IsOpen
-                && window.Actions.Pick.PendingId is null && window.Store.SessionWithId(landing.SessionId) is not null);
+            window.RunLocked(() => eligible = window.AttentionSelectable && window.Store.SessionWithId(landing.SessionId) is not null);
             return eligible;
         }, cancellationToken);
     }
@@ -1060,6 +1111,7 @@ public sealed partial class LiveApplicationHost : IDisposable
             SaveIndexLocked();
         }
 
+        AttentionChanged?.Invoke();
         if (ActiveWindowId is null) Quick.Hide();
         try
         {
@@ -1481,6 +1533,7 @@ public sealed partial class LiveApplicationHost : IDisposable
             SaveIndexLocked();
         }
 
+        AttentionChanged?.Invoke();
         try
         {
             await _windowController!.OpenWindowAsync(windowId, cancellationToken).ConfigureAwait(false);
@@ -1559,6 +1612,7 @@ public sealed partial class LiveApplicationHost : IDisposable
             await _windowController!.ActivateWindowAsync(windowId, cancellationToken).ConfigureAwait(false);
         else
         {
+            AttentionChanged?.Invoke();
             try
             {
                 await _windowController!.OpenWindowAsync(windowId, cancellationToken).ConfigureAwait(false);
@@ -1666,6 +1720,7 @@ public sealed partial class LiveApplicationHost : IDisposable
             SaveIndexLocked();
         }
         openWindow?.Rename(name);
+        AttentionChanged?.Invoke();
         EmitTreeChanged(windowId);
         return OkWindowId(windowId);
     }
@@ -1695,6 +1750,7 @@ public sealed partial class LiveApplicationHost : IDisposable
             SaveIndexLocked();
         }
 
+        AttentionChanged?.Invoke();
         await window.WaitForDispatchQuiescenceAsync().ConfigureAwait(false);
         window.RunLocked(window.Store.CancelAllAsks);
         window.RunLocked(window.Store.CloseAllHuds);
@@ -2355,7 +2411,8 @@ public sealed partial class LiveApplicationHost : IDisposable
             Quick,
             Hooks,
             Settings.State.Snapshot.Settings.EffectiveFlaggedViewLayout,
-            PersistentBrowser);
+            PersistentBrowser,
+            () => AttentionChanged?.Invoke());
 
     private void SetOpen(Guid windowId, bool isOpen)
     {

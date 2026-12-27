@@ -400,6 +400,35 @@ public sealed class TitleBarActionsSourceTests
         Assert.Contains("new CustomCommandProcessRunner(usage: _applicationHost.CustomCommandUsage)", window, StringComparison.Ordinal);
     }
 
+    // upstream #596: the bell and the open attention palette follow every open window, not this one
+    [Fact]
+    public void The_bell_and_the_attention_palette_follow_every_open_window()
+    {
+        var window = Source("MainWindow.xaml.cs");
+
+        Assert.Contains("_attentionFeed = new AttentionFeed(_applicationHost,", window, StringComparison.Ordinal);
+        Assert.Contains("_attentionFeed.Dispose();", window, StringComparison.Ordinal);
+
+        var apply = MethodBody(window, "private void ApplyAttention(AttentionSnapshot attention)");
+        Assert.Contains("_attention = attention;", apply, StringComparison.Ordinal);
+        Assert.Contains("RefreshAttentionPalette();", apply, StringComparison.Ordinal);
+        Assert.Contains("RefreshTitleBarActions(_settings);", apply, StringComparison.Ordinal);
+        Assert.Contains("_attention.Bell", MethodBody(window, "private void RefreshTitleBarActions(AppSettings settings)"), StringComparison.Ordinal);
+
+        // this window's own statuses would turn the rows of the other windows idle
+        Assert.DoesNotContain("WindowPaletteMode.Attention",
+            MethodBody(window, "private void ApplyTitleBarState(TitleBarState state)"), StringComparison.Ordinal);
+        var palette = MethodBody(window, "private void RefreshAttentionPalette()");
+        Assert.Contains("_openPaletteMode != WindowPaletteMode.Attention || _shownPickId is not null", palette, StringComparison.Ordinal);
+        Assert.Contains("PaletteOverlay.RefreshIndicators(_attention.Indicators, _settings, liveSessions: true);", palette, StringComparison.Ordinal);
+        Assert.Contains("PaletteOverlay.RefreshEnabled(_attention.Selectable);", palette, StringComparison.Ordinal);
+
+        Assert.Contains("WindowPaletteProjection.Attention(await _applicationHost.ReadAttentionAsync(cancellationToken))",
+            MethodBody(window, "private async Task OpenPaletteAsync("), StringComparison.Ordinal);
+        Assert.Contains("_applicationHost.SelectAttentionAsync(_windowId, windowId, sessionId, cancellationToken)",
+            MethodBody(window, "private async Task<bool> SelectAttentionAsync("), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Buttons_run_the_same_builtin_actions_as_the_hotkeys()
     {

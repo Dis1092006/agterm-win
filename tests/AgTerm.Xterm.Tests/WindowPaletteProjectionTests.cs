@@ -60,34 +60,34 @@ public sealed class WindowPaletteProjectionTests
         var sessions = Create(WindowPaletteMode.Sessions);
         Assert.Equal(["api", "api › tests", "api › logs", "web"], sessions.Items.Select(i => i.Title));
         Assert.True(sessions.PreserveInputOrderForEmptyQuery);
-        Assert.Equal("api › logs", Assert.Single(Create(WindowPaletteMode.Attention).Items).Title);
         Assert.Equal(["web", "api", "api › tests", "api › logs"], Create(WindowPaletteMode.FlaggedEditor).Items.Select(i => i.Title));
         Assert.Contains(web.Id.ToString("D"), sessions.Items[^1].Id);
     }
 
+    // upstream #596: the rows of every open window, in the order the application host read them
     [Fact]
-    public void Attention_uses_all_non_idle_sessions_and_preserves_attention_order_for_empty_query()
+    public void Attention_rows_keep_the_given_order_name_their_window_and_dim_what_a_pick_cannot_reach()
     {
-        var store = TestStores.Scratch();
-        var firstWorkspace = store.AddWorkspace("One");
-        var secondWorkspace = store.AddWorkspace("Two");
-        var completed = store.AddSession(firstWorkspace.Id, @"C:\completed", select: false)!;
-        var active = store.AddSession(firstWorkspace.Id, @"C:\active", select: false)!;
-        var blocked = store.AddSession(secondWorkspace.Id, @"C:\blocked", select: false)!;
-        store.SetAgentIndicator(new AgentIndicator(AgentStatus.Completed), completed.Id);
-        store.SetAgentIndicator(new AgentIndicator(AgentStatus.Active), active.Id);
-        store.SetAgentIndicator(new AgentIndicator(AgentStatus.Blocked), blocked.Id);
-        store.SetFocusedWorkspace(firstWorkspace.Id);
+        var other = Guid.NewGuid();
+        var here = Guid.NewGuid();
+        var blocked = new AttentionEntry(other, Guid.NewGuid(), "api", "other · Two · C:\\blocked",
+            new AgentIndicator(AgentStatus.Blocked, Color: "#112233", Shape: StatusShape.Square));
+        var active = new AttentionEntry(here, Guid.NewGuid(), "web", "main · One · C:\\active", new AgentIndicator(AgentStatus.Active));
 
-        var snapshot = WindowPaletteProjection.Create(
-            WindowPaletteMode.Attention,
-            store,
-            Keymap.Empty,
-            StateProvider());
+        var snapshot = WindowPaletteProjection.Attention(new AttentionSnapshot(
+            [blocked, active], new Dictionary<Guid, AgentIndicator>(), new HashSet<Guid> { active.SessionId }));
 
-        Assert.Equal([blocked.Id, active.Id, completed.Id], snapshot.Items.Select(ParseSessionId));
+        Assert.Equal(WindowPaletteMode.Attention, snapshot.Mode);
+        Assert.Equal("Go to a session that needs attention…", snapshot.Placeholder);
         Assert.True(snapshot.PreserveInputOrderForEmptyQuery);
-        Assert.Equal(AgentStatus.Blocked, snapshot.Items[0].Status);
+        Assert.True(snapshot.Dimmed);
+        Assert.False(snapshot.KeepsOpenOnAccept);
+        Assert.Equal([blocked.SessionId, active.SessionId], snapshot.Items.Select(ParseSessionId));
+        Assert.Equal([other, here], snapshot.Items.Select(item => item.WindowId!.Value));
+        Assert.Equal("other · Two · C:\\blocked", snapshot.Items[0].Subtitle);
+        Assert.Equal((AgentStatus.Blocked, "#112233", StatusShape.Square),
+            (snapshot.Items[0].Status, snapshot.Items[0].StatusColor, snapshot.Items[0].StatusShape));
+        Assert.Equal([false, true], snapshot.Items.Select(item => item.IsEnabled));
     }
 
     [Fact]
@@ -521,7 +521,6 @@ public sealed class WindowPaletteProjectionTests
     [InlineData(WindowPaletteMode.Sessions, "Go to session…")]
     [InlineData(WindowPaletteMode.Commands, "Run an action…")]
     [InlineData(WindowPaletteMode.CustomCommands, "Run a custom command…")]
-    [InlineData(WindowPaletteMode.Attention, "Go to a session that needs attention…")]
     [InlineData(WindowPaletteMode.Themes, "Select a theme…")]
     [InlineData(WindowPaletteMode.FlaggedEditor, "Flag or unflag sessions…")]
     [InlineData(WindowPaletteMode.FocusEditor, "Add or remove focused workspaces…")]
@@ -537,7 +536,6 @@ public sealed class WindowPaletteProjectionTests
     [InlineData(WindowPaletteMode.Sessions, true)]
     [InlineData(WindowPaletteMode.Commands, true)]
     [InlineData(WindowPaletteMode.CustomCommands, true)]
-    [InlineData(WindowPaletteMode.Attention, true)]
     [InlineData(WindowPaletteMode.Themes, false)]
     public void Only_the_theme_palette_opens_without_a_scrim(WindowPaletteMode mode, bool dimmed)
     {
@@ -711,7 +709,6 @@ public sealed class WindowPaletteProjectionTests
     [Theory]
     [InlineData(WindowPaletteMode.Sessions)]
     [InlineData(WindowPaletteMode.Commands)]
-    [InlineData(WindowPaletteMode.Attention)]
     [InlineData(WindowPaletteMode.Themes)]
     public void Other_palettes_close_on_accept_and_show_no_hint(WindowPaletteMode mode)
     {
@@ -803,10 +800,35 @@ public sealed class WindowPaletteProjectionTests
 public sealed class WindowPaletteAcceptanceTests
 {
     [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task An_attention_row_goes_to_its_window_and_restores_focus_only_when_the_pick_did_not_move_it(
+        bool moved, bool expectedRestoreTerminalFocus)
+    {
+        var sessionId = Guid.NewGuid();
+        var windowId = Guid.NewGuid();
+        var picks = new List<(Guid, Guid)>();
+
+        var result = await WindowPaletteAcceptance.AcceptAsync(
+            WindowPaletteMode.Attention,
+            new PaletteItemViewModel(sessionId.ToString("D"), "Item") { WindowId = windowId },
+            UnexpectedSessionAsync,
+            UnexpectedActionAsync,
+            UnexpectedCustomCommandAsync,
+            UnexpectedThemeAsync,
+            selectAttentionAsync: (window, session, _) =>
+            {
+                picks.Add((window, session));
+                return Task.FromResult(moved);
+            });
+
+        Assert.Equal([(windowId, sessionId)], picks);
+        Assert.Equal(expectedRestoreTerminalFocus, result.RestoreTerminalFocus);
+    }
+
+    [Theory]
     [InlineData(WindowPaletteMode.Sessions, true, false)]
     [InlineData(WindowPaletteMode.Sessions, false, true)]
-    [InlineData(WindowPaletteMode.Attention, true, false)]
-    [InlineData(WindowPaletteMode.Attention, false, true)]
     public async Task Session_modes_restore_focus_only_when_selection_did_not_change(
         WindowPaletteMode mode,
         bool selectionChanged,
@@ -1126,7 +1148,7 @@ public sealed class WindowPaletteAcceptanceTests
         var calls = 0;
         var result = await WindowPaletteAcceptance.AcceptAsync(
             mode,
-            Item(itemId),
+            new PaletteItemViewModel(itemId, "Item") { WindowId = Guid.NewGuid() },
             (_, _) => { calls++; return Task.FromResult(true); },
             (_, _) => { calls++; return Task.FromResult(true); },
             (_, _) => { calls++; return Task.CompletedTask; },
@@ -1134,7 +1156,8 @@ public sealed class WindowPaletteAcceptanceTests
             CancellationToken.None,
             (_, _) => { calls++; return Task.CompletedTask; },
             (_, _) => { calls++; return Task.CompletedTask; },
-            uiActionsEnabled: false);
+            uiActionsEnabled: false,
+            selectAttentionAsync: (_, _, _) => { calls++; return Task.FromResult(true); });
 
         Assert.Equal(0, calls);
         Assert.True(result.RestoreTerminalFocus);

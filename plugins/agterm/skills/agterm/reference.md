@@ -1513,7 +1513,8 @@ The two overlap, either can raise an "I need you" signal, but a notification is 
 one-shot banner and an unseen badge that stays until the session is visited, while `session status` is a
 typed state (`active`/`blocked`/`completed`) that stays on the row until acted on, is more precise, and
 drives the attention list, the optional title-bar attention button (settings.json `attentionButtonEnabled`),
-and attention navigation (`session go --to next-attention`). Neither survives an app restart. Keep
+and attention navigation (`session go --to next-attention`). The list and the button span every open
+window; `session go` steps within its window. Neither survives an app restart. Keep
 `notify` for a one-off nudge that needs no follow-up.
 
 ## msg

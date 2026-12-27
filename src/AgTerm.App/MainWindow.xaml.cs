@@ -90,6 +90,8 @@ public sealed partial class MainWindow : Window
     private bool _sidebarToggleShown = true;
     // what the title bar buttons draw, from the latest sidebar snapshot
     private TitleBarState _titleBarState = TitleBarState.Empty;
+    private readonly AttentionFeed _attentionFeed;
+    private AttentionSnapshot _attention = AttentionSnapshot.Empty; // UI-thread confined
     // the armed keymap, for the shortcut each chrome button's tooltip names
     private Keymap _keymap = Keymap.Empty;
     private IReadOnlyList<KeymapDiagnostic> _keymapDiagnostics = [];
@@ -268,6 +270,8 @@ public sealed partial class MainWindow : Window
             apply: settings => ApplySettingsAsync(settings),
             error: ReportSettingsReloadFailure);
         _applicationHost.Settings.Changed += OnSettingsChanged;
+        _attentionFeed = new AttentionFeed(_applicationHost,
+            action => DispatcherQueue.TryEnqueue(() => action()), ApplyAttention);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppTitleBar.Loaded += (_, _) =>
@@ -378,6 +382,7 @@ public sealed partial class MainWindow : Window
             _keymapEditOverlay?.Dispose();
             _hooksEditOverlay?.Dispose();
             _applicationHost.Settings.Changed -= OnSettingsChanged;
+            _attentionFeed.Dispose();
             _layoutCoordinator.Dispose();
             ObserveTaskFault(
                 Task.Run(() => _host?.Dispose()),
@@ -2718,7 +2723,7 @@ public sealed partial class MainWindow : Window
             _systemDark).Theme?.Name;
         var followsSystemAppearance = LiveThemeSettings.From(_settings).Sync;
         var snapshot = await host.StoreCoordinator.ReadAsync(
-            store => host.Host.Actions.Zoom.Target is null
+            store => host.Host.Actions.Zoom.Target is null && mode != WindowPaletteMode.Attention
                 ? WindowPaletteProjection.Create(
                     mode,
                     store,
@@ -2729,6 +2734,8 @@ public sealed partial class MainWindow : Window
                     followsSystemAppearance)
                 : null,
             cancellationToken);
+        if (mode == WindowPaletteMode.Attention && host.Host.Actions.Zoom.Target is null)
+            snapshot = WindowPaletteProjection.Attention(await _applicationHost.ReadAttentionAsync(cancellationToken));
         if (snapshot is null)
             return;
 
@@ -2770,6 +2777,8 @@ public sealed partial class MainWindow : Window
                     Hint = snapshot.Hint,
                 });
             PaletteOverlay.RefreshIndicators(_titleBarState.SessionIndicators, _settings, liveSessions: false);
+            // a change the feed applied between the read and the open would otherwise be lost
+            RefreshAttentionPalette();
         }
         catch
         {
@@ -3074,10 +3083,28 @@ public sealed partial class MainWindow : Window
                 ? tintHost.StoreCoordinator.MutateAsync(
                     store => WindowPaletteActions.TintSelectedSession(store, color),
                     cancellationToken)
-                : Task.CompletedTask);
+                : Task.CompletedTask,
+            selectAttentionAsync: SelectAttentionAsync);
 
         if (result.RestoreTerminalFocus)
             FocusActiveTerminal();
+    }
+
+    /// <summary>Returns whether this window now shows another session, which takes the focus itself. After
+    /// a pick in another window the focus of this one waits for its next activation.</summary>
+    private async Task<bool> SelectAttentionAsync(Guid windowId, Guid sessionId, CancellationToken cancellationToken)
+    {
+        var before = _selection.SessionId;
+        try
+        {
+            var landing = await _applicationHost.SelectAttentionAsync(_windowId, windowId, sessionId, cancellationToken);
+            return landing is not null && windowId == _windowId && before != sessionId;
+        }
+        catch
+        {
+            FocusActiveTerminal();
+            throw;
+        }
     }
 
     /// <summary>The palette rows with no builtin action (upstream PaletteCatalog PaletteCommand).</summary>
@@ -3836,11 +3863,26 @@ public sealed partial class MainWindow : Window
         _titleBarState = state;
         _switcher.RefreshIndicators(state.SessionIndicators);
         PaletteOverlay.RefreshIndicators(state.SessionIndicators, _settings,
-            _openPaletteMode is WindowPaletteMode.Sessions or WindowPaletteMode.Attention or WindowPaletteMode.FlaggedEditor
+            _openPaletteMode is WindowPaletteMode.Sessions or WindowPaletteMode.FlaggedEditor
                 && _shownPickId is null);
         RefreshRecentSessionIndicators(_settings);
         RefreshTitles(_settings);
         RefreshTitleBarActions(_settings);
+    }
+
+    private void ApplyAttention(AttentionSnapshot attention)
+    {
+        _attention = attention;
+        RefreshAttentionPalette();
+        RefreshTitleBarActions(_settings);
+    }
+
+    private void RefreshAttentionPalette()
+    {
+        if (_openPaletteMode != WindowPaletteMode.Attention || _shownPickId is not null)
+            return;
+        PaletteOverlay.RefreshIndicators(_attention.Indicators, _settings, liveSessions: true);
+        PaletteOverlay.RefreshEnabled(_attention.Selectable);
     }
 
     // upstream titlebarTrailingActions: each button gated by its interface element, the bell by its own
@@ -3866,11 +3908,12 @@ public sealed partial class MainWindow : Window
         RecentSessionsButton.IsEnabled = state.RecentSessions.Count > 0;
 
         AttentionButton.Visibility = VisibleIf(showAttention);
-        AttentionButton.IsEnabled = state.Attention != TitleBarAttention.None;
+        var bell = _attention.Bell;
+        AttentionButton.IsEnabled = bell != TitleBarAttention.None;
         ToolTipService.SetToolTip(AttentionButton, WindowsShortcutText.Hint(
-            state.Attention == TitleBarAttention.None ? "No sessions need attention" : "Show sessions that need attention",
+            bell == TitleBarAttention.None ? "No sessions need attention" : "Show sessions that need attention",
             _keymap, BuiltinAction.ShowAttention));
-        if (state.Attention == TitleBarAttention.Blocked)
+        if (bell == TitleBarAttention.Blocked)
             AttentionGlyph.Foreground = BrushFromHex(settings.EffectiveStatusColorHex(AgentStatus.Blocked, null));
         else
             AttentionGlyph.ClearValue(IconElement.ForegroundProperty);

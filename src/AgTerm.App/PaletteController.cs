@@ -105,16 +105,27 @@ public sealed class PaletteController
     }
 
     /// <summary>The highlighted row. An editor (KeepsOpenOnAccept) stays open as it was; any other
-    /// palette closes.</summary>
+    /// palette closes. A disabled row gives null and leaves the palette open.</summary>
     public PaletteItemViewModel? AcceptSelected()
     {
-        var selected = SelectedItem;
+        var selected = SelectedItem is { IsEnabled: true } row ? row : null;
         if (selected is not null && !_options.KeepsOpenOnAccept)
         {
             Close();
         }
 
         return selected;
+    }
+
+    /// <summary>Sets each attention row from the sessions a pick may go to now.</summary>
+    public void RefreshEnabled(IReadOnlySet<Guid> selectable)
+    {
+        ArgumentNullException.ThrowIfNull(selectable);
+        foreach (var row in _allItems)
+        {
+            if (row.WindowId is not null && Guid.TryParseExact(row.Id, "D", out var id))
+                row.IsEnabled = selectable.Contains(id);
+        }
     }
 
     /// <summary>Sets each marked row whose id is a uuid from the live membership set.</summary>

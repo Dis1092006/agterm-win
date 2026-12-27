@@ -113,6 +113,36 @@ public sealed class PaletteControllerTests
         Assert.Null(controller.SelectedItem);
     }
 
+    // upstream #596: a session behind a zoom, a dashboard or a question stays listed, dimmed
+    [Fact]
+    public void A_disabled_row_can_be_highlighted_but_not_accepted_until_it_is_reachable_again()
+    {
+        var reachable = Guid.NewGuid();
+        var covered = Guid.NewGuid();
+        var first = new PaletteItemViewModel(reachable.ToString("D"), "Alpha") { WindowId = Guid.NewGuid() };
+        var second = new PaletteItemViewModel(covered.ToString("D"), "Beta") { WindowId = Guid.NewGuid() };
+        var other = Item("not-a-session", "Gamma");
+        var controller = new PaletteController();
+        controller.Open([first, second, other]);
+        var changed = new List<string?>();
+        second.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        controller.RefreshEnabled(new HashSet<Guid> { reachable });
+
+        Assert.Equal([true, false, true], controller.FilteredItems.Select(item => item.IsEnabled));
+        Assert.Equal([1, 0.35, 1], controller.FilteredItems.Select(item => item.RowOpacity));
+        Assert.Contains(nameof(second.RowOpacity), changed);
+        controller.MoveSelection(1);
+        Assert.Same(second, controller.SelectedItem);
+        Assert.Null(controller.AcceptSelected());
+        Assert.True(controller.IsOpen);
+        Assert.Same(second, controller.SelectedItem);
+
+        controller.RefreshEnabled(new HashSet<Guid> { reachable, covered });
+        Assert.Same(second, controller.AcceptSelected());
+        Assert.False(controller.IsOpen);
+    }
+
     // upstream keepsOpenOnRun (a2552826): an editor row runs in place, so query, order and highlight hold
     [Fact]
     public void AcceptSelected_keeps_an_editor_open_with_its_query_order_and_selection()
