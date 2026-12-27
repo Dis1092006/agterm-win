@@ -81,6 +81,21 @@ public sealed class DistributionNoticeTests
     }
 
     [Fact]
+    public void Release_notes_have_known_issues_and_no_terms_notice()
+    {
+        // the release workflow appends the terms notice, so a notes file that has it would print it twice
+        var notes = Directory.GetFiles(Path.Combine(FindRepoRoot(), "docs", "release-notes"), "v*.md");
+
+        Assert.NotEmpty(notes);
+        Assert.All(notes, file =>
+        {
+            var text = File.ReadAllText(file);
+            Assert.Contains("\n## Known issues", text.Replace("\r\n", "\n", StringComparison.Ordinal), StringComparison.Ordinal);
+            Assert.DoesNotContain("the Microsoft component terms", text, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public void The_executables_carry_the_copyright()
     {
         Assert.Contains("<Copyright>Copyright (c) 2026 Dmitry Samsonov</Copyright>", Source("Directory.Build.props"), StringComparison.Ordinal);
