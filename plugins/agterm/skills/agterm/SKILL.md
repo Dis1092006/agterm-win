@@ -1,7 +1,7 @@
 ---
 name: agterm
 description: >
-  Drive agterm-win, a Windows terminal app, programmatically via its agtermctl CLI and a local
+  Drive agterm-win, a terminal app for Windows, programmatically via its agtermctl CLI and a local
   control named pipe. Use when running inside an agterm-win session and asked to control the terminal:
   create, rename, close, select, tint, or reorder sessions, companions and workspaces; split panes; toggle the
   per-session scratch terminal; open, close, hide or show overlay terminals and read their exit status; type
@@ -31,7 +31,7 @@ allowed-tools: Bash(agtermctl:*)
 
 # Driving agterm
 
-agterm-win is a Windows terminal. It exposes a programmatic control channel over a local named
+agterm-win is a terminal for Windows. It exposes a programmatic control channel over a local named
 pipe, driven by the companion CLI `agtermctl`. Use it to build and steer terminal layouts, run
 programs in overlays, type into sessions, notify the user in the exact session you are working in,
 and subscribe to control events. Events cover status, notifications, session lifecycle, and
