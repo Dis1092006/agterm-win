@@ -366,7 +366,8 @@ public class SkillTextTests
     public void Public_descriptions_do_not_say_windows_terminal(string file)
     {
         var text = File.ReadAllText(Path.Combine([FindRepoRoot(), .. file.Split('/')]));
-        Assert.DoesNotContain("Windows terminal", text, StringComparison.OrdinalIgnoreCase);
+        // SKILL.md wraps its folded description, so the two words may sit on two lines
+        Assert.DoesNotMatch(@"(?i)Windows\s+terminal", text);
     }
 
     private static JsonNode ReadJson(params string[] path)
