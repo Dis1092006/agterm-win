@@ -356,6 +356,19 @@ public class SkillTextTests
         Assert.Equal(version, (string?)entry["version"]);
     }
 
+    // "Windows Terminal" is the name of Microsoft's terminal app, so "a Windows terminal" in a plugin listing reads
+    // as a claim about that app.
+    [Theory]
+    [InlineData("plugins/agterm/skills/agterm/SKILL.md")]
+    [InlineData("plugins/agterm/.claude-plugin/plugin.json")]
+    [InlineData("plugins/agterm/.codex-plugin/plugin.json")]
+    [InlineData(".claude-plugin/marketplace.json")]
+    public void Public_descriptions_do_not_say_windows_terminal(string file)
+    {
+        var text = File.ReadAllText(Path.Combine([FindRepoRoot(), .. file.Split('/')]));
+        Assert.DoesNotContain("Windows terminal", text, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static JsonNode ReadJson(params string[] path)
     {
         var file = Path.Combine([FindRepoRoot(), .. path]);
