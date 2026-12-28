@@ -41,17 +41,17 @@ public sealed class ToolbarModeWiringTests
     }
 
     [Fact]
-    public void Settings_picker_displays_the_effective_choice_before_attaching_the_write_handler()
+    public void Settings_picker_displays_the_effective_choice_and_showing_it_does_not_save()
     {
-        var window = Source("SettingsWindow.cs");
-        var read = window.IndexOf("var selected = editor.ChoiceValue(field.Key);", StringComparison.Ordinal);
-        var select = window.IndexOf("combo.SelectedItem = options.FirstOrDefault(Matches);", StringComparison.Ordinal);
-        var write = window.IndexOf("combo.SelectionChanged +=", StringComparison.Ordinal);
-        Assert.True(read >= 0);
-        Assert.True(select > read && write > select);
-        var writeEnd = window.IndexOf("if (combo.IsEditable)", write, StringComparison.Ordinal);
-        Assert.Contains("if (closed || !combo.IsLoaded) return;", window[write..writeEnd]);
-        Assert.DoesNotContain("editor.SetAsync(\"toolbarMode\"", window);
+        var picker = SettingsWindowSource.Method("private FrameworkElement ChoiceControl(");
+        var read = picker.IndexOf("var selected = editor.ChoiceValue(field.Key);", StringComparison.Ordinal);
+        var select = picker.IndexOf("combo.SelectedItem = options.FirstOrDefault(Matches);", StringComparison.Ordinal);
+        Assert.True(read >= 0 && select > read);
+        var write = picker[picker.IndexOf("combo.SelectionChanged +=", StringComparison.Ordinal)..];
+        Assert.InRange(write.IndexOf("Ignore(", StringComparison.Ordinal), 0, write.IndexOf("RunAsync(", StringComparison.Ordinal));
+        Assert.Contains("closed || refreshing || (pending == 0 && unchanged)", SettingsWindowSource.Read());
+        Assert.Contains("refreshing = true;", SettingsWindowSource.Method("private void RefreshPage()"));
+        Assert.DoesNotContain("editor.SetAsync(\"toolbarMode\"", SettingsWindowSource.Read());
     }
 
     private static string Source(string file)

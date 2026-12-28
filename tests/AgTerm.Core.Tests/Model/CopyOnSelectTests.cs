@@ -68,8 +68,8 @@ public sealed class CopyOnSelectTests : IDisposable
         Assert.Equal("Copy on select", field.Label);
         Assert.Equal(SettingControl.Choice, field.Control);
         Assert.Equal("selection", field.Default);
-        Assert.Equal([null, "selection", "clipboard", "off"], field.Choices!.Select(choice => choice.Value));
-        Assert.Equal(["Default (Selection buffer)", "Selection buffer", "Selection buffer and clipboard", "Off"],
+        Assert.Equal([null, "clipboard", "off"], field.Choices!.Select(choice => choice.Value));
+        Assert.Equal(["Selection buffer", "Selection buffer and clipboard", "Off"],
             field.Choices!.Select(choice => choice.Label));
         Assert.Equal("Middle-click pastes the selection buffer, or the clipboard when the selection is also copied there. Ctrl+C and right-click use the clipboard.",
             field.Hint);
@@ -77,7 +77,7 @@ public sealed class CopyOnSelectTests : IDisposable
 
     [Theory]
     [InlineData(null, null)]
-    [InlineData("selection", "selection")]
+    [InlineData("selection", null)]
     [InlineData("clipboard", "clipboard")]
     [InlineData("off", "off")]
     [InlineData("future", null)]

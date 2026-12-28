@@ -23,9 +23,9 @@ public sealed class SettingsWindowWiringTests
     [Fact]
     public void Settings_controls_cover_the_schema_and_use_shared_editor_and_shortcut_catalog()
     {
-        var code = Source("SettingsWindow.cs");
+        var code = SettingsWindowSource.Read();
         Assert.Contains("SettingsEditor.Tabs", code);
-        Assert.Contains("SettingsEditor.Fields", code);
+        Assert.Contains("SettingsEditor.Layout(", code);
         foreach (var control in Enum.GetValues<SettingControl>())
             Assert.Contains($"SettingControl.{control}", code);
         Assert.Contains("KeybindingsController", code);
@@ -34,7 +34,7 @@ public sealed class SettingsWindowWiringTests
         Assert.Contains("editor.SetFollowingAsync", code);
         Assert.Contains("editor.ResetAgentStatusAsync", code);
         Assert.Contains("coordinator.Changed -= OnSettingsChanged", code);
-        Assert.Contains("SelectedIndex = 0", code);
+        Assert.Contains("navigation.SelectedItem = navigation.MenuItems[0];", SettingsWindowSource.Method("public void ShowGeneral()"));
         Assert.Contains("new SettingsEditor(coordinator)", code);
         Assert.DoesNotContain("new SettingsStore()", code);
         Assert.Contains("notificationSounds.TryPlayAsync", code);
@@ -47,24 +47,63 @@ public sealed class SettingsWindowWiringTests
     [Fact]
     public void Settings_key_mapping_tab_reloads_the_hooks_and_lists_their_diagnostics()
     {
-        var code = Source("SettingsWindow.cs");
-        Assert.Contains("settings-hooks-reload", code);
-        Assert.Contains("settings-hooks-diagnostics", code);
-        Assert.Contains("reloadHooks", code);
+        var code = SettingsWindowSource.Read();
+        Assert.Contains("\"settings-hooks\"", code);
+        Assert.Contains("id + \"-reload\"", code);
+        Assert.Contains("id + \"-diagnostics\"", code);
+        Assert.Contains("reloadHooks, hooksDiagnostics)", code);
         Assert.Contains("applicationHost.ReloadHooksAsync", Source("App.xaml.cs").Replace("_applicationHost", "applicationHost"));
     }
 
     [Fact]
-    public void Settings_combo_boxes_align_left_with_other_field_controls()
+    public void A_saved_change_updates_the_controls_in_place_so_focus_and_scroll_position_stay()
     {
-        Assert.Contains("var combo = new ComboBox { MaxWidth = 380, HorizontalAlignment = HorizontalAlignment.Left,",
-            Source("SettingsWindow.cs"));
+        var run = SettingsWindowSource.Method("private async Task RunAsync(");
+        Assert.Contains("RefreshPage();", run);
+        Assert.DoesNotContain("IsEnabled", run);
+        Assert.Contains("if (page is null || closed || pending > 0) return;", SettingsWindowSource.Method("private void RefreshPage()"));
+        // a page is built once
+        Assert.Contains("pages.TryGetValue(tab", SettingsWindowSource.Read());
+    }
+
+    [Fact]
+    public void A_change_made_while_another_is_being_saved_waits_for_its_turn()
+    {
+        var run = SettingsWindowSource.Method("private async Task RunAsync(");
+        Assert.Contains("await operations.WaitAsync();", run);
+        Assert.Contains("operations.Release();", run);
+    }
+
+    [Fact]
+    public void A_slider_saves_after_a_pause_and_closing_the_window_saves_what_is_left()
+    {
+        var code = SettingsWindowSource.Read();
+        Assert.Contains("SliderDelay", SettingsWindowSource.Method("private FrameworkElement SliderControl("));
+        var closing = code[code.IndexOf("Closed += (_, _) =>", StringComparison.Ordinal)..];
+        Assert.InRange(closing.IndexOf("FlushSliders();", StringComparison.Ordinal), 0,
+            closing.IndexOf("closed = true;", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_row_offers_a_reset_only_when_one_of_its_fields_was_changed()
+    {
+        var row = SettingsWindowSource.Method("private FrameworkElement CreateRow(");
+        Assert.Contains("editor.CanReset(field.Key)", row);
+        Assert.Contains("editor.IsVisible(field.Key)", row);
+        Assert.Contains("editor.LabelFor(", row);
+        Assert.DoesNotContain("Use default", SettingsWindowSource.Read());
+    }
+
+    [Fact]
+    public void The_window_size_follows_the_display_scale()
+    {
+        Assert.Contains("GetDpiForWindow(handle) / 96.0", SettingsWindowSource.Read());
     }
 
     [Fact]
     public void Shortcuts_show_native_global_hotkey_errors_without_changing_keymap_diagnostics()
     {
-        Assert.Contains("global-hotkey-error", Source("SettingsWindow.cs"));
+        Assert.Contains("global-hotkey-error", SettingsWindowSource.Read());
         Assert.Contains("() => _quickWindow?.GlobalHotkeyError", Source("App.xaml.cs"));
     }
 
@@ -108,7 +147,7 @@ public sealed class SettingsWindowWiringTests
     [Fact]
     public void Settings_chrome_uses_applied_global_theme_and_observes_windows_appearance()
     {
-        var code = Source("SettingsWindow.cs");
+        var code = SettingsWindowSource.Read();
         Assert.Contains("LiveThemeSettings.Resolve(coordinator.State.Snapshot.Settings", code);
         Assert.Contains("presentation.UseDarkChrome", code);
         Assert.Contains("root.RequestedTheme", code);

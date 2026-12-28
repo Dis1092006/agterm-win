@@ -45,9 +45,10 @@ public partial class App : Application, ILiveWindowController
             {
                 var response = await applicationHost.ReloadHooksAsync();
                 if (!response.Ok) throw new IOException(response.Error);
-                return (IReadOnlyList<string>)(applicationHost.Hooks?.Diagnostics
-                    .Select(d => d.Line > 0 ? $"line {d.Line}: {d.Message}" : d.Message).ToArray() ?? []);
-            }, () => applicationHost.LastAgentResumeReport);
+            },
+            () => [.. (applicationHost.Hooks?.Diagnostics ?? [])
+                .Select(d => d.Line > 0 ? $"line {d.Line}: {d.Message}" : d.Message)],
+            () => applicationHost.LastAgentResumeReport);
         _settingsWindow.Closed -= OnSettingsClosed;
         _settingsWindow.Closed += OnSettingsClosed;
         _settingsWindow.Activated -= OnAttentionWindowActivated;

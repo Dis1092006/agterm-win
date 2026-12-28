@@ -6,16 +6,38 @@ using AgTerm.Core.Protocol;
 
 namespace AgTerm.Core.Model;
 
-public enum SettingControl { Toggle, Number, Choice, Font, Theme, Color, Directory, Interface, LayoutPair, Unavailable }
+public enum SettingControl { Toggle, Number, Slider, Choice, Font, Theme, Color, Directory, Interface, LayoutPair, Unavailable }
 
 public sealed record SettingChoice(string? Value, string Label);
 
-public sealed record SettingField(string Key, string Tab, string Label, SettingControl Control,
+/// <summary><c>Row</c> is the title of a row that several fields share.</summary>
+public sealed record SettingField(string Key, string Tab, string Section, string Label, SettingControl Control,
     object? Default = null, double Minimum = 0, double Maximum = 0, SettingChoice[]? Choices = null, string? Hint = null,
-    string? Parent = null)
+    string? Parent = null, string? Row = null, double Step = 1)
 {
     public bool Editable => Control != SettingControl.Unavailable;
+
+    /// <summary>The text beside a slider. Null is a setting with no value of its own.</summary>
+    public string TextFor(double? value)
+    {
+        if (value is not { } number) return "Theme default";
+        if (Key == "mouseScrollMultiplier") return Plain(number) + "x";
+        if (Key == "sidebarBackgroundShift")
+        {
+            var offset = number - AppSettings.DefaultSidebarBackgroundShift;
+            return offset == 0 ? "None" : offset < 0 ? $"Lighter {Plain(-offset)}" : $"Darker {Plain(offset)}";
+        }
+        return Maximum == 1 ? Plain(Math.Round(number * 100, MidpointRounding.AwayFromZero)) + "%" : Plain(number);
+
+        static string Plain(double number) => number.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    }
 }
+
+/// <summary>One card of the Settings window. <c>Elements</c> is set on a row of interface element check boxes.</summary>
+public sealed record SettingRow(string Label, IReadOnlyList<SettingField> Fields, InterfaceElementSection? Elements = null);
+
+/// <summary>A titled group of rows. The name is empty when the tab has only this group.</summary>
+public sealed record SettingSection(string Name, IReadOnlyList<SettingRow> Rows);
 
 /// <summary>UI-thread-owned editor. Failed saves retain the draft and its original merge baseline.</summary>
 public sealed class SettingsEditor
@@ -34,116 +56,147 @@ public sealed class SettingsEditor
     private static readonly SettingChoice[] SoundChoices =
         [new(null, "None"), new("default", "Windows default"), new("beep", "Beep (same as Windows default)")];
     private static readonly SettingChoice[] ShapeChoices =
-        [new(null, "Default (Circle)"), new("circle", "Circle"), new("square", "Square"),
-            new("triangle", "Triangle"), new("diamond", "Diamond"), new("capsule", "Capsule"), new("star", "Star")];
+        [new(null, "Circle"), new("square", "Square"), new("triangle", "Triangle"),
+            new("diamond", "Diamond"), new("capsule", "Capsule"), new("star", "Star")];
 
+    /// <summary>In the order the window shows them: by tab, then by section, then by row.</summary>
     public static IReadOnlyList<SettingField> Fields { get; } =
     [
-        new("mouseScrollMultiplier", "General", "Scroll speed", SettingControl.Number, 3d, 1, 10),
-        new("rightClickPaste", "General", "Right-click pastes", SettingControl.Toggle, true),
-        new("copyOnSelect", "General", "Copy on select", SettingControl.Choice, "selection",
-            Choices: [new(null, "Default (Selection buffer)"), new("selection", "Selection buffer"),
-                new("clipboard", "Selection buffer and clipboard"), new("off", "Off")],
+        new("mouseScrollMultiplier", "General", "Mouse", "Scroll speed", SettingControl.Slider, 3d, 1, 10, Step: 0.5),
+        new("rightClickPaste", "General", "Mouse", "Right-click pastes", SettingControl.Toggle, true),
+        new("copyOnSelect", "General", "Mouse", "Copy on select", SettingControl.Choice, "selection",
+            Choices: [new(null, "Selection buffer"), new("clipboard", "Selection buffer and clipboard"), new("off", "Off")],
             Hint: "Middle-click pastes the selection buffer, or the clipboard when the selection is also copied there. Ctrl+C and right-click use the clipboard."),
-        new("layoutConversionPair", "General", "Layout conversion", SettingControl.LayoutPair,
-            Hint: "The two keyboard layouts the Convert Layout action (Pause by default) converts the last typed word between. With more than two installed layouts, Automatic picks them by the typed word."),
-        new("linkOpenMode", "General", "Open links in", SettingControl.Choice,
+        new("linkOpenMode", "General", "Mouse", "Open links in", SettingControl.Choice,
             Choices: [.. LinkOpenModes.All.Select(mode =>
                 new SettingChoice(mode == LinkOpenMode.Browser ? null : mode.RawValue(), mode.DisplayName()))]),
-        new("workspaceRowClickExpands", "General", "Click a workspace row to expand or collapse", SettingControl.Toggle, false),
-        new("newSessionDirectory", "General", "New sessions open in", SettingControl.Choice, "home",
-            Choices: [new(null, "Default (Home)"), new("home", "Home"),
-                new("currentSession", "Current session"), new("custom", "Custom")]),
-        new("newSessionCustomDirectory", "General", "Custom directory", SettingControl.Directory),
-        new("newSessionPlacement", "General", "New sessions are added", SettingControl.Choice,
+        new("workspaceRowClickExpands", "General", "Mouse", "Click a workspace row to expand or collapse",
+            SettingControl.Toggle, false),
+        new("newSessionDirectory", "General", "Sessions", "New sessions open in", SettingControl.Choice, "home",
+            Choices: [new(null, "Home directory"), new("currentSession", "Current session's directory"),
+                new("custom", "Custom directory")]),
+        new("newSessionCustomDirectory", "General", "Sessions", "Custom directory", SettingControl.Directory),
+        new("newSessionPlacement", "General", "Sessions", "New sessions are added", SettingControl.Choice,
             Choices: [new(null, "At the end of the workspace"), new("afterCurrent", "After the current session")]),
-        new("restoreRunningCommand", "General", "Restore running commands on restart", SettingControl.Toggle, false,
+        new("restoreRunningCommand", "General", "Sessions", "Restore running commands on restart", SettingControl.Toggle, false,
             Hint: "Requires an app restart. Open windows keep their current restore behavior."),
-        new("resumeAgentSessions", "General", "Resume agent sessions after restart", SettingControl.Toggle, false,
+        new("resumeAgentSessions", "General", "Sessions", "Resume agent sessions after restart", SettingControl.Toggle, false,
             Hint: "Adds hooks to Claude Code, Copilot CLI and Codex, so each agent pane comes back with its session.",
             Parent: "restoreRunningCommand"),
-        new("confirmCloseSession", "General", "Confirm before closing a session", SettingControl.Toggle, false),
-        new("confirmQuit", "General", "Confirm before quitting", SettingControl.Toggle, true,
+        new("restoreScrollback", "General", "Sessions", "Restore saved pane output", SettingControl.Toggle, true),
+        new("confirmCloseSession", "General", "Sessions", "Confirm before closing a session", SettingControl.Toggle, false),
+        new("confirmQuit", "General", "Sessions", "Confirm before quitting", SettingControl.Toggle, true,
             Hint: "Ask before the quit action quits. Don't ask again in that dialog turns this off."),
-        new("closeGraceUndoEnabled", "General", "Allow undo after closing sessions and workspaces", SettingControl.Toggle, true),
-        new("flaggedViewLayout", "General", "Flagged view layout", SettingControl.Choice,
+        new("closeOnShellExit", "General", "Sessions", "Close a shell pane on exit", SettingControl.Choice, "graceful",
+            Choices: [new(null, "Successful exit only"), new("always", "Always"), new("never", "Never")]),
+        new("closeGraceUndoEnabled", "General", "Sessions", "Allow undo after closing sessions and workspaces",
+            SettingControl.Toggle, true),
+        new("flaggedViewLayout", "General", "Sessions", "Flagged view layout", SettingControl.Choice,
             Choices: [new(null, FlaggedViewLayout.Flat.DisplayName()), new("plain", FlaggedViewLayout.Plain.DisplayName()),
                 new("tree", FlaggedViewLayout.Tree.DisplayName())]),
-        new("restoreScrollback", "General", "Restore saved pane output", SettingControl.Toggle, true),
-        new("closeOnShellExit", "General", "Close a shell pane on exit", SettingControl.Choice, "graceful",
-            Choices: [new(null, "Default (Successful exit only)"), new("graceful", "Successful exit only"),
-                new("always", "Always"), new("never", "Never")]),
-        new("inheritGlobalGhosttyConfig", "General", "Use my global Ghostty config", SettingControl.Unavailable,
+        new("inheritGlobalGhosttyConfig", "General", "Sessions", "Use my global Ghostty config", SettingControl.Unavailable,
             Hint: "Not available: Windows uses xterm.js, not Ghostty. The stored value is preserved."),
-        new("fontFamily", "Appearance", "Terminal font", SettingControl.Font),
-        new("fontSize", "Appearance", "Default font size", SettingControl.Number, 14d, 8, 32),
-        new("cursorStyle", "Appearance", "Cursor", SettingControl.Choice,
+        new("fontFamily", "Appearance", "Terminal", "Terminal font", SettingControl.Font, Row: "Font"),
+        new("fontSize", "Appearance", "Terminal", "Default font size", SettingControl.Number, 14d, 8, 32, Row: "Font"),
+        new("cursorStyle", "Appearance", "Terminal", "Cursor", SettingControl.Choice,
             Choices: [.. CursorStyles.All.Select(style =>
-                new SettingChoice(style == CursorStyle.Block ? null : style.RawValue(), style.DisplayName()))]),
-        new("cursorBlink", "Appearance", "Cursor blink", SettingControl.Choice,
+                new SettingChoice(style == CursorStyle.Block ? null : style.RawValue(), style.DisplayName()))],
+            Row: "Cursor"),
+        new("cursorBlink", "Appearance", "Terminal", "Cursor blink", SettingControl.Choice,
             Choices: [new(null, "Program controlled"), new("true", "Blink by default"), new("false", "Steady by default")],
-            Hint: "Default for the cursor. A program can still set its own shape and blink."),
-        new("toolbarMode", "Appearance", "Toolbar", SettingControl.Choice, "compact",
+            Hint: "A program can still set its own shape and blink.", Row: "Cursor"),
+        new("theme", "Appearance", "Terminal", "Theme", SettingControl.Theme),
+        new("followSystemAppearance", "Appearance", "Terminal", "Follow Windows appearance", SettingControl.Toggle, false,
+            Hint: "Use one theme in light mode and another in dark mode."),
+        new("darkTheme", "Appearance", "Terminal", "Dark theme", SettingControl.Theme),
+        new("toolbarMode", "Appearance", "Window", "Toolbar", SettingControl.Choice, "compact",
             Choices: [new("normal", "Normal"), new("compact", "Compact")]),
-        new("theme", "Appearance", "Theme / light theme", SettingControl.Theme),
-        new("followSystemAppearance", "Appearance", "Follow Windows appearance", SettingControl.Toggle, false),
-        new("darkTheme", "Appearance", "Dark theme", SettingControl.Theme,
-            Hint: "Used in dark mode while following Windows appearance."),
-        new("backgroundOpacity", "Appearance", "Background opacity", SettingControl.Number, 1d, 0, 1),
-        new("backgroundBlur", "Appearance", "Background blur", SettingControl.Number, 0, 0, 100,
-            Hint: "Needs opacity below 1. Windows Acrylic controls the blur strength; this enables it above zero."),
-        new("sidebarBackgroundShift", "Appearance", "Sidebar tint", SettingControl.Number, 5, 0, 10),
-        new("sidebarFontSize", "Appearance", "Sidebar font size", SettingControl.Number, 13d, 9, 20),
-        new("interfaceFontSize", "Appearance", "Palette and switcher font size", SettingControl.Number,
-            AppSettings.DefaultInterfaceFontSize, AppSettings.InterfaceFontSizeMin, AppSettings.InterfaceFontSizeMax),
-        new("inactivePaneMuteStrength", "Appearance", "Inactive pane mute", SettingControl.Number, 5, 0, 10),
-        new("overlayOpacity", "Appearance", "Panel opacity", SettingControl.Number, null, 0, 1,
-            Hint: "Default uses the theme brush. Zero is transparent; one is opaque."),
-        new("sidebarThemeStyle", "Appearance", "Workspace theme colors in sidebar", SettingControl.Choice,
+        new("backgroundOpacity", "Appearance", "Window", "Background opacity", SettingControl.Slider, 1d, 0, 1, Step: 0.01),
+        new("backgroundBlur", "Appearance", "Window", "Background blur", SettingControl.Slider, 0, 0, 100,
+            Hint: "Needs opacity below 100%. Any value above zero turns on Windows Acrylic, which sets the strength itself."),
+        new("overlayOpacity", "Appearance", "Window", "Panel opacity", SettingControl.Slider, null, 0, 1, Step: 0.01),
+        new("sidebarBackgroundShift", "Appearance", "Window", "Sidebar tint", SettingControl.Slider, 5, 0, 10),
+        new("sidebarThemeStyle", "Appearance", "Window", "Workspace theme colors in sidebar", SettingControl.Choice,
             Choices: [new(null, "Off"), new("row", "Whole row"), new("label", "Name label")]),
-        new("hiddenInterfaceElements", "Interface", "Visible interface elements", SettingControl.Interface),
-        new("autoHideSidebarInactiveWindows", "Interface", "Show sidebar only in the active window",
-            SettingControl.Toggle, false),
-        new("sessionInfoDisplay", "Interface", "Session info", SettingControl.Choice,
+        new("sidebarFontSize", "Appearance", "Window", "Sidebar font size", SettingControl.Number, 13d, 9, 20),
+        new("interfaceFontSize", "Appearance", "Window", "Palette and switcher font size", SettingControl.Number,
+            AppSettings.DefaultInterfaceFontSize, AppSettings.InterfaceFontSizeMin, AppSettings.InterfaceFontSizeMax),
+        new("inactivePaneMuteStrength", "Appearance", "Window", "Inactive pane mute", SettingControl.Slider, 5, 0, 10),
+        // one stored list, shown as one row of check boxes in each of the two sections
+        new("hiddenInterfaceElements", "Interface", "Title bar", "Visible elements", SettingControl.Interface),
+        new("sessionInfoDisplay", "Interface", "Sidebar", "Session info", SettingControl.Choice,
             Choices: [new(null, "Always"), new("flagged", "Flagged"), new("off", "Off")],
             Hint: "Where the sidebar draws the line a session sets with session info. Flagged draws it in the flagged view only. Off hides the line; the session keeps it."),
-        new("quickTerminalSizePercent", "Interface", "Quick terminal size", SettingControl.Choice,
+        new("autoHideSidebarInactiveWindows", "Interface", "Sidebar", "Show sidebar only in the active window",
+            SettingControl.Toggle, false),
+        new("quickTerminalSizePercent", "Interface", "Quick terminal", "Quick terminal size", SettingControl.Choice,
             Choices: [new(null, "Default"), .. AppSettings.QuickTerminalSizePercentChoices.Select(percent =>
                 new SettingChoice(Invariant(percent), $"{Invariant(percent)}% of screen"))]),
-        new("notificationsEnabled", "Notifications", "Show notification banners", SettingControl.Toggle, true),
-        new("notificationBadgeEnabled", "Notifications", "Show notification badges", SettingControl.Toggle, true),
-        new("notificationSoundName", "Notifications", "Notification sound", SettingControl.Choice,
-            Choices: SoundChoices, Hint: "None is silent. Windows default and Beep use the same system alert. Add your own WAV files to the sounds folder in the state directory."),
-        new("attentionButtonEnabled", "Notifications", "Show attention indicator", SettingControl.Toggle, false),
-        new("dockBounce", "Notifications", "Flash taskbar button", SettingControl.Choice,
+        new("notificationsEnabled", "Notifications", "", "Show notification banners", SettingControl.Toggle, true),
+        new("notificationBadgeEnabled", "Notifications", "", "Show notification badges", SettingControl.Toggle, true),
+        new("dockBounce", "Notifications", "", "Flash taskbar button", SettingControl.Choice,
             Choices: [new(null, "Off"), new("once", "Once")],
             Hint: "Flashes once for a notification while agterm is in the background, including during Do Not Disturb. Does not play a sound."),
-        new("activeStatusColorHex", "Agent Status", "Active color", SettingControl.Color, AppSettings.DefaultActiveStatusColorHex),
-        new("activeStatusShape", "Agent Status", "Active shape", SettingControl.Choice, "circle", Choices: ShapeChoices),
-        new("blockedStatusColorHex", "Agent Status", "Blocked color", SettingControl.Color, AppSettings.DefaultBlockedStatusColorHex),
-        new("blockedStatusShape", "Agent Status", "Blocked shape", SettingControl.Choice, "circle", Choices: ShapeChoices),
-        new("completedStatusColorHex", "Agent Status", "Completed color", SettingControl.Color, AppSettings.DefaultCompletedStatusColorHex),
-        new("completedStatusShape", "Agent Status", "Completed shape", SettingControl.Choice, "circle", Choices: ShapeChoices),
-        new("blockedStatusSoundName", "Agent Status", "Blocked sound", SettingControl.Choice, Choices: SoundChoices,
+        new("notificationSoundName", "Notifications", "", "Notification sound", SettingControl.Choice,
+            Choices: SoundChoices, Hint: "None is silent. Windows default and Beep use the same system alert. Add your own WAV files to the sounds folder in the state directory."),
+        new("attentionButtonEnabled", "Notifications", "", "Show attention indicator", SettingControl.Toggle, false),
+        new("activeStatusColorHex", "Agent Status", "Colors and shapes", "Active color", SettingControl.Color,
+            AppSettings.DefaultActiveStatusColorHex, Row: "Active"),
+        new("activeStatusShape", "Agent Status", "Colors and shapes", "Active shape", SettingControl.Choice, "circle",
+            Choices: ShapeChoices, Row: "Active"),
+        new("blockedStatusColorHex", "Agent Status", "Colors and shapes", "Blocked color", SettingControl.Color,
+            AppSettings.DefaultBlockedStatusColorHex, Row: "Blocked"),
+        new("blockedStatusShape", "Agent Status", "Colors and shapes", "Blocked shape", SettingControl.Choice, "circle",
+            Choices: ShapeChoices, Row: "Blocked"),
+        new("completedStatusColorHex", "Agent Status", "Colors and shapes", "Completed color", SettingControl.Color,
+            AppSettings.DefaultCompletedStatusColorHex, Row: "Completed"),
+        new("completedStatusShape", "Agent Status", "Colors and shapes", "Completed shape", SettingControl.Choice, "circle",
+            Choices: ShapeChoices, Row: "Completed"),
+        new("blockedStatusSoundName", "Agent Status", "Sound", "Blocked sound", SettingControl.Choice, Choices: SoundChoices,
             Hint: "Plays when a session becomes blocked. None disables this default. An explicit status sound takes priority. Add WAV files to the sounds folder in the state directory."),
-        new("statusReset", "Agent Status", "Status reset", SettingControl.Choice, "firstKey",
-            Choices: [new(null, "Default (On first key)"), new("firstKey", "On first key"), new("enter", "On Enter"),
-                new("never", "Disabled")],
+        new("statusReset", "Agent Status", "Typing", "Status reset", SettingControl.Choice, "firstKey",
+            Choices: [new(null, "On first key"), new("enter", "On Enter"), new("never", "Disabled")],
             Hint: "When a blocked or completed glyph clears. Escape and Ctrl+C also clear a running glyph in every mode."),
-        new("autoFollowAttention", "Agent Status", "Auto-follow blocked sessions", SettingControl.Choice,
-            Choices: [new(null, "Disabled"), new("s5", "5 sec idle"), new("s10", "10 sec idle"),
-                new("s30", "30 sec idle"), new("s60", "60 sec idle"), new("m5", "5 min idle")]),
-        new("autoFollowStayOnActive", "Agent Status", "Auto-follow away from a running session",
-            SettingControl.Toggle, false, Hint: "Only applies while auto-follow is on."),
-        new("attentionIncludesActive", "Agent Status", "Attention navigation includes active sessions",
+        new("attentionIncludesActive", "Agent Status", "Navigation", "Attention navigation includes active sessions",
             SettingControl.Toggle, false,
             Hint: "Next and previous attention session also stop on a running session. Auto-follow and the attention list are unchanged."),
-        new("attentionNavigationAcrossWindows", "Agent Status", "Attention navigation crosses windows",
+        new("attentionNavigationAcrossWindows", "Agent Status", "Navigation", "Attention navigation crosses windows",
             SettingControl.Toggle, false,
             Hint: "The shortcuts and palette steps move to a session in another window. session go stays within one window."),
-        new("configDirectory", "Key Mapping", "Keymap directory", SettingControl.Directory,
-            Hint: "Default is the state directory. Changing it reloads keymap.conf in every window."),
+        new("autoFollowAttention", "Agent Status", "Navigation", "Auto-follow blocked sessions", SettingControl.Choice,
+            Choices: [new(null, "Disabled"), new("s5", "5 sec idle"), new("s10", "10 sec idle"),
+                new("s30", "30 sec idle"), new("s60", "60 sec idle"), new("m5", "5 min idle")]),
+        new("autoFollowStayOnActive", "Agent Status", "Navigation", "Auto-follow away from a running session",
+            SettingControl.Toggle, false, Hint: "Only applies while auto-follow is on."),
+        new("layoutConversionPair", "Key Mapping", "Keyboard layout", "Layout conversion", SettingControl.LayoutPair,
+            Hint: "The two keyboard layouts the Convert Layout action (Pause by default) converts the last typed word between. With more than two installed layouts, Automatic picks them by the typed word."),
+        new("configDirectory", "Key Mapping", "Configuration files", "Config directory", SettingControl.Directory,
+            Hint: "The directory holding keymap.conf and hooks.conf. Changing it reloads both."),
     ];
+
+    /// <summary>The sections of a tab and the rows in each, in display order.</summary>
+    public static IReadOnlyList<SettingSection> Layout(string tab)
+    {
+        var sections = new List<SettingSection>();
+        foreach (var group in Fields.Where(field => field.Tab == tab).GroupBy(field => field.Section))
+        {
+            var rows = new List<SettingRow>();
+            if (tab == "Interface" && group.Key == "Sidebar")
+                rows.Add(ElementsRow(Fields.Single(field => field.Control == SettingControl.Interface),
+                    InterfaceElementSection.Sidebar));
+            foreach (var row in group.GroupBy(field => field.Row ?? field.Label))
+            {
+                var fields = row.ToArray();
+                rows.Add(fields[0].Control == SettingControl.Interface
+                    ? ElementsRow(fields[0], InterfaceElementSection.TitleBar) : new SettingRow(row.Key, fields));
+            }
+            sections.Add(new SettingSection(group.Key, rows));
+        }
+        return sections;
+
+        static SettingRow ElementsRow(SettingField field, InterfaceElementSection section) =>
+            new(field.Label, [field], section);
+    }
 
     public SettingsEditor(SettingsCoordinator coordinator)
     {
@@ -164,7 +217,7 @@ public sealed class SettingsEditor
         "toolbarMode" => Draft.EffectiveToolbarMode() == ToolbarMode.Normal ? "normal" : "compact",
         "dockBounce" => Draft.TaskbarFlashEnabled() ? "once" : null,
         "autoFollowAttention" => Draft.AutoFollowTimeout() is not null ? Draft.AutoFollowAttention : null,
-        "copyOnSelect" => Draft.CopyOnSelect is "selection" or "clipboard" or "off" ? Draft.CopyOnSelect : null,
+        "copyOnSelect" => Draft.CopyOnSelect is "clipboard" or "off" ? Draft.CopyOnSelect : null,
         "sessionInfoDisplay" => Draft.EffectiveSessionInfoDisplay == SessionInfoDisplay.Always
             ? null : Draft.EffectiveSessionInfoDisplay.RawValue(),
         "flaggedViewLayout" => Draft.EffectiveFlaggedViewLayout == FlaggedViewLayout.Flat
@@ -175,16 +228,55 @@ public sealed class SettingsEditor
         "cursorStyle" => Draft.EffectiveCursorStyle == CursorStyle.Block ? null : Draft.EffectiveCursorStyle.RawValue(),
         "cursorBlink" => Draft.CursorBlink switch { true => "true", false => "false", null => null },
         "quickTerminalSizePercent" => Draft.EffectiveQuickTerminalSizePercent is { } percent ? Invariant(percent) : null,
-        _ => Value(key)?.GetValue<string>(),
+        // the default has one entry in the list, the one with no value
+        _ => Value(key)?.GetValue<string>() is { } value && !Equals(value, Field(key).Default) ? value : null,
     };
+
+    /// <summary>The value a number or slider shows, or null when neither the file nor the field has one.</summary>
+    public double? NumberValue(string key) => Value(key)?.GetValue<double>() ?? (Field(key).Default is { } value
+        ? Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture) : null);
 
     public bool ToggleValue(string key) => key == "autoFollowStayOnActive"
         ? Draft.AutoFollowStayOnActive != true
-        : Value(key)?.GetValue<bool>() ?? Fields.Single(field => field.Key == key).Default is true;
+        : Value(key)?.GetValue<bool>() ?? Field(key).Default is true;
 
-    public bool IsEnabled(string key) => key == "autoFollowStayOnActive"
-        ? Draft.AutoFollowTimeout() is not null
-        : Fields.SingleOrDefault(field => field.Key == key)?.Parent is not { } parent || ToggleValue(parent);
+    public bool IsEnabled(string key) => key switch
+    {
+        "autoFollowStayOnActive" => Draft.AutoFollowTimeout() is not null,
+        "backgroundBlur" => NumberValue("backgroundOpacity") < 1,
+        _ => Fields.SingleOrDefault(field => field.Key == key)?.Parent is not { } parent || ToggleValue(parent),
+    };
+
+    /// <summary>False for a field that means nothing with the current values of the others.</summary>
+    public bool IsVisible(string key) => key switch
+    {
+        "newSessionCustomDirectory" => Draft.NewSessionDirectory == "custom",
+        "darkTheme" => Draft.FollowSystemAppearance == true,
+        _ => true,
+    };
+
+    public string LabelFor(SettingField field) =>
+        field.Key == "theme" && Draft.FollowSystemAppearance == true ? "Light theme" : field.Label;
+
+    /// <summary>Whether the field holds a value other than its default, so a reset would change it.</summary>
+    public bool CanReset(string key)
+    {
+        var field = Field(key);
+        if (field.Control is SettingControl.Interface or SettingControl.LayoutPair or SettingControl.Unavailable) return false;
+        // following Windows needs two named themes
+        if (field.Control == SettingControl.Theme && Draft.FollowSystemAppearance == true) return false;
+        if (key == "toolbarMode") return Draft.EffectiveToolbarMode() != ToolbarMode.Compact;
+        if (Value(key) is not { } stored) return false;
+        return field.Default switch
+        {
+            null => true,
+            bool value => stored.GetValue<bool>() != value,
+            string value => stored.GetValue<string>() != value,
+            _ => stored.GetValue<double>() != Convert.ToDouble(field.Default, System.Globalization.CultureInfo.InvariantCulture),
+        };
+    }
+
+    private static SettingField Field(string key) => Fields.Single(field => field.Key == key);
 
     /// <summary>The hint under a field. Resume agent sessions says when its parent is off, and otherwise shows what
     /// the hooks did last time, once there is a report and the setting is on.</summary>
@@ -206,7 +298,7 @@ public sealed class SettingsEditor
             Validate(field, value);
             if (field.Control == SettingControl.Theme && Draft.FollowSystemAppearance == true && value is null)
                 throw new ArgumentException("Choose a named theme while following Windows appearance.");
-            if (field.Control == SettingControl.Number && field.Default is int && value is not null)
+            if (field.Control is SettingControl.Number or SettingControl.Slider && field.Default is int && value is not null)
                 value = Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture);
             // the picker's values are strings, the stored field is a number
             if (key == "quickTerminalSizePercent" && value is string percent)
@@ -322,14 +414,14 @@ public sealed class SettingsEditor
         var valid = field.Control switch
         {
             SettingControl.Toggle => value is bool,
-            SettingControl.Number => double.TryParse(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture),
+            SettingControl.Number or SettingControl.Slider => double.TryParse(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture),
                 System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number)
                 && double.IsFinite(number) && number >= field.Minimum && number <= field.Maximum
                 && (field.Default is not int || number == Math.Truncate(number)),
             SettingControl.Color => value is string color && AppSettings.IsHexColor(color),
             SettingControl.Choice when field.Key is "notificationSoundName" or "blockedStatusSoundName" =>
                 value is string sound && !string.IsNullOrEmpty(sound),
-            SettingControl.Choice => value is string choice && field.Choices!.Any(option => option.Value == choice),
+            SettingControl.Choice => value is string choice && (Equals(choice, field.Default) || field.Choices!.Any(option => option.Value == choice)),
             SettingControl.Font or SettingControl.Theme => value is string name && !string.IsNullOrWhiteSpace(name),
             SettingControl.Directory => value is string path && Path.IsPathFullyQualified(path) && Directory.Exists(path),
             _ => false,
