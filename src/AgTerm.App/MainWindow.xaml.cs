@@ -4233,6 +4233,20 @@ public sealed partial class MainWindow : Window
         return true;
     });
 
+    /// <summary>The welcome of the first launch, then the installers left checked, each with its own result.</summary>
+    internal async Task ShowWelcomeAsync()
+    {
+        var installerIds = await _contentDialogs.RunAsync(async () =>
+        {
+            var dialog = WelcomeDialog.Create(Content.XamlRoot);
+            return await ShowDialogAsync(dialog) == ContentDialogResult.Primary ? WelcomeDialog.Checked(dialog) : [];
+        });
+        foreach (var installerId in installerIds)
+            await RunInstallerAsync(installerId);
+        if (!AnyPaletteOpen && !AskOverlay.IsOpen && !KeybindingsOverlay.IsOpen)
+            FocusActiveTerminal();
+    }
+
     /// <summary>Runs an installer off the UI thread, since the Path change broadcast can wait on other
     /// windows, and shows the result like upstream's alert.</summary>
     private async Task RunInstallerAsync(string installerId)

@@ -80,14 +80,18 @@ public sealed partial class LiveApplicationHost : IDisposable
     private readonly SemaphoreSlim _quickSurfaceGate = new(1, 1);
     private readonly CancellationTokenSource _quickLifetime = new();
     private LiveControlHostOptions? _quickOptions;
+    private int _welcomeDue;
 
     public LiveApplicationHost(LiveApplicationHostOptions? options = null)
     {
         options ??= new LiveApplicationHostOptions();
         _treeEventTimeProvider = options.TreeEventTimeProvider;
         _stateDirectory = options.StateDir ?? PersistenceStore.DefaultDirectory;
+        // before anything below writes to the state directory
+        var hasPriorState = FirstRunWelcome.HasPriorState(_stateDirectory);
         _soundCatalog = new SoundCatalog(_stateDirectory);
         Settings = new SettingsCoordinator(new SettingsStore(_stateDirectory), ApplyApplicationSettingsAsync);
+        _welcomeDue = FirstRunWelcome.IsDue(Settings.State.Snapshot.Settings.WelcomeShown, hasPriorState) ? 1 : 0;
         _homeDirectory = options.HomeDirectory
             ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         _windowController = options.WindowController;
@@ -168,6 +172,24 @@ public sealed partial class LiveApplicationHost : IDisposable
         {
             _appliedAgentResume = false;
         }
+    }
+
+    /// <summary>Whether to show the first-launch welcome now: true once, on a state directory no earlier launch
+    /// used. The flag is saved before the welcome is shown, so Later or a failed install does not bring it back.</summary>
+    public async Task<bool> ClaimWelcomeAsync()
+    {
+        if (Interlocked.Exchange(ref _welcomeDue, 0) == 0)
+            return false;
+        try
+        {
+            await Settings.UpdateCurrentAsync(
+                settings => settings with { WelcomeShown = true }, SettingsApplyKind.Command).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"The welcome flag was not saved: {ex.GetBaseException().Message}");
+        }
+        return true;
     }
 
     /// <summary>Completes when the startup refresh of the agent resume hooks is done.</summary>
