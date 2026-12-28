@@ -444,6 +444,27 @@ public class AppSettingsTests : IDisposable
     public void Effective_status_reset_defaults_to_first_key(string? raw, StatusReset expected) =>
         Assert.Equal(expected, new AppSettings { StatusReset = raw }.EffectiveStatusReset);
 
+    // the comparison is written by hand, so a new field is easy to leave out of it
+    [Fact]
+    public void Every_setting_takes_part_in_equality()
+    {
+        var ignored = typeof(AppSettings).GetProperties()
+            .Where(property => property.IsDefined(typeof(System.Text.Json.Serialization.JsonPropertyNameAttribute), false))
+            .Where(property =>
+            {
+                var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+                object value = type == typeof(string) ? "x"
+                    : type == typeof(bool) ? true
+                    : type == typeof(IReadOnlyList<string>) ? new[] { "x" }
+                    : Convert.ChangeType(1, type, System.Globalization.CultureInfo.InvariantCulture);
+                var changed = new AppSettings();
+                property.SetValue(changed, value);
+                return changed.Equals(new AppSettings());
+            })
+            .Select(property => property.Name);
+        Assert.Empty(ignored);
+    }
+
     [Fact]
     public void Status_reset_takes_part_in_equality()
     {

@@ -143,6 +143,21 @@ public partial class App : Application, ILiveWindowController
         var activation = AppInstance.GetCurrent().GetActivatedEventArgs();
         if (activation.Kind == ExtendedActivationKind.AppNotification)
             HandleActivation(activation);
+        await ShowWelcomeOnFirstLaunchAsync(applicationHost);
+    }
+
+    private async Task ShowWelcomeOnFirstLaunchAsync(LiveApplicationHost applicationHost)
+    {
+        try
+        {
+            if (await applicationHost.ClaimWelcomeAsync() && (ActiveMainWindow ?? _windows.Values.FirstOrDefault()) is { } window)
+                await window.ShowWelcomeAsync();
+        }
+        catch (Exception ex)
+        {
+            // the installers stay in the Help menu; OnLaunched is async void, so a fault here would end the app
+            System.Diagnostics.Trace.TraceError($"The welcome failed: {ex}");
+        }
     }
 
     internal void HandleActivation(AppActivationArguments activation)

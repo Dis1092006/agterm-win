@@ -74,6 +74,8 @@ public sealed record AppSettings
     [JsonPropertyName("confirmCloseSession")] public bool? ConfirmCloseSession { get; init; }
     /// <summary>Whether the quit action asks first; null means on.</summary>
     [JsonPropertyName("confirmQuit")] public bool? ConfirmQuit { get; init; }
+    /// <summary>Whether the welcome of the first launch was shown on this state directory. It has no Settings row.</summary>
+    [JsonPropertyName("welcomeShown")] public bool? WelcomeShown { get; init; }
     [JsonPropertyName("closeGraceUndoEnabled")] public bool? CloseGraceUndoEnabled { get; init; }
     [JsonPropertyName("autoFollowAttention")] public string? AutoFollowAttention { get; init; }
     [JsonPropertyName("autoFollowStayOnActive")] public bool? AutoFollowStayOnActive { get; init; }
@@ -275,7 +277,7 @@ public sealed record AppSettings
         QuickTerminalSizePercent == other.QuickTerminalSizePercent &&
         HtmlOverlayZoom == other.HtmlOverlayZoom &&
         AttentionIncludesActive == other.AttentionIncludesActive &&
-        ConfirmQuit == other.ConfirmQuit &&
+        ConfirmQuit == other.ConfirmQuit && WelcomeShown == other.WelcomeShown &&
         AttentionNavigationAcrossWindows == other.AttentionNavigationAcrossWindows &&
         ResumeAgentSessions == other.ResumeAgentSessions &&
         InterfaceFontSize == other.InterfaceFontSize &&

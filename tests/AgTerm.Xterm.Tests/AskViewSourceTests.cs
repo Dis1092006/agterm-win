@@ -167,9 +167,9 @@ public sealed class AskViewSourceTests
         Assert.Matches(new Regex(
             @"private void FocusModalAfterContentDialog\(\)\s*\{\s*if \(!_windowIsActive\)\s*return;\s*if \(AskOverlay\.IsOpen\)\s*AskOverlay\.FocusPanel\(\);\s*else if \(PaletteOverlay\.IsOpen\)\s*PaletteOverlay\.FocusQuery\(\);\s*else if \(IconPaletteOverlay\.IsOpen\)\s*IconPaletteOverlay\.FocusFilter\(\);\s*\}"),
             source);
-        // all six dialogs (confirmation, quit, rename, installer result, middle-click paste, About) go through the coordinator, so its event covers each of them
-        Assert.Equal(6, Regex.Matches(source, @"await ShowDialogAsync\(dialog\)").Count);
-        Assert.Equal(6, Regex.Matches(source, @"_contentDialogs\.RunAsync\(").Count);
+        // all seven dialogs (confirmation, quit, rename, welcome, installer result, middle-click paste, About) go through the coordinator, so its event covers each of them
+        Assert.Equal(7, Regex.Matches(source, @"await ShowDialogAsync\(dialog\)").Count);
+        Assert.Equal(7, Regex.Matches(source, @"_contentDialogs\.RunAsync\(").Count);
     }
 
     // a fault while arming the hotkeys must not leave a drawn question without its answer path

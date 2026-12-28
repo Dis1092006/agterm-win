@@ -16,9 +16,9 @@ You need Windows 11 on x64. The ARM64 build starts in CI, but it was not tested 
 
 Nothing needs to be set up in `~\.agterm-win`. The app creates it on first start.
 
-Set up your agents (Claude Code, Codex, Copilot CLI) before the next steps. Some installers skip an agent whose configuration folder is not there yet.
+Set up your agents (Claude Code, Codex, Copilot CLI) before you run the installers below. Some of them skip an agent whose configuration folder is not there yet.
 
-Then open Menu (⌄) ▸ Help in the title bar and run:
+The first start shows a welcome dialog that offers the three installers below. They are also in Menu (⌄) ▸ Help in the title bar, where you can run them at any time:
 
 - Install Command Line Tool: adds `agtermctl` to your user PATH. New panes in agterm-win and shells started from the Start menu see it. A shell started from one that was already open keeps the old PATH.
 - Install Agent Skill: lets Claude Code, Codex and Copilot CLI drive the terminal (see [Agent skill](#agent-skill)).

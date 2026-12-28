@@ -127,7 +127,8 @@
     { "name": "closed", "upstream": "ae558e69" }
   ],
   "settings": [
-    { "name": "confirmQuit", "upstream": "b4460858" }
+    { "name": "confirmQuit", "upstream": "b4460858" },
+    { "name": "welcomeShown", "upstream": "4ca62a38" }
   ],
   "tree": [
     { "name": "pickPending", "upstream": "6b6323ed" },
