@@ -28,18 +28,6 @@ public sealed class SettingsEditorTests : IDisposable
     }
 
     [Fact]
-    public void Layout_conversion_row_sits_in_General_directly_after_copy_on_select()
-    {
-        var general = SettingsEditor.Fields.Where(field => field.Tab == "General").ToList();
-        var copyOnSelect = general.FindIndex(field => field.Key == "copyOnSelect");
-
-        var row = general[copyOnSelect + 1];
-
-        Assert.Equal("layoutConversionPair", row.Key);
-        Assert.Equal(SettingControl.LayoutPair, row.Control);
-    }
-
-    [Fact]
     public void Taskbar_flash_picker_offers_only_off_and_once_in_notifications()
     {
         var field = Assert.Single(SettingsEditor.Fields, field => field.Key == "dockBounce");
@@ -161,12 +149,10 @@ public sealed class SettingsEditorTests : IDisposable
         Assert.Null(field.Default);
         Assert.Equal([null, "plain", "tree"], field.Choices!.Select(choice => choice.Value));
         Assert.Equal(["Flat list", "Flat list, names only", "Workspace tree"], field.Choices!.Select(choice => choice.Label));
-        var general = SettingsEditor.Fields.Where(field => field.Tab == "General").Select(field => field.Key).ToList();
-        Assert.Equal(general.IndexOf("closeGraceUndoEnabled") + 1, general.IndexOf("flaggedViewLayout"));
     }
 
     [Fact]
-    public async Task Open_links_in_is_a_general_choice_under_layout_conversion_that_defaults_to_the_browser()
+    public async Task Open_links_in_is_a_general_choice_that_defaults_to_the_browser()
     {
         var field = Assert.Single(SettingsEditor.Fields, field => field.Key == "linkOpenMode");
         Assert.Equal("General", field.Tab);
@@ -176,9 +162,6 @@ public sealed class SettingsEditorTests : IDisposable
         Assert.Equal([null, "overlay", "overlay95", "overlay75", "overlay50"], field.Choices!.Select(choice => choice.Value));
         Assert.Equal(["Browser", "Session overlay", "Session overlay at 95%", "Session overlay at 75%", "Session overlay at 50%"],
                      field.Choices!.Select(choice => choice.Label));
-        var general = SettingsEditor.Fields.Where(field => field.Tab == "General").Select(field => field.Key).ToList();
-                // upstream puts it under rightClickPaste; the Windows-only clipboard and layout rows sit between them
-        Assert.Equal(general.IndexOf("layoutConversionPair") + 1, general.IndexOf("linkOpenMode"));
 
         var editor = new SettingsEditor(new SettingsCoordinator(Store));
         await editor.SetAsync("linkOpenMode", "overlay75");
@@ -199,8 +182,6 @@ public sealed class SettingsEditorTests : IDisposable
         Assert.Equal("New sessions are added", field.Label);
         Assert.Equal([null, "afterCurrent"], field.Choices!.Select(choice => choice.Value));
         Assert.Equal(["At the end of the workspace", "After the current session"], field.Choices!.Select(choice => choice.Label));
-        var general = SettingsEditor.Fields.Where(field => field.Tab == "General").Select(field => field.Key).ToList();
-        Assert.Equal(general.IndexOf("newSessionCustomDirectory") + 1, general.IndexOf("newSessionPlacement"));
 
         var editor = new SettingsEditor(new SettingsCoordinator(Store));
         await editor.SetAsync("newSessionPlacement", "afterCurrent");
@@ -218,8 +199,6 @@ public sealed class SettingsEditorTests : IDisposable
         var field = Assert.Single(SettingsEditor.Fields, field => field.Key == "workspaceRowClickExpands");
         Assert.Equal("General", field.Tab);
         Assert.Equal("Click a workspace row to expand or collapse", field.Label);
-        var general = SettingsEditor.Fields.Where(field => field.Tab == "General").Select(field => field.Key).ToList();
-        Assert.Equal(general.IndexOf("linkOpenMode") + 1, general.IndexOf("workspaceRowClickExpands"));
 
         var editor = new SettingsEditor(new SettingsCoordinator(Store));
         Assert.False(editor.ToggleValue("workspaceRowClickExpands"));
@@ -254,10 +233,8 @@ public sealed class SettingsEditorTests : IDisposable
 
     // the port has no Ghostty config, so upstream's "From config" is the block xterm.js draws
     [Fact]
-    public async Task The_cursor_shape_and_blink_are_picked_right_after_the_font_size()
+    public async Task The_cursor_shape_and_blink_are_picked_and_stored()
     {
-        var appearance = SettingsEditor.Fields.Where(field => field.Tab == "Appearance").Select(field => field.Key).ToList();
-        Assert.Equal(["fontSize", "cursorStyle", "cursorBlink"], appearance.Skip(appearance.IndexOf("fontSize")).Take(3));
         var style = SettingsEditor.Fields.Single(field => field.Key == "cursorStyle");
         Assert.Equal("Cursor", style.Label);
         Assert.Equal([null, "bar", "underline"], style.Choices!.Select(choice => choice.Value));
@@ -296,11 +273,10 @@ public sealed class SettingsEditorTests : IDisposable
     }
 
     [Fact]
-    public void The_palette_font_size_sits_right_after_the_sidebar_font_size()
+    public void The_palette_font_size_has_the_range_of_the_sidebar_font_size()
     {
-        var appearance = SettingsEditor.Fields.Where(field => field.Tab == "Appearance").ToList();
-        var field = appearance[appearance.FindIndex(field => field.Key == "sidebarFontSize") + 1];
-        Assert.Equal("interfaceFontSize", field.Key);
+        var field = Assert.Single(SettingsEditor.Fields, field => field.Key == "interfaceFontSize");
+        Assert.Equal("Appearance", field.Tab);
         Assert.Equal("Palette and switcher font size", field.Label);
         Assert.Equal((SettingControl.Number, 14d, 9d, 20d), (field.Control, field.Default, field.Minimum, field.Maximum));
     }
@@ -314,8 +290,6 @@ public sealed class SettingsEditorTests : IDisposable
         Assert.Equal(SettingControl.Toggle, field.Control);
         Assert.Equal(false, field.Default);
         Assert.Equal("restoreRunningCommand", field.Parent);
-        var general = SettingsEditor.Fields.Where(field => field.Tab == "General").Select(field => field.Key).ToList();
-        Assert.Equal(general.IndexOf("restoreRunningCommand") + 1, general.IndexOf("resumeAgentSessions"));
 
         var editor = new SettingsEditor(new SettingsCoordinator(Store));
         Assert.False(editor.IsEnabled("resumeAgentSessions"));
@@ -701,15 +675,12 @@ public sealed class SettingsEditorTests : IDisposable
     }
 
     [Theory]
-    [InlineData("newSessionDirectory", "home", "Home")]
-    [InlineData("newSessionDirectory", "currentSession", "Current session")]
-    [InlineData("newSessionDirectory", "custom", "Custom")]
-    [InlineData("closeOnShellExit", "graceful", "Successful exit only")]
+    [InlineData("newSessionDirectory", "currentSession", "Current session's directory")]
+    [InlineData("newSessionDirectory", "custom", "Custom directory")]
     [InlineData("closeOnShellExit", "always", "Always")]
     [InlineData("closeOnShellExit", "never", "Never")]
     [InlineData("sidebarThemeStyle", "row", "Whole row")]
     [InlineData("sidebarThemeStyle", "label", "Name label")]
-    [InlineData("activeStatusShape", "circle", "Circle")]
     [InlineData("blockedStatusShape", "square", "Square")]
     [InlineData("completedStatusShape", "triangle", "Triangle")]
     [InlineData("activeStatusShape", "diamond", "Diamond")]

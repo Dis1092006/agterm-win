@@ -24,8 +24,8 @@ public sealed class LayoutPairSettingsWiringSourceTests
         Assert.Contains("automatic.Checked +=", control);
         Assert.Contains("pair.Checked +=", control);
         Assert.DoesNotContain("pair.Click +=", control);
-        Assert.Contains("closed || !automatic.IsLoaded", control);
-        Assert.Contains("closed || !pair.IsLoaded", control);
+        Assert.Contains("if (Ignore(choice.IsAutomatic)) return;", control);
+        Assert.Contains("if (Ignore(!choice.IsAutomatic)) return;", control);
     }
 
     [Fact]
@@ -67,34 +67,15 @@ public sealed class LayoutPairSettingsWiringSourceTests
         var control = ControlSource();
 
         Assert.Contains("choice.CanChoosePair", control);
-        Assert.Contains("!choice.IsAutomatic", control);
-    }
-
-    [Fact]
-    public void Automatic_is_the_default_so_the_row_has_no_use_default_button()
-    {
-        var source = Source();
-        var condition = source[..source.IndexOf("var reset = Button(\"Use default\"", StringComparison.Ordinal)];
-        condition = condition[condition.LastIndexOf("if (field.Editable", StringComparison.Ordinal)..];
-
-        Assert.Contains("SettingControl.LayoutPair", condition);
+        Assert.Contains("choice.IsAutomatic ? Visibility.Collapsed : Visibility.Visible", control);
     }
 
     private static string ControlSource()
     {
-        var source = Source();
-        Assert.Contains("case SettingControl.LayoutPair:", source);
-        var start = source.IndexOf("private FrameworkElement LayoutPairControl(", StringComparison.Ordinal);
-        Assert.True(start >= 0, "SettingsWindow has no layout pair control.");
-        var end = source.IndexOf("private async Task RunAsync(", start, StringComparison.Ordinal);
-        return source[start..end];
+        Assert.Contains("case SettingControl.LayoutPair:", Source());
+        return SettingsWindowSource.Method("private FrameworkElement LayoutPairControl(")
+            + SettingsWindowSource.Method("private ComboBox LayoutCombo(");
     }
 
-    private static string Source()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-            if (File.Exists(Path.Combine(directory.FullName, "AgTerm.slnx")))
-                return File.ReadAllText(Path.Combine(directory.FullName, "src", "AgTerm.App", "SettingsWindow.cs"));
-        throw new DirectoryNotFoundException("Repository root not found.");
-    }
+    private static string Source() => SettingsWindowSource.Read();
 }

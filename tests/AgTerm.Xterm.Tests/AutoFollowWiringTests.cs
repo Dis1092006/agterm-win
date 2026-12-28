@@ -36,9 +36,9 @@ public sealed class AutoFollowWiringTests
     [Fact]
     public void Settings_uses_effective_toggle_values_inversion_and_enabled_state()
     {
-        var source = Source("SettingsWindow.cs");
+        var source = SettingsWindowSource.Read();
         Assert.Contains("editor.ToggleValue(field.Key)", source);
-        Assert.Contains("editor.SetToggleAsync(field.Key, toggle.IsOn)", source);
+        Assert.Contains("editor.SetToggleAsync(field.Key, on)", source);
         Assert.Contains("editor.IsEnabled(field.Key)", source);
     }
 
