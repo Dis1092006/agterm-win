@@ -312,13 +312,37 @@ public class TerminalPaneLayoutConversionTests
     }
 
     [Fact]
-    public void A_step_in_the_alternate_screen_writes_nothing()
+    public void A_word_typed_on_the_alternate_screen_converts()
     {
+        // Claude Code with "tui": "fullscreen" draws its prompt on the alternate screen
+        _pane.BufferChanged(true);
+        Type("ghbdtn");
+
+        Assert.Equal(AtomicWrite.Written, Convert("❯ ghbdtn"));
+        Assert.Equal(Del6 + "привет", Writes[^1]);
+        Assert.Equal(["activate:00000419"], _layouts.Calls.Where(IsSwitch));
+    }
+
+    [Fact]
+    public void A_step_on_the_alternate_screen_can_be_reverted()
+    {
+        _pane.BufferChanged(true);
+        Type("ghbdtn");
+        Convert("❯ ghbdtn");
+
+        Assert.Equal(AtomicWrite.Written, Revert("❯ привет"));
+        Assert.Equal(Del6 + "ghbdtn", Writes[^1]);
+    }
+
+    [Fact]
+    public void A_step_on_the_alternate_screen_needs_the_word_on_screen()
+    {
+        // vim in normal mode reads the keys as commands and does not draw them at the cursor
         _pane.BufferChanged(true);
         Type("ghbdtn");
         var before = Writes.Length;
 
-        Assert.Equal(AtomicWrite.Nothing, Convert("❯ ghbdtn"));
+        Assert.Equal(AtomicWrite.Nothing, Convert(""));
         Assert.Equal(before, Writes.Length);
         Assert.DoesNotContain(_layouts.Calls, IsSwitch);
     }

@@ -14,7 +14,6 @@ internal sealed class PaneLayoutConversion
     private readonly Func<string?> _lockedLayout;
     private readonly TypingJournal _journal = new();
     private readonly LayoutConversion _conversion;
-    private bool _alternateScreen;
 
     public PaneLayoutConversion(PaneInput input, IKeyboardLayouts layouts, Func<IReadOnlyList<string>?> configuredPair,
         Func<string?>? lockedLayout = null)
@@ -53,12 +52,9 @@ internal sealed class PaneLayoutConversion
     /// <summary>Clear also drops the pending key, so a key that produced no data cannot explain a pasted character.</summary>
     public void Pasted() => _input.Sequenced(_journal.Clear);
 
-    public void BufferChanged(bool alternate) =>
-        _input.Sequenced(() =>
-        {
-            _alternateScreen = alternate;
-            _journal.Clear();
-        });
+    /// <summary>A step runs on either screen, since Claude Code in fullscreen draws its prompt on the alternate one; the
+    /// screen check keeps it out of vim's normal mode. Text typed on one screen never converts on the other.</summary>
+    public void BufferChanged(bool alternate) => _input.Sequenced(_journal.Clear);
 
     public void ProcessExited() => _input.Sequenced(_journal.Clear);
 
@@ -68,8 +64,7 @@ internal sealed class PaneLayoutConversion
         return _input.Atomic(
             () =>
             {
-                result = _alternateScreen ? null : _conversion.Step(
-                    step, line, _layouts.Installed(), _configuredPair(), _layouts.Active());
+                result = _conversion.Step(step, line, _layouts.Installed(), _configuredPair(), _layouts.Active());
                 return result?.ToPtyInput();
             },
             () => SwitchLayout(result!));
