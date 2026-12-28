@@ -82,7 +82,17 @@ public sealed class XtermPage
         return terminal;
     }
 
-    private static string OpenOptions(double? fontSize, TerminalTheme? theme, bool readlineMarker)
+    /// <summary>Opens a pane for a terminal that ran on another page, under its old id, and routes the
+    /// pane's messages to it. The pane stays hidden until a layout names it, so that the size of the
+    /// program behind it does not change on the way.</summary>
+    internal async Task AdoptTerminalAsync(XtermTerminal terminal, double fontSize, TerminalTheme? theme, bool readlineMarker)
+    {
+        await _host.ExecuteScriptAsync(
+            $"agterm.openPane({PaneLiteral(terminal.PaneId)}, {OpenOptions(fontSize, theme, readlineMarker, hidden: true)})");
+        _terminals[terminal.PaneId] = terminal;
+    }
+
+    private static string OpenOptions(double? fontSize, TerminalTheme? theme, bool readlineMarker, bool hidden = false)
     {
         var members = new List<string>();
         if (fontSize is { } px)
@@ -91,6 +101,8 @@ public sealed class XtermPage
             members.Add($"\"theme\":{JsonSerializer.Serialize(PaneThemePayload.From(theme), PaneThemeScriptLiteral)}");
         if (readlineMarker)
             members.Add("\"readlineMarker\":true");
+        if (hidden)
+            members.Add("\"hidden\":true");
         return "{" + string.Join(",", members) + "}";
     }
 
@@ -879,6 +891,7 @@ internal sealed record BridgeMessage
     [JsonPropertyName("rows")] public int? Rows { get; init; }
     [JsonPropertyName("title")] public string? Title { get; init; }
     [JsonPropertyName("uri")] public string? Uri { get; init; }
+    [JsonPropertyName("uris")] public IReadOnlyList<string>? Uris { get; init; }
     [JsonPropertyName("url")] public string? Url { get; init; }
     [JsonPropertyName("allowPathFallback")] public bool? AllowPathFallback { get; init; }
     [JsonPropertyName("browser")] public bool? Browser { get; init; }

@@ -24,6 +24,7 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
     private readonly IntPtr _hwnd;
     private readonly GlobalHotkey _hotkey;
     private readonly UISettings _appearance = new();
+    private static readonly TimeSpan PageBudget = TimeSpan.FromSeconds(15);
     private readonly SemaphoreSlim _pageGate = new(1, 1);
     private WebView2? _view;
     private XtermPage? _page;
@@ -152,6 +153,7 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
                 message => Report("Quick terminal focus", message));
             await ApplySettingsAsync();
             await _application.EnsureQuickSurfaceAsync();
+            await ReattachAfterPageLossAsync();
             if (_shown && quick.HoldsKey && _surface is { } surface)
             {
                 _view!.Focus(FocusState.Programmatic);
@@ -187,72 +189,16 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
             try
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
-                if (_page is null)
-                {
-                    var view = new WebView2();
-                    _view = view;
-                    Content = view;
-                    var environment = await CoreWebView2Environment.CreateWithOptionsAsync(
-                        string.Empty, WebViewProfile.Directory(), new CoreWebView2EnvironmentOptions());
-                    token.ThrowIfCancellationRequested();
-                    await view.EnsureCoreWebView2Async(environment);
-                    ObjectDisposedException.ThrowIf(_disposed, this);
-                    view.CoreWebView2.Settings.IsZoomControlEnabled = false;
-                    view.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
-                    view.CoreWebView2.ProcessFailed += (_, args) => DispatcherQueue.TryEnqueue(() =>
-                    {
-                        if (_disposed || !ReferenceEquals(_view, view)) return;
-                        Report("Quick terminal renderer failed", args.ProcessFailedKind.ToString());
-                        _application.Quick.ShellExited();
-                        ResetPage();
-                    });
-                    var page = new XtermPage(new WinRtScriptHost(view.CoreWebView2));
-                    await page.InitializeAsync().WaitAsync(token);
-                    _page = page;
-                    page.BuiltinHotkeyPressed += hit => DispatcherQueue.TryEnqueue(() => OnChord(hit));
-                    page.BuiltinSequencePressed += hit => DispatcherQueue.TryEnqueue(() => OnSequence(hit));
-                    page.CustomCommandPressed += hit => DispatcherQueue.TryEnqueue(() => Observe(OnCustomAsync(hit)));
-                    page.KeyboardShortcutsRequested += () => DispatcherQueue.TryEnqueue(() =>
-                        ((App)Application.Current).ShowQuickKeybindings());
-                    page.SwitcherKeyPressed += key => DispatcherQueue.TryEnqueue(() =>
-                    {
-                        var active = ((App)Application.Current).DispatchQuickSwitcher(key);
-                        Observe(page.SetSwitcherActiveAsync(active));
-                    });
-                    page.CopyRequested += (_, text) =>
-                    {
-                        try
-                        {
-                            var data = new DataPackage();
-                            data.SetText(text);
-                            Clipboard.SetContent(data);
-                        }
-                        catch (Exception ex) { Report("Quick terminal copy failed", ex.Message); }
-                    };
-                    page.PasteRequested += _ => Observe(Task.Run(() => _surface?.PerformBindingAction("paste_from_clipboard")));
-                    page.SelectionCopied += (_, text) =>
-                    {
-                        if (!_application.SelectionBuffer.Store(text, Settings.EffectiveCopyOnSelect())) return;
-                        try
-                        {
-                            var data = new DataPackage();
-                            data.SetText(text);
-                            Clipboard.SetContent(data);
-                        }
-                        catch (Exception) { } // a clipboard another process holds open copies nothing
-                    };
-                    page.SelectionPasteRequested += (_, bracketed) => ObservePaste(bracketed);
-                    await PublishChordsAsync();
-                }
+                await EnsurePageAsync(token);
                 await ApplySettingsAsync();
-                var surface = await XtermPaneSurface.OpenAsync(_page,
+                var surface = await XtermPaneSurface.OpenAsync(_page!,
                     request.Options, token);
                 _surface = surface;
                 _appliedBaseFontSize = request.Options.BaseFontSize;
                 surface.Pane.Terminal.UserKeystroke += _ => Observe(_application.NoteQuickUserActivityAsync());
                 // a layout chord reaches the host as a step, not as a keystroke, and is still the user at the keyboard
                 surface.Pane.Terminal.LayoutStepRequested += (_, _) => Observe(_application.NoteQuickUserActivityAsync());
-                await _page.ApplyLayoutAsync(new TerminalLayout.Single(1, surface.PaneToken!, "Quick terminal"));
+                await ShowSurfaceAsync(surface);
                 return surface;
             }
             catch
@@ -263,11 +209,102 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
             finally { _pageGate.Release(); }
         });
 
+    /// <summary>The shell outlives the page it was drawn on: the next show gives it a new page.</summary>
+    private async Task ReattachAfterPageLossAsync()
+    {
+        if (_page is not null || _surface is not { CanReattach: true } surface) return;
+        using var budget = new CancellationTokenSource(PageBudget);
+        await _pageGate.WaitAsync(budget.Token);
+        try
+        {
+            if (_disposed || _page is not null || !surface.CanReattach) return;
+            await EnsurePageAsync(budget.Token);
+            await ApplySettingsAsync();
+            await surface.ReattachAsync(_page!, theme: null);
+            await ShowSurfaceAsync(surface);
+        }
+        catch
+        {
+            DropPage();
+            throw;
+        }
+        finally { _pageGate.Release(); }
+    }
+
+    private Task ShowSurfaceAsync(XtermPaneSurface surface) =>
+        _page!.ApplyLayoutAsync(new TerminalLayout.Single(1, surface.PaneToken!, "Quick terminal"));
+
+    private async Task EnsurePageAsync(CancellationToken token)
+    {
+        if (_page is not null) return;
+        var view = new WebView2();
+        _view = view;
+        Content = view;
+        var environment = await CoreWebView2Environment.CreateWithOptionsAsync(
+            string.Empty, WebViewProfile.Directory(), new CoreWebView2EnvironmentOptions());
+        token.ThrowIfCancellationRequested();
+        await view.EnsureCoreWebView2Async(environment);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        view.CoreWebView2.Settings.IsZoomControlEnabled = false;
+        view.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
+        view.CoreWebView2.ProcessFailed += (_, args) => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_disposed || !ReferenceEquals(_view, view)
+                || !WebViewProcessFailure.IsFatal(args.ProcessFailedKind.ToString())) return;
+            Report("Quick terminal rendering process stopped",
+                "The shell keeps running. Show the quick terminal again to use it.");
+            _application.Quick.Hide();
+            DropPage();
+        });
+        var page = new XtermPage(new WinRtScriptHost(view.CoreWebView2));
+        await page.InitializeAsync().WaitAsync(token);
+        _page = page;
+        page.BuiltinHotkeyPressed += hit => DispatcherQueue.TryEnqueue(() => OnChord(hit));
+        page.BuiltinSequencePressed += hit => DispatcherQueue.TryEnqueue(() => OnSequence(hit));
+        page.CustomCommandPressed += hit => DispatcherQueue.TryEnqueue(() => Observe(OnCustomAsync(hit)));
+        page.KeyboardShortcutsRequested += () => DispatcherQueue.TryEnqueue(() =>
+            ((App)Application.Current).ShowQuickKeybindings());
+        page.SwitcherKeyPressed += key => DispatcherQueue.TryEnqueue(() =>
+        {
+            var active = ((App)Application.Current).DispatchQuickSwitcher(key);
+            Observe(page.SetSwitcherActiveAsync(active));
+        });
+        page.CopyRequested += (_, text) =>
+        {
+            try
+            {
+                var data = new DataPackage();
+                data.SetText(text);
+                Clipboard.SetContent(data);
+            }
+            catch (Exception ex) { Report("Quick terminal copy failed", ex.Message); }
+        };
+        page.PasteRequested += _ => Observe(Task.Run(() => _surface?.PerformBindingAction("paste_from_clipboard")));
+        page.SelectionCopied += (_, text) =>
+        {
+            if (!_application.SelectionBuffer.Store(text, Settings.EffectiveCopyOnSelect())) return;
+            try
+            {
+                var data = new DataPackage();
+                data.SetText(text);
+                Clipboard.SetContent(data);
+            }
+            catch (Exception) { } // a clipboard another process holds open copies nothing
+        };
+        page.SelectionPasteRequested += (_, bracketed) => ObservePaste(bracketed);
+        await PublishChordsAsync();
+    }
+
     private void ResetPage()
     {
         _surface?.Teardown();
         _surface = null;
         _appliedBaseFontSize = null;
+        DropPage();
+    }
+
+    private void DropPage()
+    {
         _page = null;
         _view?.Close();
         _view = null;

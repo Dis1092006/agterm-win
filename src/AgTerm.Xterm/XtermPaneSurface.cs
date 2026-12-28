@@ -54,7 +54,7 @@ public sealed class XtermSurfaceOptions
 /// and blocks (bounded) — a timeout or a torn-down pane reports as "not realized" (false/null),
 /// which the arms map to the pinned wire errors, never a crash.
 /// </summary>
-public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurface, ICompletedExitCodeSurface, ILiveShutdownSurface, IScrollbackSurface, IPaneRoleMutableSurface, IForegroundSurface, IDisposable
+public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurface, ICompletedExitCodeSurface, ILiveShutdownSurface, IScrollbackSurface, IPaneRoleMutableSurface, IForegroundSurface, IReattachableSurface, IDisposable
 {
     private static readonly TimeSpan UiCallBudget = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ShutdownBudget = TimeSpan.FromSeconds(5);
@@ -182,6 +182,11 @@ public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurfa
     /// <summary>Bring this pane's renderer on screen (show it, hide the page's other panes).
     /// Must run on the WebView2 UI thread.</summary>
     public Task ShowAsync() => Pane.Page.ShowPaneAsync(PaneToken!);
+
+    public bool CanReattach => !IsOutputStopped;
+
+    /// <summary>The surface keeps its ConPTY process, token and subscribers; only the page changes.</summary>
+    public Task ReattachAsync(XtermPage page, TerminalTheme? theme) => Pane.ReattachAsync(page, FontSize, theme);
 
     public bool Inject(string text)
     {

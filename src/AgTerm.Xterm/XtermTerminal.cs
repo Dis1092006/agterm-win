@@ -31,7 +31,7 @@ public sealed class XtermTerminal
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    private readonly XtermPage _page;
+    private XtermPage _page;
     private readonly string _pane;
 
     internal XtermTerminal(XtermPage page, string paneId, int cols, int rows)
@@ -42,6 +42,12 @@ public sealed class XtermTerminal
         Cols = cols;
         Rows = rows;
     }
+
+    /// <summary>The page that renders this terminal now.</summary>
+    internal XtermPage Page => _page;
+
+    /// <summary>From now on this handle addresses the pane of the same id on another page.</summary>
+    internal void MoveTo(XtermPage page) => _page = page;
 
     /// <summary>The pane id addressing this terminal in the page (also the surface's spawn token).</summary>
     public string PaneId { get; }
@@ -98,6 +104,24 @@ public sealed class XtermTerminal
             type = "output",
             paneId = PaneId,
             data = Convert.ToBase64String(chunk.Span),
+        }));
+
+    /// <summary>Shows recorded output on a page that just opened this pane, each part at the grid
+    /// it was written for. The page repeats no reply to the program's queries and no notification; it reports
+    /// the last title and directory and the screen in use, which may have changed while no page was alive.</summary>
+    internal void Replay(IReadOnlyList<ReplaySegment> segments) =>
+        _page.PostJson(JsonSerializer.Serialize(new
+        {
+            type = "replay",
+            paneId = PaneId,
+            cols = Cols,
+            rows = Rows,
+            segments = segments.Select(segment => new
+            {
+                cols = segment.Cols,
+                rows = segment.Rows,
+                data = Convert.ToBase64String(segment.Output),
+            }),
         }));
 
     public void SetFontSize(double px) =>
@@ -195,11 +219,10 @@ public sealed class XtermTerminal
                 TitleChanged?.Invoke(msg.Title);
                 break;
             case "cwd" when msg.Uri is not null:
-                if (CwdReport.Parse(msg.Uri) is { } path)
-                {
-                    Cwd = path;
-                    CwdChanged?.Invoke(path);
-                }
+                ReportDirectory(CwdReport.Parse(msg.Uri));
+                break;
+            case "replayedCwds" when msg.Uris is { } uris:
+                ReportDirectory(uris.Select(CwdReport.Parse).LastOrDefault(path => path is not null));
                 break;
             case "terminalNotification" when msg is { Identifier: { } identifier, Data: { } data, Focused: { } focused }:
                 TerminalNotificationReceived?.Invoke(new(identifier, data, focused, msg.Oversized == true));
@@ -208,6 +231,13 @@ public sealed class XtermTerminal
                 TerminalFocused?.Invoke();
                 break;
         }
+    }
+
+    private void ReportDirectory(string? path)
+    {
+        if (path is null) return;
+        Cwd = path;
+        CwdChanged?.Invoke(path);
     }
 
     /// <summary>A step from a manifest the page has since replaced was chosen by chords that no longer mean it.</summary>

@@ -2,6 +2,7 @@
 // paneId (see XtermPage.cs, the C# half). Protocol:
 //   host → page  (PostWebMessageAsJson):  {type:'output', paneId, data:<base64 VT bytes>}
 //                                         {type:'options', paneId, fontSize?}
+//                                         {type:'replay', paneId, cols, rows, segments:[{cols, rows, data}]} recorded output
 //   page → host  (chrome.webview.postMessage): {type:'ready'}                    page boot, once
 //                                              {type:'data', paneId, data}       user keystrokes
 //                                              {type:'binary', paneId, data}
@@ -9,6 +10,7 @@
 //                                              {type:'resize', paneId, cols, rows}
 //                                              {type:'title', paneId, title}     OSC 0/1/2
 //                                              {type:'cwd', paneId, uri}         OSC 7 / OSC 9;9
+//                                              {type:'replayedCwds', paneId, uris}  every directory report of a replay, the last one last
 //                                              {type:'chord', paneId, generation, ctrl, alt, shift, key}
 //                                              {type:'customHotkey', paneId, generation, customCommandId, ctrl, alt, shift, key}
 //                                              {type:'builtinSequence', paneId, generation, action} a finished leader sequence
@@ -26,7 +28,7 @@
 //                                              {type:'dashboardHighlight'|'dashboardActivate', controlRef}
 //                                              {type:'dashboardClose'}
 //                                              {type:'hudMetrics', paneId, fontSize, cellWidth, cellHeight, session:{width,height}, left?, right?, pane?}
-//   host-invoked (ExecuteScriptAsync, result = JSON): agterm.openPane(paneId, {fontSize, theme}) → {cols,rows},
+//   host-invoked (ExecuteScriptAsync, result = JSON): agterm.openPane(paneId, {fontSize, theme, readlineMarker, hidden}) → {cols,rows},
 //     agterm.showPane(paneId), agterm.closePane(paneId), agterm.applyLayout(layout), and the per-pane reads/writes:
 //     text/selection/selectAll/serialize/serializeForRestore/fit/search/searchClose/paste/setFontSize/getFontSize/focus —
 //     each takes paneId first; every call on an unknown paneId returns null. Page-global:
@@ -3827,6 +3829,17 @@ function openPane(paneId, opts) {
     rewrittenKeys: new Map(),
     // modifyOtherKeys level the program set with CSI > 4 ; level m (0 = off)
     modifyOtherKeys: 0,
+    // {title, uris} while recorded output is parsed again: what to report after it, instead of every report
+    replayReports: null,
+  };
+  const postLive = (message) => {
+    if (!pane.replayReports) post(message);
+    else if (message.type === "title") pane.replayReports.title = message.title;
+    else if (message.type === "cwd") {
+      // the host decides which report names a local directory, so it gets all of them, the last one last
+      pane.replayReports.uris.delete(message.uri);
+      pane.replayReports.uris.add(message.uri);
+    }
   };
   panes.set(paneId, pane);
   installTerminalLinks(paneId, pane);
@@ -4124,13 +4137,13 @@ function openPane(paneId, opts) {
   // compositionend: without the reset a layout chord pressed in between would still see the word before it
   el.addEventListener("compositionstart", () => postPasted(paneId), true);
   term.buffer.onBufferChange((buffer) =>
-    post({ type: "bufferChanged", paneId, alternate: buffer.type === "alternate" }),
+    postLive({ type: "bufferChanged", paneId, alternate: buffer.type === "alternate" }),
   );
 
   // user input → pty (xterm encodes Enter as CR, arrows as VT sequences, and — once an app
   // pushes the kitty keyboard protocol — keys in their CSI u form; see vtExtensions above)
-  term.onData((data) => post({ type: "data", paneId, data }));
-  term.onBinary((data) => post({ type: "binary", paneId, data }));
+  term.onData((data) => postLive({ type: "data", paneId, data }));
+  term.onBinary((data) => postLive({ type: "binary", paneId, data }));
 
   // Any user/programmatic focus transition on a pane is surfaced to host orchestration.
   el.addEventListener("focusin", () => {
@@ -4191,12 +4204,12 @@ function openPane(paneId, opts) {
   term.parser.registerCsiHandler({ intermediates: "!", final: "p" }, resetKeyboard);
 
   // OSC 0/1/2 → session title (manual VT parsing is banned; xterm's handler is the source)
-  term.onTitleChange((title) => post({ type: "title", paneId, title }));
+  term.onTitleChange((title) => postLive({ type: "title", paneId, title }));
 
   // OSC 7 → session cwd; forwarded verbatim, parsed on the C# side. Return false so xterm's own
   // OSC 7 handling (if any) still runs.
   term.parser.registerOscHandler(7, (uri) => {
-    post({ type: "cwd", paneId, uri });
+    postLive({ type: "cwd", paneId, uri });
     return false;
   });
 
@@ -4204,7 +4217,7 @@ function openPane(paneId, opts) {
   // for identifier 9 receives everything after "9;", so a cwd report starts with another "9;".
   term.parser.registerOscHandler(9, (data) => {
     if (data.startsWith("9;"))
-      post({ type: "cwd", paneId, uri: data.slice(2) });
+      postLive({ type: "cwd", paneId, uri: data.slice(2) });
     else
       reportNotification(9, data);
     return false;
@@ -4215,7 +4228,7 @@ function openPane(paneId, opts) {
   });
   function reportNotification(identifier, data) {
     const oversized = data.length > 2047 || new TextEncoder().encode(data).length > 2047;
-    post({ type: "terminalNotification", paneId, identifier,
+    postLive({ type: "terminalNotification", paneId, identifier,
       data: oversized ? "" : data, oversized, focused: terminalHasKeyboardFocus(paneId) });
   }
 
@@ -4285,7 +4298,7 @@ function openPane(paneId, opts) {
   fitAddon.fit();
   const size = { cols: term.cols, rows: term.rows };
 
-  if (getVisiblePaneIds().length === 0) {
+  if (getVisiblePaneIds().length === 0 && !(opts && opts.hidden)) {
     setVisibleLayout({ type: "single", paneIds: [paneId], paneId });
     focusPane(paneId, true);
   } else {
@@ -4404,6 +4417,30 @@ function fitAndReport(paneId) {
   return { cols: pane.term.cols, rows: pane.term.rows };
 }
 
+// Each part is only right at the grid it was written for. All of it is parsed before this returns, so no
+// user input falls into the silent phase. A write callback must not resize: resize flushes the write
+// buffer from its start and would parse the running chunk again. A layout can reach the page before the
+// replay and fit the pane, hence the fit at the end.
+function replayOutput(paneId, pane, msg) {
+  const { term } = pane;
+  const reports = { title: null, uris: new Set() };
+  pane.replayReports = reports;
+  try {
+    for (const { cols, rows, data } of msg.segments) {
+      term.resize(cols, rows);
+      term.write(b64ToBytes(data));
+      term._core._writeBuffer.flushSync();
+    }
+  } finally {
+    pane.replayReports = null;
+  }
+  if (reports.title !== null) post({ type: "title", paneId, title: reports.title });
+  if (reports.uris.size > 0) post({ type: "replayedCwds", paneId, uris: [...reports.uris] });
+  post({ type: "bufferChanged", paneId, alternate: term.buffer.active.type === "alternate" });
+  term.resize(msg.cols, msg.rows);
+  if (getVisiblePaneIds().includes(paneId)) fitAndReport(paneId);
+}
+
 function fitAndReportPaneIds(paneIds) {
   const seen = new Set();
   for (const paneId of paneIds) {
@@ -4427,6 +4464,9 @@ window.chrome.webview.addEventListener("message", (e) => {
   switch (msg.type) {
     case "output":
       pane.term.write(b64ToBytes(msg.data));
+      break;
+    case "replay":
+      replayOutput(msg.paneId, pane, msg);
       break;
     case "options":
       if (typeof msg.fontSize === "number") {
