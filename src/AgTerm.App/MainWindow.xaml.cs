@@ -922,8 +922,8 @@ public sealed partial class MainWindow : Window
         var latePage = _pageLifecycle.Current;
         try
         {
-            // the sessions of a host that is still starting fail on the old page task; one that opened on
-            // the late page would be moved to the page it is already on
+            // _pageTask changes only after the host has started: a session that opened on the late page
+            // during the start would then be reattached to the page it is already on
             var host = await _hostReady.Task;
             if (_bootstrapCancellation.IsCancellationRequested || !ReferenceEquals(latePage, _pageLifecycle.Current))
                 return;
