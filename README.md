@@ -6,6 +6,20 @@ This is not a fork. agterm is a native macOS app in Swift; this repository re-im
 
 **Status:** early release, used daily by the author. Download a build from [Releases](https://github.com/Dis1092006/agterm-win/releases), or build it from source (see [Build from source](#build-from-source)).
 
+## What you get
+
+![agterm-win with three workspaces in the sidebar: Claude Code in a split session, Copilot CLI waiting for an answer, and status marks on running and finished sessions](docs/images/screenshot.png)
+
+- **A sidebar of workspaces and sessions.** A workspace groups sessions, for example one per project, and can have its own theme and icon. A companion session sits under the session it belongs to. Flag a session to find it again.
+- **Agent status in the sidebar.** It shows when Claude Code, Copilot CLI, Pi or OpenCode 1.x is working, waiting for you or done. Claude Code, Copilot CLI and Codex also get an icon before the session name. The attention list collects every session with a status, the ones waiting for you first. The dashboard shows the latest sessions of the window side by side, up to nine panes.
+- **Agent sessions survive a restart.** Claude Code, Copilot CLI and Codex come back with the same conversation after agterm-win restarts, once you turn on two settings (see [Agent sessions after a restart](#agent-sessions-after-a-restart)). The output of shell panes comes back too.
+- **Panes and overlays.** Split a session in two, cover it with a scratch terminal for a moment, or put a terminal or a web page over it. Alt+\` opens a quick terminal over the window. A `global-hotkey` line in `keymap.conf` opens it from any app.
+- **Control from scripts and agents.** `agtermctl` creates sessions, splits panes, types into them, reads their screen, posts notifications and asks you a question in a dialog. The agent skill teaches Claude Code, Codex and Copilot CLI to use it.
+- **Your own keys.** `keymap.conf` rebinds any action, adds leader sequences and custom commands, and reloads without a restart. App shortcuts stay off bare Ctrl, so Ctrl+D, Ctrl+W and Ctrl+Z reach the shell (see [Hotkeys on Windows](#hotkeys-on-windows)).
+- **Text typed in the wrong keyboard layout.** Press Pause, and the last word typed in the pane is retyped in the other layout: `ghbdtn` becomes `привет`. Each further press takes one more word to the left. Shift+Pause takes the last step back.
+
+Some of these exist only in agterm-win. [Windows-only extensions](docs/PLATFORM-NOTES.md#windows-only-extensions) lists them.
+
 ## Install
 
 You need Windows 11 on x64. The ARM64 build starts in CI, but it was not tested on an ARM64 device. Windows 10 is not tested.
@@ -45,7 +59,7 @@ The folder name stays the same in every version, so the PATH entry and the agent
 First turn off Settings > General > "Resume agent sessions after restart": it removes the resume hooks it added to Claude Code, Codex and Copilot CLI. Then quit the app and delete the `agterm-win` folder. These stay behind until you remove them:
 
 - The `agterm-win` folder entry in your user `Path`, if you ran Install Command Line Tool. Remove it in Settings > System > About > Advanced system settings > Environment Variables.
-- The agent status hooks: the agterm-win entries in `~\.claude\settings.json`, `agterm-win-status.json` in the `hooks` folder of Copilot CLI (`~\.copilot\hooks`) and `agterm-status.ts` in `~\.pi\agent\extensions`, and the folder `~\.config\agterm\agent-status` with the hook scripts and their log.
+- The agent status hooks: the agterm-win entries in `~\.claude\settings.json`, `agterm-win-status.json` in the `hooks` folder of Copilot CLI (`~\.copilot\hooks`) `agterm-status.ts` in `~\.pi\agent\extensions`, `agterm-status.js` in `~\.config\opencode\plugins`, and the folder `~\.config\agterm\agent-status` with the hook scripts and their log.
 - The agent skill folders `~\.claude\skills\agterm`, `~\.codex\skills\agterm` and `~\.copilot\skills\agterm`.
 - `~\.agterm-win`: your sessions, settings and keymap.
 
@@ -66,148 +80,13 @@ dotnet build "publish.proj"
 
 The first command puts the app and `agtermctl.exe` into `artifacts\publish\agterm-win\release_x64\`. Keep the files of that folder together. Quit the app before you build again: a running app keeps its files locked. Then set it up as in [Install](#install), from "Set up your agents".
 
-## Parity policy (strict)
+To change the code, run the tests or run a second instance for experiments, see [Development setup](CONTRIBUTING.md#development-setup) in CONTRIBUTING.md. It also describes how the port follows upstream and how the repository is laid out.
 
-The contract we must match byte-for-byte is the **`agtermctl` CLI + the JSON wire protocol** — that is
-what scripts and the agent-skill (`Bash(agtermctl:*)`) actually call. Explicitly:
+## Settings
 
-- **Match:** command names, args, results, error semantics; `agtermctl` subcommands/flags and both its
-  human and `--json` output; keymap grammar + `BuiltinAction` names/default chords; `{AGT_X}` tokens;
-  settings/persistence field names.
-- **Adapt (documented in `PLATFORM-NOTES.md`):** transport (unix socket → named pipe, hidden behind
-  `agtermctl --socket`); anything with no Windows analogue (foreground-pid for `tree.foreground` /
-  restore-running-command; kitty-graphics image display). These return a well-formed
-  `{"ok":false,"error":…}` — never a crash or garbage — so a foreign script gets a protocol-shaped answer.
-- **Skip:** rendering, visual chrome, macOS installers.
+Open Menu (⌄) ▸ Settings in the title bar, or press Alt+, or Ctrl+,. The window has six tabs: General, Appearance, Interface, Notifications, Agent Status and Key Mapping. A change is saved to `~\.agterm-win\settings.json` at once and applies to every open window and pane without restarting the shells. "Restore running commands on restart" is the exception: it takes effect after the app restarts.
 
-## Following upstream
-
-The parity pin is upstream `7df70fe` (after v0.16.1), and `parity/surface.json` is its snapshot. The pin does not move. Features that upstream added after it are taken one at a time:
-
-- `docs/upstream/delta-7df70fe-to-v0.36.0.md` lists what upstream added after the pin, and `docs/upstream/surface-v0.36.0.json` is the upstream snapshot at `ed831ab`.
-- `docs/upstream/delta-ed831ab-to-v0.40.0.md` continues it up to v0.40.0, and `docs/upstream/surface-v0.40.0.json` is the upstream snapshot at `c63e5158`.
-- A command, argument or field taken from upstream goes into `parity/adopted.json` with its upstream sha.
-- A command or field that upstream does not have goes into `parity/windows-only.json`.
-
-The test suites read these files and check the code against them: builtin actions, settings, snapshot and tree fields, and the agent skill text. CI runs them on every pull request.
-
-### `tools/extract_surface.py`
-
-Snapshots the drivable surface of an agterm checkout into `parity/surface.json` by parsing the host-free
-declarative sources (`ControlProtocol.swift`, `BuiltinAction.swift`, `CustomCommand.swift`,
-`AppSettings.swift`, `Snapshot.swift`) — no Swift compiler needed.
-
-```sh
-python tools/extract_surface.py --agterm <agterm-clone> --out parity/surface.json
-```
-
-`--ref <rev>` reads another upstream revision without checking it out. A snapshot captures:
-
-- `control.commands` — commands (swift case → wire string); 66 at the pin
-- `control.args` / `result` / `sessionNode` / `workspaceNode` / `windowNode` — field lists
-- `keymap.actions` — `BuiltinAction`s + default chords, 41 at the pin; `keymap.tokens` — the `{AGT_X}` set
-- `settings` — `AppSettings` fields; `persistence` — `Snapshot`/`SessionSnapshot` fields
-
-## Layout
-
-```
-src/                       the app, the control server, agtermctl and the terminal backend
-tests/                     xUnit suites per project; AgTerm.E2E drives agtermctl end to end
-tools/extract_surface.py   surface extractor (snapshots an upstream revision)
-tools/app_icon.py          draws the app icons in src/AgTerm.App/Assets
-parity/                    surface.json (the pin), adopted.json, windows-only.json
-docs/agterm-windows-spec.md  the portable data/protocol/keymap spec
-docs/PLATFORM-NOTES.md     where and why this port differs from upstream
-docs/upstream/             upstream changes after the parity pin
-docs/plans/                implementation plans; finished ones move to docs/plans/completed/
-plugins/agterm/            the agent skill, packaged as a plugin
-```
-
-See the portable spec (`docs/agterm-windows-spec.md`) for the full data model, protocol, and keymap format
-that drive the implementation. The spec is written in Russian; the upstream catalogs in `docs/upstream/` are in English.
-
-## Development
-
-`AgTerm.App` is a WinUI 3 app, **unpackaged + self-contained** (`WindowsPackageType=None`,
-`WindowsAppSDKSelfContained=true`): a plain exe, no MSIX and no Windows App SDK runtime install
-(WebView2 Evergreen ships with Windows 11).
-
-**SDK.** The build needs the .NET SDK 10.0.400 or a later feature band of .NET 10: `global.json` pins `10.0.400` with `rollForward: latestFeature`.
-
-**Build.** The app declares `Platforms=x64;ARM64` (no AnyCPU), which is a trap for direct builds:
-
-```powershell
-dotnet build AgTerm.slnx                              # solution build — works on any platform
-                                                      # (the .slnx maps AgTerm.App to x64)
-dotnet build src/AgTerm.App -p:Platform=x64           # direct project build — the -p:Platform=x64
-                                                      # is REQUIRED, or WindowsAppSDKSelfContained
-                                                      # fails with "requires a supported Windows
-                                                      # architecture" (AnyCPU default)
-```
-
-Build output follows the SDK's [artifacts output layout](https://learn.microsoft.com/dotnet/core/sdk/artifacts-output)
-(`UseArtifactsOutput` in `Directory.Build.props`), so everything lands under `artifacts\` instead of a
-`bin\`/`obj\` pair per project: `artifacts\bin\<Project>\debug\`, `artifacts\obj\<Project>\`, and
-publish output under `artifacts\publish\`.
-
-**Tests.** Run the full local suite with the same project ordering as CI:
-
-```powershell
-dotnet test AgTerm.slnx -m:1
-```
-
-`-m:1` runs test projects one at a time so the live ConPTY and WebView2 suites do not contend for CPU.
-
-**Settings.** Open Menu (⌄) ▸ Settings in the title bar, or press **Alt+,** or **Ctrl+,**. An explicit user keymap binding on either chord takes priority, including a leader prefix. One app-owned window contains General, Appearance, Interface, Notifications, Agent Status, and Key Mapping. Opening it again raises the same window and selects General. Changes save automatically to `settings.json` and apply to every open window and existing or future pane without restarting shells. `restoreRunningCommand` still requires an app restart, as its control notes.
-
-The window merges unrelated external file edits and preserves unknown or deferred settings. A conflicting edit keeps the draft unsaved and shows an error; Reload from file discards it, while Retry unsaved changes tries saving it again. Malformed or unreadable files are never replaced with defaults. A saved change that fails to apply is reported separately; reload retries application. You can still edit the file directly and run `agtermctl config reload`. Key Mapping reuses the searchable shortcut catalog and supports choosing a different keymap directory. Settings uses the global agterm theme's light/dark chrome, not workspace colors or the Windows app theme.
-
-**Publish (for daily use).** `publish.proj` puts the app, its runtime files, and the companion CLI into one directory:
-
-```powershell
-dotnet build "publish.proj"                                      # x64 → artifacts\publish\agterm-win\release_x64\
-dotnet build "publish.proj" "-p:RunnablePlatform=ARM64"            # local ARM64 tools required
-dotnet build "publish.proj" "-p:RunnableOutDir=C:\tools\agterm-win" # somewhere on PATH
-```
-
-`agterm-win.exe` (the `AgTerm.App` project) publishes as a self-contained directory with the Windows App SDK and .NET runtime beside the exe. No runtime install is required. Keep the directory together. `agtermctl.exe` publishes with Native AOT as one self-contained native executable (about 5 MB on x64), without CLR startup or a runtime bundle to extract. It stays beside the app for the Help menu installers and agent-status hooks. It does not load the app's `hostfxr.dll`; a framework-dependent CLI in the same directory would pick up that DLL and fail to find a shared runtime.
-
-Native AOT publishing requires Visual Studio 2022 or later with the **Desktop development with C++** workload, the Windows SDK, and the C++ x64/x86 tools. ARM64 AOT is built and tested in CI. Local ARM64 publishing also requires the **C++ ARM64/ARM64EC build tools** component. Ordinary managed builds and tests do not need the native toolchain. `publish.proj` adds the Visual Studio Installer directory to the CLI publish process's PATH so the SDK can find `vswhere.exe`. It works from ordinary PowerShell without a Developer PowerShell or a manual PATH change.
-
-Pushes to `main` and manual workflow runs publish the CLI and run its behavior tests on x64 and ARM64. Pull requests run the build and test job without publishing the CLI. To run those tests against a local native publish:
-
-```powershell
-dotnet build "publish.proj"
-$env:AGTERMCTL_PUBLISHED_EXE = (Resolve-Path "artifacts\publish\agterm-win\release_x64\agtermctl.exe").Path
-dotnet test "tests\AgTerm.E2E\AgTerm.E2E.csproj" -c Release --filter "FullyQualifiedName~PublishedCliTests"
-Remove-Item "Env:AGTERMCTL_PUBLISHED_EXE"
-```
-
-**Run (manual).** After `dotnet build`, the app exe lands at
-`artifacts\bin\AgTerm.App\debug\agterm-win.exe` and the CLI at
-`artifacts\bin\AgTerm.Cli\debug\agtermctl.exe`.
-A bare launch uses the real state (`~\.agterm-win` — the home directory, not `%LOCALAPPDATA%`;
-`docs/PLATFORM-NOTES.md` records why). For experiments, run an **isolated
-instance** — a separate state dir also derives a separate control pipe, so it never touches your
-real workspaces:
-
-```powershell
-$env:AGTERM_STATE_DIR = "$env:TEMP\agterm-dev"
-& ".\artifacts\bin\AgTerm.App\debug\agterm-win.exe"
-```
-
-`agtermctl` finds the app only when both derive the same pipe: run it from a shell with the same
-`AGTERM_STATE_DIR` (or pass `--socket` explicitly). One app instance per state dir — the pipe is
-shared.
-
-**Run (Rider).** Open `AgTerm.slnx` and pick the **`Debug | x64`** solution configuration (the same
-AnyCPU trap). Rider detects WinUI 3 as **UWP** and its auto-created UWP run configuration has no
-environment-variables support — don't use it. Instead add a **“.NET Executable”** configuration:
-exe path = `artifacts\bin\AgTerm.App\debug\agterm-win.exe`, Before launch =
-Build Project `AgTerm.App` (with `Debug | x64` active). Keep two copies: `App (dev)` with
-`AGTERM_STATE_DIR=<explicit temp path>\agterm-dev` (Rider does not expand `%TEMP%`) and `App (real)`
-with none. C# debugging is ordinary .NET; the xterm.js side lives in WebView2 — inspect it with
-WebView2 DevTools, not the C# debugger.
+You can also edit `settings.json` by hand and run `agtermctl config reload`. The Settings window keeps edits made in the file. When the file and the window change the same setting, the window keeps its change unsaved and shows an error with Reload from file and Retry. A file that cannot be read is never replaced with defaults.
 
 ## Agent skill
 
@@ -229,44 +108,35 @@ Turn on Settings > General > "Restore running commands on restart" and, under it
 
 ## Hotkeys on Windows
 
-Keymap modifiers map as `cmd`→**Ctrl**, `ctrl`→Ctrl, `opt`→Alt, `shift`→Shift (spec §9 leaves the
-mapping to the platform; rationale and the candidate-priority rule are in
-`docs/PLATFORM-NOTES.md`).
+Keymap modifiers map as `cmd`→**Ctrl**, `ctrl`→Ctrl, `opt`→Alt, `shift`→Shift (spec §9 leaves the mapping to the platform; the reasons and the candidate-priority rule are in `docs/PLATFORM-NOTES.md`).
 
-That fold would put 13 shortcuts on bare Ctrl, which in a Windows terminal belongs to the shell:
-Ctrl+D ends input, Ctrl+Z suspends, Ctrl+W deletes a word, Ctrl+P walks history. Every shortcut that
-would land there ships on Alt with the same key instead. Shortcuts that already carry Shift or Alt
-keep the upstream chord, because a shell never reads those. A `map` line in `keymap.conf` overrides
-either default.
+That fold would put 13 shortcuts on bare Ctrl, which in a Windows terminal belongs to the shell: Ctrl+D ends input, Ctrl+Z suspends, Ctrl+W deletes a word, Ctrl+P walks history. Every shortcut that would land there ships on Alt with the same key instead. Shortcuts that already carry Shift or Alt keep the upstream chord, because a shell never reads those. A `map` line in `keymap.conf` overrides either default.
 
-| Action                 | macOS default | Windows          | Action                       | macOS default | Windows              |
-| ---------------------- | ------------- | ---------------- | ---------------------------- | ------------- | -------------------- |
-| `new_window`           | ⌘⌥N           | Ctrl+Alt+N       | `toggle_fullscreen`          | ⌃⌘F           | Alt+Enter            |
-| `new_workspace`        | ⌘⇧N           | Ctrl+Shift+N     | `toggle_flag`                | ⌘⇧F           | Ctrl+Shift+F         |
-| `new_session`          | ⌘N            | Alt+N            | `focus_left_pane`            | ⌘⌥←           | Ctrl+Alt+←           |
-| `open_directory`       | ⌘O            | Alt+O            | `focus_right_pane`           | ⌘⌥→           | Ctrl+Alt+→           |
-| `close_session`        | ⌘W            | Alt+W            | `previous_session`           | ⌘⌥↑           | Ctrl+Alt+↑           |
-| `reopen_recent`        | ⌘⇧T           | Ctrl+Shift+T     | `next_session`               | ⌘⌥↓           | Ctrl+Alt+↓           |
-| `undo_close`           | ⌘Z            | Alt+Z            | `previous_attention_session` | ⌃⌥↑           | _(shadowed — remap)_ |
-| `increase_font_size`   | ⌘+            | Alt+Plus         | `next_attention_session`     | ⌃⌥↓           | _(shadowed — remap)_ |
-| `decrease_font_size`   | ⌘-            | Alt+Minus        | `quick_terminal`             | ⌃`            | Alt+\`               |
-| `reset_font_size`      | ⌘0            | Alt+0            | `session_palette`            | ⌃P            | Alt+P                |
-| `toggle_split`         | ⌘D            | Alt+D            | `command_palette`            | ⌃⇧P           | Ctrl+Shift+P         |
-| `toggle_scratch`       | ⌘J            | Alt+J            | `custom_command_palette`     | ⌃⇧O           | Ctrl+Shift+O         |
-| `toggle_terminal_zoom` | ⌘⇧↩           | Ctrl+Shift+Enter | `show_attention`             | ⌃⇧I           | Ctrl+Shift+I         |
-| `toggle_search`        | ⌘F            | Alt+F            | `dashboard`                  | ⌘⇧D           | Ctrl+Shift+D         |
-| `toggle_sidebar`       | ⌃⌘S           | Alt+S            | `toggle_overlay`             | ⌘⇧J           | Ctrl+Shift+J         |
+| Action                    | macOS default | Windows          | Action                       | macOS default | Windows             |
+| ------------------------- | ------------- | ---------------- | ---------------------------- | ------------- | ------------------- |
+| `new_window`              | ⌘⌥N           | Ctrl+Alt+N       | `toggle_fullscreen`          | ⌃⌘F           | Alt+Enter           |
+| `new_workspace`           | ⌘⇧N           | Ctrl+Shift+N     | `toggle_flag`                | ⌘⇧F           | Ctrl+Shift+F        |
+| `new_session`             | ⌘N            | Alt+N            | `focus_left_pane`            | ⌘⌥←           | Ctrl+Alt+←          |
+| `open_directory`          | ⌘O            | Alt+O            | `focus_right_pane`           | ⌘⌥→           | Ctrl+Alt+→          |
+| `close_session`           | ⌘W            | Alt+W            | `previous_session`           | ⌘⌥↑           | Ctrl+Alt+↑          |
+| `reopen_recent`           | ⌘⇧T           | Ctrl+Shift+T     | `next_session`               | ⌘⌥↓           | Ctrl+Alt+↓          |
+| `undo_close`              | ⌘Z            | Alt+Z            | `previous_attention_session` | ⌃⌥↑           | _(shadowed, remap)_ |
+| `increase_font_size`      | ⌘+            | Alt+Plus         | `next_attention_session`     | ⌃⌥↓           | _(shadowed, remap)_ |
+| `decrease_font_size`      | ⌘-            | Alt+Minus        | `quick_terminal`             | ⌃`            | Alt+\`              |
+| `reset_font_size`         | ⌘0            | Alt+0            | `session_palette`            | ⌃P            | Alt+P               |
+| `toggle_split`            | ⌘D            | Alt+D            | `command_palette`            | ⌃⇧P           | Ctrl+Shift+P        |
+| `toggle_horizontal_split` | ⌘⇧D           | Ctrl+Shift+D     | `custom_command_palette`     | ⌃⇧O           | Ctrl+Shift+O        |
+| `toggle_scratch`          | ⌘J            | Alt+J            | `show_attention`             | ⌃⇧I           | Ctrl+Shift+I        |
+| `toggle_terminal_zoom`    | ⌘⇧↩           | Ctrl+Shift+Enter | `dashboard`                  | ⌘⇧G           | Ctrl+Shift+G        |
+| `toggle_search`           | ⌘F            | Alt+F            | `toggle_overlay`             | ⌘⇧J           | Ctrl+Shift+J        |
+| `toggle_sidebar`          | ⌃⌘S           | Alt+S            | `convert_layout`             | _(none)_      | Pause               |
+|                           |               |                  | `revert_layout`              | _(none)_      | Shift+Pause         |
 
-Keyless actions (`rename_*`, `delete_*`, `duplicate_session`, `new_companion`, `duplicate_companion`, `clear_status`,
-`select_theme`, `toggle_flagged_view`, `focus_workspace`, `first_session`, `last_session`, `quit`) bind via `map` in
-`keymap.conf`. _Shadowed_: `cmd` and `ctrl` fold onto the same physical key, and the cmd
-interpretation wins — `⌃⌥↑↓` lose to `⌘⌥↑↓`; `map` them to free chords
-(e.g. `map ctrl+shift+down next_attention_session`). Both carry Alt, so the shell is unaffected.
-A line can hold several chords joined by `|`, and a chord can be a leader sequence: `map alt+d|ctrl+a>d toggle_split`.
-`--repeat` after the chord lets the last key of a sequence fire again alone: with `map ctrl+a>ctrl+n --repeat next_session`, press Ctrl+A once and then Ctrl+N several times, or hold it.
-The function keys F1 to F20 need no modifier: `map f5 toggle_scratch`.
-F2 additionally renames the selected sidebar row, and so does a double click on a session row (UI gestures, not keymap binds). Palettes/split/scratch/zoom/overlay/fullscreen/quick/
-dashboard hotkeys are implemented in the live app.
+Keyless actions (`rename_*`, `delete_*`, `duplicate_session`, `new_companion`, `duplicate_companion`, `clear_status`, `select_theme`, `toggle_flagged_view`, `toggle_workspace_filter`, `focus_workspace`, `edit_flagged_sessions`, `edit_focused_workspaces`, `first_session`, `last_session`, `quit`) bind via `map` in `keymap.conf`. `convert_layout` and `revert_layout` exist only in agterm-win.
+
+_Shadowed_: `cmd` and `ctrl` fold onto the same physical key, and the `cmd` chord wins: `⌃⌥↑↓` lose to `⌘⌥↑↓`. `map` them to free chords, for example `map ctrl+shift+down next_attention_session`. Both carry Alt, so the shell is unaffected.
+
+A line can hold several chords joined by `|`, and a chord can be a leader sequence: `map alt+d|ctrl+a>d toggle_split`. `--repeat` after the chord lets the last key of a sequence fire again alone: with `map ctrl+a>ctrl+n --repeat next_session`, press Ctrl+A once and then Ctrl+N several times, or hold it. The function keys F1 to F20 need no modifier: `map f5 toggle_scratch`. F2 also renames the selected sidebar row, and so does a double click on a session row. These two are UI gestures, not keymap binds.
 
 ## License
 
