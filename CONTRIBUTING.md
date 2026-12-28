@@ -127,7 +127,6 @@ docs/PLATFORM-NOTES.md       where and why this port differs from upstream
 docs/upstream/               upstream changes after the parity pin
 docs/plans/                  implementation plans; finished ones move to docs/plans/completed/
 plugins/agterm/              the agent skill, packaged as a plugin
-cookbook/                    installable agtermctl workflows
 ```
 
 `docs/agterm-windows-spec.md` has the full data model, protocol and keymap format. It is written in Russian; the upstream catalogs in `docs/upstream/` are in English.
@@ -178,6 +177,7 @@ Anything added to `AppStore` (`src/AgTerm.Core/Model`) for a user to do from the
 3. that method in `HeadlessControlActions` (`src/AgTerm.ControlServer`). The live app runs the same class through `LiveControlHost` in `AgTerm.Xterm`, which passes it callbacks for the effects that need a real window or pane.
 4. an `agtermctl` subcommand in `src/AgTerm.Cli`, in the `*Commands.cs` file for its group
 5. tests: wire round-trip and dispatcher tests in `tests/AgTerm.Core.Tests`, an end-to-end test through `agtermctl` in `tests/AgTerm.E2E`, and a live test in `tests/AgTerm.Xterm.Tests` when the command drives a real pane or window
+6. its route to a window in `LiveApplicationHost` (`src/AgTerm.Xterm`): a command with a session target goes into `UsesSingleSessionTarget`, one with a workspace target into `UsesWorkspaceTarget`. Without that, a target in another window is looked up in the frontmost window and is not found. `LiveApplicationHostRoutingTests` fails for a command that has no route.
 
 The UI and the control pipe change the same `AppStore`, and they must not drift apart. A command that sets or changes per-session state also needs a matching read-back field on the `tree` node in `ControlTreeNodes.cs`, so a script can query the value it just wrote.
 
@@ -185,7 +185,7 @@ Record where the command comes from. A command, argument or field taken from ups
 
 The bundled agent skill under `plugins/agterm/skills/agterm/` describes the control API and changes with it.
 
-The one exemption is a change with nothing to drive, meaning pure rendering or visual polish. Say so in the PR description when you claim it.
+This applies to an action that changes session, workspace or window state and that a script or an agent could need. These are exempt: actions on text typed in a pane (`convert_layout`, `revert_layout`), the app lifecycle (`quit`), the Help menu installers, and pure rendering or visual polish. A PR that adds an action without a wire command names the exemption it claims.
 
 ## Issues and PRs
 
@@ -197,7 +197,3 @@ Every issue and pull request has to answer two questions:
 If a PR does not say what problem it solves, I ask for that before I review the code.
 
 Reviews rank findings by [REVIEW.md](REVIEW.md): what a bug costs in this repository, what to check first and what to skip.
-
-## Cookbook recipes
-
-`cookbook/` collects installable `agtermctl` workflows. A recipe is a folder `cookbook/<name>/` with PowerShell scripts and a README, not C#. The README says what the recipe does, what it needs, how to set it up and how to check it. `install.ps1` sets the recipe up, `install.ps1 -Uninstall` removes it, and a second run changes nothing.

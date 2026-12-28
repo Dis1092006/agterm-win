@@ -33,6 +33,7 @@ The parity pin is upstream `7df70fe`, and `parity/surface.json` is its snapshot.
 - Wire error strings are part of the contract: copy them verbatim from the spec or the Swift source.
 - The agent skill (`plugins/agterm/skills/agterm`) describes the control surface. A change to a wire command, a CLI flag or an `AGTERM_*` variable updates the skill in the same PR. The tests in `tests/AgTerm.Cli.Tests/SkillTextTests.cs` enforce it.
 - Plans, specs and other docs are written in English. Plans and design specs are committed to `docs/plans/`, not `docs/superpowers/`. The PR that finishes the last task of a plan also moves the plan to `docs/plans/completed/`, so nothing is left to move after the merge. A plan done in one PR goes straight to `docs/plans/completed/`.
+- A new action that changes session, workspace or window state and that a script or an agent could need gets a wire command, an `agtermctl` subcommand and a `tree` read-back in the same PR, and its route in `LiveApplicationHost` (CONTRIBUTING.md, "Adding a user-facing action"). Exempt: actions on text typed in a pane, the app lifecycle, the Help menu installers, pure rendering. The PR names the exemption it claims.
 - `CONTRIBUTING.md` restates some of these rules for people. A change to a rule here updates it there in the same PR.
 - A review, by a person or an agent, ranks findings by `REVIEW.md`: what a bug costs here, what to check first and what to skip.
 - Every PR raises the app version, `<Version>` in `Directory.Build.props`, whatever it changes.
