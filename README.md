@@ -59,7 +59,7 @@ The folder name stays the same in every version, so the PATH entry and the agent
 First turn off Settings > General > "Resume agent sessions after restart": it removes the resume hooks it added to Claude Code, Codex and Copilot CLI. Then quit the app and delete the `agterm-win` folder. These stay behind until you remove them:
 
 - The `agterm-win` folder entry in your user `Path`, if you ran Install Command Line Tool. Remove it in Settings > System > About > Advanced system settings > Environment Variables.
-- The agent status hooks: the agterm-win entries in `~\.claude\settings.json`, `agterm-win-status.json` in the `hooks` folder of Copilot CLI (`~\.copilot\hooks`) `agterm-status.ts` in `~\.pi\agent\extensions`, `agterm-status.js` in `~\.config\opencode\plugins`, and the folder `~\.config\agterm\agent-status` with the hook scripts and their log.
+- The agent status hooks: the agterm-win entries in `~\.claude\settings.json`, `agterm-win-status.json` in the `hooks` folder of Copilot CLI (`~\.copilot\hooks`), `agterm-status.ts` in `~\.pi\agent\extensions`, `agterm-status.js` in `~\.config\opencode\plugins`, and the folder `~\.config\agterm\agent-status` with the hook scripts and their log.
 - The agent skill folders `~\.claude\skills\agterm`, `~\.codex\skills\agterm` and `~\.copilot\skills\agterm`.
 - `~\.agterm-win`: your sessions, settings and keymap.
 
