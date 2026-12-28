@@ -133,6 +133,26 @@ public sealed class TerminalPageLifecycleTests
     }
 
     [Fact]
+    public async Task Page_that_becomes_ready_while_the_timeout_is_reported_recovers_before_the_reload_fails()
+    {
+        var boot = new TaskCompletionSource<object>();
+        var attempts = 0;
+        Task<object>? reload = null;
+        bool? reloadHadFailed = null;
+        var lifecycle = new TerminalPageLifecycle<object>(
+            () => ++attempts == 1 ? Task.FromResult(new object()) : boot.Task,
+            TimeSpan.FromMilliseconds(200),
+            _ => boot.SetResult("late"),
+            () => reloadHadFailed = reload!.IsCompleted);
+
+        reload = lifecycle.ReloadAsync();
+
+        await Assert.ThrowsAsync<TimeoutException>(() => reload);
+        Assert.False(reloadHadFailed);
+        Assert.Equal("late", await lifecycle.Current);
+    }
+
+    [Fact]
     public async Task Late_page_of_a_replaced_attempt_is_ignored()
     {
         var oldBoot = new TaskCompletionSource<object>();

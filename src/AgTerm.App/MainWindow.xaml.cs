@@ -902,7 +902,16 @@ public sealed partial class MainWindow : Window
             _pageAttemptCancellation = new CancellationTokenSource();
             var reload = _pageLifecycle.ReloadAsync();
             _pageTask = _pageLifecycle.Current;
-            await reload;
+            try
+            {
+                await reload;
+            }
+            catch (Exception)
+            {
+                // the lifecycle has reported it, and a late page may already have replaced this attempt
+                return;
+            }
+
             await PopulateTerminalPageAsync(await _hostReady.Task);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !_bootstrapCancellation.IsCancellationRequested)
