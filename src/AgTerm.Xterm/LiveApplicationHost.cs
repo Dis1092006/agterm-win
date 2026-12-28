@@ -2274,13 +2274,13 @@ public sealed partial class LiveApplicationHost : IDisposable
         }
     }
 
-    private static bool IsAppGlobalMutation(Command command) => command is
+    internal static bool IsAppGlobalMutation(Command command) => command is
         Command.KeymapReload
         or Command.ConfigReload
         or Command.ThemeSet
         or Command.RestoreClear;
 
-    private static bool IsWindowCommand(Command command) => command is
+    internal static bool IsWindowCommand(Command command) => command is
         Command.WindowNew
         or Command.WindowList
         or Command.WindowSelect
@@ -2320,6 +2320,7 @@ public sealed partial class LiveApplicationHost : IDisposable
         or Command.SessionInfo
         or Command.SessionSeen
         or Command.SessionStatus
+        or Command.SessionTint
         or Command.SessionRestore
         or Command.SessionSplit
         or Command.SessionSplitClose
