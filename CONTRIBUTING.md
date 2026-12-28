@@ -179,7 +179,7 @@ Anything added to `AppStore` (`src/AgTerm.Core/Model`) for a user to do from the
 5. tests: wire round-trip and dispatcher tests in `tests/AgTerm.Core.Tests`, an end-to-end test through `agtermctl` in `tests/AgTerm.E2E`, and a live test in `tests/AgTerm.Xterm.Tests` when the command drives a real pane or window
 6. its route to a window in `LiveApplicationHost` (`src/AgTerm.Xterm`): a command with a session target goes into `UsesSingleSessionTarget`, one with a workspace target into `UsesWorkspaceTarget`. Without that, a target in another window is looked up in the frontmost window and is not found. `LiveApplicationHostRoutingTests` fails for a command that has no route.
 
-The UI and the control pipe change the same `AppStore`, and they must not drift apart. A command that sets or changes session, workspace or window state also needs a matching read-back field on the session, workspace or window node of `tree` in `ControlTreeNodes.cs`, so a script can query the value it just wrote.
+The UI and the control pipe change the same `AppStore`, and they must not drift apart. A command that sets or changes session, workspace or window state also needs a matching read-back field in `tree` (`ControlTreeNodes.cs`): on `ControlSessionNode` for session state, on `ControlWorkspaceNode` for workspace state, and on the `ControlTree` root for window state, so a script can query the value it just wrote.
 
 Record where the command comes from. A command, argument or field taken from upstream goes into `parity/adopted.json` with its upstream sha. One that upstream does not have goes into `parity/windows-only.json` and the "Windows-only extensions" section of `docs/PLATFORM-NOTES.md`. The parity tests compare the code with these lists.
 
