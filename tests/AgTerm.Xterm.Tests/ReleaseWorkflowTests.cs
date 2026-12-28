@@ -11,6 +11,7 @@ public sealed class ReleaseWorkflowTests
         "tools/get-release-version.ps1",
         "tools/check-app-starts.ps1",
         "tools/check-runtime-notices.ps1",
+        "tools/check-release-zip.ps1",
         "licenses/**",
         "THIRD-PARTY-NOTICES.md",
         "MICROSOFT-TERMS.txt",
@@ -109,6 +110,22 @@ public sealed class ReleaseWorkflowTests
         Assert.Contains("-p:RunnablePlatform=", workflow, StringComparison.Ordinal);
         Assert.Contains("RunnableOutDir=$env:RUNNER_TEMP\\agterm-win", workflow, StringComparison.Ordinal);
         Assert.Contains("tools/check-app-starts.ps1", workflow, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_build_checks_each_zip_for_its_architecture()
+    {
+        Assert.Contains("./tools/check-release-zip.ps1 -Zip \"agterm-win-${{ steps.version.outputs.version }}-${{ matrix.arch }}.zip\" -Arch \"${{ matrix.arch }}\"", ReadWorkflow(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_release_builds_from_scratch_without_a_cache()
+    {
+        // setup-dotnet caches nothing unless asked, and a restored cache would put old files into a release
+        var workflow = ReadWorkflow();
+
+        Assert.DoesNotContain("actions/cache@", workflow, StringComparison.Ordinal);
+        Assert.DoesNotContain("cache: true", workflow, StringComparison.Ordinal);
     }
 
     private static string ReleaseJob()
