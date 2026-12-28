@@ -47,7 +47,9 @@ assumption no longer holds.
 ## Left to check by hand
 
 - Claude Code fullscreen: `ghbdtn` + the bound key gives `привет`, revert brings it back, the layout switches.
+  Confirmed by the user on 2026-12-28 with the pointer still.
 - Whether mouse reports in fullscreen Claude Code reset the journal when the pointer moves over the pane.
+  Confirmed by the user on 2026-12-28: they did. Added as Task 2.
 
 ## Plan
 
@@ -73,3 +75,14 @@ Files: `src/AgTerm.Xterm/PaneLayoutConversion.cs`, `tests/AgTerm.Xterm.Tests/Ter
 - [x] Rerun the filter: all pass.
 - [x] Update the docs and skill text, raise the app version (0.2.7 → 0.2.8) and the plugin version (0.1.102 → 0.1.103); run `AgTerm.Cli.Tests` (`SkillTextTests`).
 - [x] Full build with `--no-incremental` and `dotnet test AgTerm.slnx -m:1`; commit.
+
+### Task 2: a pointer move does not reset the journal
+
+Files: `src/AgTerm.Core/Input/TypingJournal.cs`, `tests/AgTerm.Core.Tests/Input/TypingJournalTests.cs`, `docs/PLATFORM-NOTES.md`.
+
+- [x] Tests: `A_pointer_move_without_a_button_changes_nothing` and `A_pointer_move_does_not_consume_the_pending_keystroke`
+      for `ESC[<35;10;5M`, `ESC[<51;120;40M` and the default encoding of button 35; `Other_mouse_reports_empty_the_journal`
+      for a press, a release, a left-button drag (`32`), the wheel (`64`) and an unterminated report. Watched the first two fail.
+- [x] `TypingJournal.Data` skips a report whose button code has the motion bit 32, low bits 3 and is below 64, the way it
+      skips focus reports: the pending keystroke stays.
+- [x] PLATFORM-NOTES: the journal-reset bullet names the exception.

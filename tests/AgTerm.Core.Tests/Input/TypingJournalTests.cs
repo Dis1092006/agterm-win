@@ -110,6 +110,48 @@ public class TypingJournalTests
         Assert.Equal([new KeyEntry("KeyG", false, 'g')], journal.Entries);
     }
 
+    // Claude Code with "tui": "fullscreen" asks for any-motion mouse tracking, so a pointer that only moves over
+    // the pane sends these; SGR is 35 (motion + no button) plus modifier bits, the default encoding adds 32 to each byte
+    public static TheoryData<string> PointerMoves => new()
+    {
+        "\u001b[<35;10;5M",
+        "\u001b[<51;120;40M",
+        "\u001b[M" + (char)(32 + 35) + (char)(32 + 10) + (char)(32 + 5),
+    };
+
+    [Theory]
+    [MemberData(nameof(PointerMoves))]
+    public void A_pointer_move_without_a_button_changes_nothing(string report)
+    {
+        TypeG();
+        journal.Data(report);
+        Assert.Equal([new KeyEntry("KeyG", false, 'g')], journal.Entries);
+    }
+
+    [Theory]
+    [MemberData(nameof(PointerMoves))]
+    public void A_pointer_move_does_not_consume_the_pending_keystroke(string report)
+    {
+        journal.Keystroke("KeyG", "g", false, false, false, false);
+        journal.Data(report);
+        journal.Data("g");
+        Assert.Equal([new KeyEntry("KeyG", false, 'g')], journal.Entries);
+    }
+
+    // a click or a drag can move the caret or select, and the wheel scrolls the prompt off its place
+    [Theory]
+    [InlineData("\u001b[<0;10;5M")]
+    [InlineData("\u001b[<0;10;5m")]
+    [InlineData("\u001b[<32;10;5M")]
+    [InlineData("\u001b[<64;10;5M")]
+    [InlineData("\u001b[<35;10;5")]
+    public void Other_mouse_reports_empty_the_journal(string report)
+    {
+        TypeG();
+        journal.Data(report);
+        Assert.Empty(journal.Entries);
+    }
+
     [Theory]
     [InlineData("\u001b[D")]
     [InlineData("\r")]
