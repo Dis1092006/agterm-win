@@ -112,4 +112,70 @@ public sealed class TerminalPageLifecycleTests
         await lifecycle.ReloadAsync();
         Assert.Equal(3, attempts);
     }
+
+    [Fact]
+    public async Task Page_that_becomes_ready_after_the_budget_replaces_the_failed_start()
+    {
+        var boot = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var recovered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failures = new List<Exception>();
+        var lifecycle = new TerminalPageLifecycle<object>(
+            () => boot.Task, TimeSpan.FromMilliseconds(30), failures.Add, recovered.SetResult);
+        await Assert.ThrowsAsync<TimeoutException>(() => lifecycle.Current);
+        Assert.False(recovered.Task.IsCompleted);
+
+        var page = new object();
+        boot.SetResult(page);
+        await recovered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Same(page, await lifecycle.Current);
+        Assert.Single(failures);
+    }
+
+    [Fact]
+    public async Task Late_page_of_a_replaced_attempt_is_ignored()
+    {
+        var oldBoot = new TaskCompletionSource<object>();
+        var attempts = 0;
+        var recoveries = 0;
+        var lifecycle = new TerminalPageLifecycle<object>(
+            () => ++attempts == 1 ? oldBoot.Task : Task.FromResult<object>("new"),
+            TimeSpan.FromMilliseconds(30), _ => { }, () => recoveries++);
+        await Assert.ThrowsAsync<TimeoutException>(() => lifecycle.Current);
+        await lifecycle.ReloadAsync();
+
+        oldBoot.SetResult("old");
+
+        Assert.Equal("new", await lifecycle.Current);
+        Assert.Equal(0, recoveries);
+    }
+
+    [Fact]
+    public async Task Start_that_fails_after_the_budget_keeps_the_first_report()
+    {
+        var boot = new TaskCompletionSource<object>();
+        var failures = new List<Exception>();
+        var recoveries = 0;
+        var lifecycle = new TerminalPageLifecycle<object>(
+            () => boot.Task, TimeSpan.FromMilliseconds(30), failures.Add, () => recoveries++);
+        await Assert.ThrowsAsync<TimeoutException>(() => lifecycle.Current);
+
+        boot.SetException(new InvalidOperationException("late"));
+
+        await Assert.ThrowsAsync<TimeoutException>(() => lifecycle.Current);
+        Assert.IsType<TimeoutException>(Assert.Single(failures));
+        Assert.Equal(0, recoveries);
+    }
+
+    [Fact]
+    public async Task Page_that_is_ready_in_time_is_not_a_recovery()
+    {
+        var recoveries = 0;
+        var lifecycle = new TerminalPageLifecycle<object>(
+            () => Task.FromResult(new object()), TimeSpan.FromSeconds(1), _ => { }, () => recoveries++);
+
+        await lifecycle.Current;
+
+        Assert.Equal(0, recoveries);
+    }
 }

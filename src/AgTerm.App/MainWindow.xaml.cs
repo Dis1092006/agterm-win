@@ -304,7 +304,8 @@ public sealed partial class MainWindow : Window
         RestoreWindowFrame();
         Activated += OnWindowActivated;
         _pageLifecycle = new TerminalPageLifecycle<XtermPage>(
-            BootPageAsync, TimeSpan.FromSeconds(12), ReportPageInitializationFailure);
+            BootPageAsync, TimeSpan.FromSeconds(12), ReportPageInitializationFailure,
+            () => ObserveTaskFault(ShowLateTerminalPageAsync(), "Late terminal page failed"));
         _pageTask = _pageLifecycle.Current;
         _layoutCoordinator = new TerminalLayoutCoordinator(async layout =>
         {
@@ -902,33 +903,64 @@ public sealed partial class MainWindow : Window
             var reload = _pageLifecycle.ReloadAsync();
             _pageTask = _pageLifecycle.Current;
             await reload;
-            var host = await _hostReady.Task;
-            _paneThemes.Update(PaneThemeTable.Empty, true);
-            _paneBackgrounds.Reset();
-            // a new terminal page starts unmuted
-            _sessionBackdropMuted = false;
-            PresentSessionBackdrop(_selection);
-            PresentPaneThemes(_selection);
-            await host.ReloadSurfacesAsync(ReattachSurfaceAsync, _bootstrapCancellation.Token);
-            if (_settingsSubscription is null)
-                await SubscribeToSettingsAsync(host);
-            SubmitLayout();
-            SubmitSearchPresentation(new LiveSelectionSnapshot(null, null), _selection);
-            ObserveTaskFault(RefreshInterceptChordsAsync(), "Refresh intercept chords failed");
+            await PopulateTerminalPageAsync(await _hostReady.Task);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !_bootstrapCancellation.IsCancellationRequested)
         {
-            // Page-start failures are reported by the lifecycle; the host may fail independently.
-            if (_pageTask.IsCompletedSuccessfully)
-            {
-                Trace.TraceError($"Terminal surface reload failed: {ex}");
-                QueueFatalFailureNotice(new LiveFailureNotice("Terminal view failed to reload", ex.Message));
-            }
+            ReportPopulateFailure(ex);
         }
         finally
         {
             ReloadTerminalViewButton.IsEnabled = true;
         }
+    }
+
+    /// <summary>The page became ready after its start was reported as failed, so the sessions that failed
+    /// with it start now.</summary>
+    private async Task ShowLateTerminalPageAsync()
+    {
+        var latePage = _pageLifecycle.Current;
+        try
+        {
+            // the sessions of a host that is still starting fail on the old page task; one that opened on
+            // the late page would be moved to the page it is already on
+            var host = await _hostReady.Task;
+            if (_bootstrapCancellation.IsCancellationRequested || !ReferenceEquals(latePage, _pageLifecycle.Current))
+                return;
+            _pageTask = latePage;
+            FailureBanner.IsOpen = false;
+            _failureNotices.Reset();
+            await PopulateTerminalPageAsync(host);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !_bootstrapCancellation.IsCancellationRequested)
+        {
+            ReportPopulateFailure(ex);
+        }
+    }
+
+    private async Task PopulateTerminalPageAsync(LiveControlHost host)
+    {
+        _paneThemes.Update(PaneThemeTable.Empty, true);
+        _paneBackgrounds.Reset();
+        // a new terminal page starts unmuted
+        _sessionBackdropMuted = false;
+        PresentSessionBackdrop(_selection);
+        PresentPaneThemes(_selection);
+        await host.ReloadSurfacesAsync(ReattachSurfaceAsync, _bootstrapCancellation.Token);
+        if (_settingsSubscription is null)
+            await SubscribeToSettingsAsync(host);
+        SubmitLayout();
+        SubmitSearchPresentation(new LiveSelectionSnapshot(null, null), _selection);
+        ObserveTaskFault(RefreshInterceptChordsAsync(), "Refresh intercept chords failed");
+    }
+
+    private void ReportPopulateFailure(Exception ex)
+    {
+        // Page-start failures are reported by the lifecycle; the host may fail independently.
+        if (!_pageTask.IsCompletedSuccessfully)
+            return;
+        Trace.TraceError($"Terminal surface reload failed: {ex}");
+        QueueFatalFailureNotice(new LiveFailureNotice("Terminal view failed to reload", ex.Message));
     }
 
     private async Task StartHostAsync()
