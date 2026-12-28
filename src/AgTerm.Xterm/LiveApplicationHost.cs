@@ -321,6 +321,7 @@ public sealed partial class LiveApplicationHost : IDisposable
                 BaseFontSize = Settings.State.Snapshot.Settings.FontSize ?? options.BaseFontSize,
                 ReadClipboard = options.ReadClipboard,
                 LayoutConversionPair = () => Settings.State.Snapshot.Settings.EffectiveLayoutConversionPair(),
+                LockedLayout = () => Settings.State.Snapshot.Settings.TerminalInputSource,
                 ChildEnvironment = _ => SurfaceEnvironment.QuickTerminal(Guid.Empty, SocketPath),
             });
             var pending = options.OpenSurface(request, lifetime.Token);

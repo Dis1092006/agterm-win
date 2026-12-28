@@ -19,12 +19,13 @@ public class TerminalPaneLayoutConversionTests
     private readonly PaneInput _input;
     private readonly PaneLayoutConversion _pane;
     private int _failedEvents;
+    private string? _lockedLayout;
 
     public TerminalPaneLayoutConversionTests()
     {
         _input = new PaneInput(Write);
         _input.WriteFailed += () => Interlocked.Increment(ref _failedEvents);
-        _pane = new PaneLayoutConversion(_input, _layouts, () => null);
+        _pane = new PaneLayoutConversion(_input, _layouts, () => null, () => _lockedLayout);
     }
 
     private Func<string, bool> Writer { get; set; } = _ => true;
@@ -69,6 +70,30 @@ public class TerminalPaneLayoutConversionTests
 
         Assert.Equal(AtomicWrite.Written, outcome);
         Assert.Equal(["g", "h", "b", "d", "t", "n", Del6 + "привет"], Writes);
+        Assert.Equal(["activate:00000419"], _layouts.Calls.Where(IsSwitch));
+    }
+
+    [Fact]
+    public void A_locked_terminal_layout_stays_while_the_text_is_converted_and_reverted()
+    {
+        _lockedLayout = "00000409";
+        Type("ghbdtn");
+
+        Assert.Equal(AtomicWrite.Written, Convert("❯ ghbdtn"));
+        Assert.Equal(AtomicWrite.Written, Revert("❯ привет"));
+
+        Assert.Equal([Del6 + "привет", Del6 + "ghbdtn"], Writes[6..]);
+        Assert.DoesNotContain(_layouts.Calls, IsSwitch);
+    }
+
+    [Fact]
+    public void A_locked_layout_that_is_not_installed_locks_nothing()
+    {
+        _lockedLayout = "0000040c";
+        Type("ghbdtn");
+
+        Convert("❯ ghbdtn");
+
         Assert.Equal(["activate:00000419"], _layouts.Calls.Where(IsSwitch));
     }
 

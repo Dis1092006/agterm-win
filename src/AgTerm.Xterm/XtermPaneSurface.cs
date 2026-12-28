@@ -45,6 +45,10 @@ public sealed class XtermSurfaceOptions
     /// <summary>The layoutConversionPair of the current settings, read at every layout conversion
     /// step, so a settings reload reaches panes that are already open. Null means automatic.</summary>
     public Func<IReadOnlyList<string>?>? LayoutConversionPair { get; init; }
+
+    /// <summary>The terminalInputSource of the current settings, read the same way. While it names an installed
+    /// layout, a conversion step changes the text and leaves the layout alone.</summary>
+    public Func<string?>? LockedLayout { get; init; }
 }
 
 /// <summary>
@@ -143,7 +147,8 @@ public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurfa
                 RemoveEnvironment = removeEnvironment,
                 Theme = theme,
                 RestoredOutput = options.RestoredOutput,
-            }, cancellationToken, configuredPair: options.LayoutConversionPair);
+            }, cancellationToken, configuredPair: options.LayoutConversionPair,
+                lockedLayout: options.LockedLayout);
 
             cancellationToken.ThrowIfCancellationRequested();
 

@@ -6,7 +6,7 @@ using AgTerm.Core.Protocol;
 
 namespace AgTerm.Core.Model;
 
-public enum SettingControl { Toggle, Number, Slider, Choice, Font, Theme, Color, Directory, Interface, LayoutPair, Unavailable }
+public enum SettingControl { Toggle, Number, Slider, Choice, Font, Theme, Color, Directory, Interface, LayoutPair, Layout, Unavailable }
 
 public sealed record SettingChoice(string? Value, string Label);
 
@@ -168,8 +168,10 @@ public sealed class SettingsEditor
                 new("s30", "30 sec idle"), new("s60", "60 sec idle"), new("m5", "5 min idle")]),
         new("autoFollowStayOnActive", "Agent Status", "Navigation", "Auto-follow away from a running session",
             SettingControl.Toggle, false, Hint: "Only applies while auto-follow is on."),
-        new("layoutConversionPair", "Key Mapping", "Keyboard layout", "Layout conversion", SettingControl.LayoutPair,
-            Hint: "The two keyboard layouts the Convert Layout action (Pause by default) converts the last typed word between. With more than two installed layouts, Automatic picks them by the typed word."),
+        new("layoutConversionPair", "Key Mapping", "Keyboard layout", "Retype in other layout", SettingControl.LayoutPair,
+            Hint: "Pause (by default) replaces the last typed word with the same keys in the other layout: ghbdtn becomes привет. This is the pair of layouts it uses. With more than two installed layouts, Automatic picks them by the typed word."),
+        new("terminalInputSource", "Key Mapping", "Keyboard layout", "Lock in terminals", SettingControl.Layout,
+            Hint: "Holds this layout while a terminal has the keyboard. The layout you had returns when you move to another app, a web page or a text field. While it is on, retyping a word in the other layout changes the text but not the layout."),
         new("configDirectory", "Key Mapping", "Configuration files", "Config directory", SettingControl.Directory,
             Hint: "The directory holding keymap.conf and hooks.conf. Changing it reloads both."),
     ];
@@ -343,6 +345,18 @@ public sealed class SettingsEditor
         return settings with { HiddenInterfaceElements = hidden.Count == 0 ? null : hidden };
     });
 
+    /// <summary>The choices of the terminalInputSource row. A saved layout keeps its spelling, so it matches
+    /// <see cref="ChoiceValue"/>, and stays in the list when it is not installed.</summary>
+    public IReadOnlyList<SettingChoice> TerminalLayoutChoices(IReadOnlyList<KeyboardLayoutInfo> installed)
+    {
+        var saved = Draft.TerminalInputSource;
+        bool IsSaved(KeyboardLayoutInfo layout) => string.Equals(layout.Id, saved, StringComparison.OrdinalIgnoreCase);
+        List<SettingChoice> choices = [new(null, "Off"),
+            .. installed.Select(layout => new SettingChoice(IsSaved(layout) ? saved : layout.Id, layout.DisplayName))];
+        if (saved is not null && !installed.Any(IsSaved)) choices.Add(new(saved, saved + " (unavailable)"));
+        return choices;
+    }
+
     public LayoutPairChoice LayoutPair(IReadOnlyList<KeyboardLayoutInfo> installed) =>
         new(Draft.LayoutConversionPair, installed);
 
@@ -422,7 +436,7 @@ public sealed class SettingsEditor
             SettingControl.Choice when field.Key is "notificationSoundName" or "blockedStatusSoundName" =>
                 value is string sound && !string.IsNullOrEmpty(sound),
             SettingControl.Choice => value is string choice && (Equals(choice, field.Default) || field.Choices!.Any(option => option.Value == choice)),
-            SettingControl.Font or SettingControl.Theme => value is string name && !string.IsNullOrWhiteSpace(name),
+            SettingControl.Font or SettingControl.Theme or SettingControl.Layout => value is string name && !string.IsNullOrWhiteSpace(name),
             SettingControl.Directory => value is string path && Path.IsPathFullyQualified(path) && Directory.Exists(path),
             _ => false,
         };

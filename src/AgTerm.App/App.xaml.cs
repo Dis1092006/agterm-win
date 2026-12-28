@@ -1,11 +1,14 @@
 using AgTerm.ControlServer;
+using AgTerm.Core.Input;
 using AgTerm.Core.Keymap;
 using AgTerm.Core.Model;
 using AgTerm.Core.Protocol;
+using AgTerm.Terminal.Keyboard;
 using AgTerm.Xterm;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Windows.AppLifecycle;
 using Microsoft.Windows.AppNotifications;
@@ -22,6 +25,7 @@ public partial class App : Application, ILiveWindowController
     private readonly TaskbarNotificationAttention _taskbarAttention =
         new(WindowsTaskbarFlash.IsApplicationForeground, WindowsTaskbarFlash.Apply);
     private IDisposable? _taskbarSettingsSubscription;
+    private TerminalLayoutLock? _terminalLayoutLock;
     private readonly QuitConfirmation _quitConfirmation = new();
     private readonly TaskCompletionSource _launchReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private WindowsAppNotificationPresenter? _notificationPresenter;
@@ -111,10 +115,14 @@ public partial class App : Application, ILiveWindowController
         _notificationPresenter = new WindowsAppNotificationPresenter(
             message => System.Diagnostics.Trace.TraceWarning(message),
             target => ObserveNotificationActivation(target));
+        _terminalLayoutLock = new TerminalLayoutLock(new WindowsLayoutLockSystem(), TerminalHoldsKeyboard,
+            new LayoutLockTimer(_dispatcherQueue, () => _terminalLayoutLock?.Tick()));
+        FocusManager.GotFocus += OnFocusMoved;
         _taskbarSettingsSubscription = await applicationHost.Settings.SubscribeAsync((snapshot, _) =>
             RunOnUiAsync(() =>
             {
                 _taskbarAttention.ApplySettings(snapshot.Settings);
+                _terminalLayoutLock.SetTarget(snapshot.Settings.TerminalInputSource);
                 return Task.CompletedTask;
             }, CancellationToken.None));
         _quickWindow = new QuickTerminalWindow(applicationHost, notice =>
@@ -335,6 +343,8 @@ public partial class App : Application, ILiveWindowController
         _windows.Remove(windowId);
         if (_windows.Count == 0)
         {
+            FocusManager.GotFocus -= OnFocusMoved;
+            _terminalLayoutLock?.Stop();
             _taskbarSettingsSubscription?.Dispose();
             _taskbarAttention.Dispose();
             _settingsWindow?.Close();
@@ -356,8 +366,17 @@ public partial class App : Application, ILiveWindowController
             return Task.CompletedTask;
         }, CancellationToken.None);
 
+    private bool TerminalHoldsKeyboard() =>
+        _windows.Values.Any(window => window.TerminalHoldsKeyboard) || _quickWindow?.TerminalHoldsKeyboard == true;
+
+    /// <summary>The keyboard may have moved to or from a terminal.</summary>
+    internal void RefreshTerminalLayout() => _terminalLayoutLock?.RequestRefresh();
+
+    private void OnFocusMoved(object? sender, FocusManagerGotFocusEventArgs args) => RefreshTerminalLayout();
+
     private void OnAttentionWindowActivated(object sender, WindowActivatedEventArgs args)
     {
+        RefreshTerminalLayout();
         if (args.WindowActivationState != WindowActivationState.Deactivated)
             _taskbarAttention.Activated(WinRT.Interop.WindowNative.GetWindowHandle((Window)sender));
     }

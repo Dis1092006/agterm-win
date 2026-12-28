@@ -45,8 +45,8 @@ public sealed class KeybindingsCatalogTests
         KeybindingsCatalog.Create(keymapTable).SelectMany(group => group.Items).Single(row => row.Id == id);
 
     [Theory]
-    [InlineData("convert_layout", "Convert Layout of Last Word", "Pause")]
-    [InlineData("revert_layout", "Revert Layout Conversion", "Shift+Pause")]
+    [InlineData("convert_layout", "Retype Last Word in Other Keyboard Layout", "Pause")]
+    [InlineData("revert_layout", "Undo Last Retype", "Shift+Pause")]
     public void Lists_the_layout_actions_in_panes_on_their_default_chords(string id, string title, string shortcut)
     {
         var groups = KeybindingsCatalog.Create(AgTerm.Core.Keymap.Keymap.Empty);

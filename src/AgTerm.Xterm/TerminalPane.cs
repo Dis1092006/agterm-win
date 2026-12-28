@@ -64,7 +64,8 @@ public sealed class TerminalPane : IDisposable
         bool readlineMarker,
         SynchronizationContext ui,
         IKeyboardLayouts? layouts = null,
-        Func<IReadOnlyList<string>?>? configuredPair = null)
+        Func<IReadOnlyList<string>?>? configuredPair = null,
+        Func<string?>? lockedLayout = null)
     {
         Terminal = terminal;
         Pty = pty;
@@ -74,7 +75,7 @@ public sealed class TerminalPane : IDisposable
         _ui = ui;
         Input = new PaneInput(text => pty.WriteText(text));
         _layoutConversion = new PaneLayoutConversion(
-            Input, layouts ?? SystemLayouts(), configuredPair ?? (() => null));
+            Input, layouts ?? SystemLayouts(), configuredPair ?? (() => null), lockedLayout);
         _layoutConversion.Attach(terminal);
         _exited = AwaitExitAndFlushAsync();
         terminal.DataReceived += Input.Typed;
@@ -128,7 +129,8 @@ public sealed class TerminalPane : IDisposable
         TerminalPaneOptions options,
         CancellationToken cancellationToken = default,
         IKeyboardLayouts? layouts = null,
-        Func<IReadOnlyList<string>?>? configuredPair = null)
+        Func<IReadOnlyList<string>?>? configuredPair = null,
+        Func<string?>? lockedLayout = null)
     {
         var ui = SynchronizationContext.Current
             ?? throw new InvalidOperationException("TerminalPane.OpenAsync requires the WebView2 UI thread");
@@ -189,7 +191,7 @@ public sealed class TerminalPane : IDisposable
                 },
             });
             pane = new TerminalPane(
-                terminal, pty, outputPump, history, readlineMarker, ui, layouts, configuredPair);
+                terminal, pty, outputPump, history, readlineMarker, ui, layouts, configuredPair, lockedLayout);
 
             cancellationToken.ThrowIfCancellationRequested();
             return pane;

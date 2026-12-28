@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using AgTerm.Core.Input;
 
@@ -7,8 +6,6 @@ namespace AgTerm.Terminal.Keyboard;
 [SupportedOSPlatform("windows")]
 public sealed class WindowsKeyboardLayouts : IKeyboardLayouts
 {
-    private const uint SwitchTimeoutMs = 200;
-
     public IReadOnlyList<ILayoutTable> Installed() =>
         InstalledLayouts.Selectable().Select(h => (ILayoutTable)new WindowsLayoutTable(h.Klid, h.Hkl)).ToList();
 
@@ -18,12 +15,12 @@ public sealed class WindowsKeyboardLayouts : IKeyboardLayouts
 
     public ActiveLayout? Active()
     {
-        var focus = FocusWindow();
+        var focus = KeyboardWindow.Focus();
         if (focus == 0)
         {
             return null;
         }
-        var hkl = KeyboardNative.GetKeyboardLayout(KeyboardNative.GetWindowThreadProcessId(focus, out _));
+        var hkl = KeyboardWindow.LayoutOf(focus);
         return new ActiveLayout(Klid.FromHandle(hkl, KeyboardRegistry.KlidOfLayoutId), LayoutHandle.ProfileOf(hkl));
     }
 
@@ -37,25 +34,8 @@ public sealed class WindowsKeyboardLayouts : IKeyboardLayouts
         {
             return false;
         }
-        var focus = FocusWindow();
-        return focus != 0 && OwnedByThisProcess(focus) && RequestSwitch(focus, hkl);
-    }
-
-    /// <summary>The focus window belongs to the calling UI thread, so this is a direct window-procedure call; the timeout only bounds a focus window on another thread of the process.</summary>
-    private static bool RequestSwitch(nint focus, nint hkl) =>
-        KeyboardNative.SendMessageTimeoutW(
-            focus, KeyboardNative.WmInputLangChangeRequest, 0, hkl, KeyboardNative.SmtoAbortIfHung, SwitchTimeoutMs, out _) != 0;
-
-    private static nint FocusWindow()
-    {
-        var info = new KeyboardNative.GuiThreadInfo { Size = Marshal.SizeOf<KeyboardNative.GuiThreadInfo>() };
-        return KeyboardNative.GetGUIThreadInfo(0, ref info) ? info.Focus : 0;
-    }
-
-    private static bool OwnedByThisProcess(nint window)
-    {
-        KeyboardNative.GetWindowThreadProcessId(window, out var processId);
-        return processId == Environment.ProcessId;
+        var focus = KeyboardWindow.Focus();
+        return focus != 0 && KeyboardWindow.OwnedByThisProcess(focus) && KeyboardWindow.RequestSwitch(focus, hkl);
     }
 
     private static string DisplayName(string klid)

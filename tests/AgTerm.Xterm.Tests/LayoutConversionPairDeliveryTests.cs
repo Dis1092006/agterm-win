@@ -42,6 +42,22 @@ public sealed class LayoutConversionPairDeliveryTests : IDisposable
     }
 
     [Fact]
+    public async Task The_locked_layout_follows_the_settings_in_session_panes()
+    {
+        SeedSplitSession();
+        var requests = new List<SurfaceOpenRequest>();
+        using var host = BuildHost(requests, new AppSettings { TerminalInputSource = "00000409" });
+        await SpinUntilAsync(() => Count(requests) == 2);
+
+        List<Func<string?>?> panes;
+        lock (requests) panes = requests.Select(r => r.Options.LockedLayout).ToList();
+
+        Assert.All(panes, pane => Assert.Equal("00000409", Assert.IsType<Func<string?>>(pane)()));
+        host.SetNotificationSettings(new AppSettings());
+        Assert.All(panes, pane => Assert.Null(pane!()));
+    }
+
+    [Fact]
     public async Task A_pair_that_is_not_two_layouts_reaches_the_pane_as_automatic()
     {
         SeedSplitSession();
@@ -56,7 +72,7 @@ public sealed class LayoutConversionPairDeliveryTests : IDisposable
     public async Task The_quick_terminal_follows_the_application_settings()
     {
         using var app = new LiveApplicationHost(new() { StateDir = _stateDir, HomeDirectory = _stateDir });
-        await app.Settings.UpdateCurrentAsync(settings => settings with { LayoutConversionPair = English });
+        await app.Settings.UpdateCurrentAsync(settings => settings with { LayoutConversionPair = English, TerminalInputSource = "00000409" });
         SurfaceOpenRequest? quick = null;
         app.ConfigureQuickTerminal(new()
         {
@@ -72,6 +88,7 @@ public sealed class LayoutConversionPairDeliveryTests : IDisposable
         var pane = Assert.IsType<SurfaceOpenRequest>(quick).Options.LayoutConversionPair;
         Assert.NotNull(pane);
         Assert.Equal(English, pane());
+        Assert.Equal("00000409", Assert.IsType<Func<string?>>(quick.Options.LockedLayout)());
         await app.Settings.UpdateCurrentAsync(settings => settings with { LayoutConversionPair = German });
         Assert.Equal(German, pane());
     }

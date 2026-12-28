@@ -50,7 +50,7 @@ public sealed class ToolbarModeWiringTests
         var write = picker[picker.IndexOf("combo.SelectionChanged +=", StringComparison.Ordinal)..];
         Assert.InRange(write.IndexOf("Ignore(", StringComparison.Ordinal), 0, write.IndexOf("RunAsync(", StringComparison.Ordinal));
         Assert.Contains("closed || refreshing || (pending == 0 && unchanged)", SettingsWindowSource.Read());
-        Assert.Contains("refreshing = true;", SettingsWindowSource.Method("private void RefreshPage()"));
+        Assert.Contains("refreshing = true;", SettingsWindowSource.Method("private void Refresh("));
         Assert.DoesNotContain("editor.SetAsync(\"toolbarMode\"", SettingsWindowSource.Read());
     }
 

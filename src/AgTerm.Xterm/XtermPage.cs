@@ -366,6 +366,13 @@ public sealed class XtermPage
     /// <summary>The question took the page focus (its id) or lost it (null).</summary>
     public event Action<string?>? AskFocusChanged;
 
+    /// <summary>A text field of the page, the search box or a question's field, has the page focus. The terminal
+    /// itself is a text area too and does not count.</summary>
+    public bool TextFieldHasFocus { get; private set; }
+
+    /// <summary><see cref="TextFieldHasFocus"/> changed.</summary>
+    public event Action? TextFieldFocusChanged;
+
     /// <summary>The user edited the question's text field: its id and the whole new text, not yet checked.</summary>
     public event Action<string, string>? AskDraftReceived;
 
@@ -719,6 +726,15 @@ public sealed class XtermPage
         if (msg?.Type == "askFocus")
         {
             AskFocusChanged?.Invoke(msg.AskId);
+            return;
+        }
+        if (msg?.Type == "textFieldFocus")
+        {
+            if (msg.Focused is { } textFieldFocused && textFieldFocused != TextFieldHasFocus)
+            {
+                TextFieldHasFocus = textFieldFocused;
+                TextFieldFocusChanged?.Invoke();
+            }
             return;
         }
         if (msg?.Type == "askDraft")

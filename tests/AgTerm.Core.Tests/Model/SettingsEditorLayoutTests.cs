@@ -75,7 +75,7 @@ public sealed class SettingsEditorLayoutTests : IDisposable
     [Fact]
     public void Key_mapping_holds_the_layout_conversion_and_the_config_directory()
     {
-        Assert.Equal(["[Keyboard layout]", "layoutConversionPair", "[Configuration files]", "configDirectory"],
+        Assert.Equal(["[Keyboard layout]", "layoutConversionPair", "terminalInputSource", "[Configuration files]", "configDirectory"],
             Describe("Key Mapping"));
     }
 
