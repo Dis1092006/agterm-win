@@ -22,10 +22,12 @@ public class ControlPipeOwnerTests
     public async Task A_pipe_owned_by_another_account_is_refused_before_the_request_is_written()
     {
         var name = TestPipeName();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var server = new NamedPipeServerStream(name, PipeDirection.InOut, maxNumberOfServerInstances: 1,
             PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        // read while the client runs: the pipe has no buffer, so a write would block until it is read.
-        var received = Task.Run(() => ReadUntilClosed(server));
+        // wait and read while the client runs: the pipe has no buffer, so a write blocks until it is read,
+        // and a wait started after the client left fails.
+        var received = ReadUntilClosed(server, server.WaitForConnectionAsync(timeout.Token), timeout.Token);
         var client = new ControlPipeClient(name, ownerOf: _ => LocalSystem);
 
         var error = await Task.Run(() => Assert.Throws<PipeClientException>(
@@ -36,28 +38,23 @@ public class ControlPipeOwnerTests
         Assert.Equal(0, await received);
     }
 
-    /// <summary>Every byte the client wrote before it closed its end. Closing the server at the end, also
-    /// on a timeout, releases a client that wrote and now waits for a reply.</summary>
-    private static async Task<int> ReadUntilClosed(NamedPipeServerStream server)
+    /// <summary>Every byte the client wrote before it closed its end. A timeout fails the test, and closing
+    /// the server then releases a client that wrote and waits for a reply.</summary>
+    private static async Task<int> ReadUntilClosed(NamedPipeServerStream server, Task connected, CancellationToken token)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var total = 0;
         try
         {
-            await server.WaitForConnectionAsync(timeout.Token);
+            await connected;
             var buffer = new byte[4096];
+            var total = 0;
             int read;
-            while ((read = await server.ReadAsync(buffer, timeout.Token)) > 0) total += read;
-        }
-        catch (OperationCanceledException)
-        {
-            // the client kept the pipe open: what it wrote so far is the answer
+            while ((read = await server.ReadAsync(buffer, token)) > 0) total += read;
+            return total;
         }
         finally
         {
             await server.DisposeAsync();
         }
-        return total;
     }
 
     [Fact]
