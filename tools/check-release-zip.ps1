@@ -33,7 +33,7 @@ function Read-Entry($entry) {
 }
 
 $failures = [System.Collections.Generic.List[string]]::new()
-$archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $Zip).Path)
+$archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $Zip).Path)
 try {
     $count = $archive.Entries.Count
     $entries = @{}

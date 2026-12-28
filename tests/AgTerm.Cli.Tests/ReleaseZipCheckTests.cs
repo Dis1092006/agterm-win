@@ -76,6 +76,20 @@ public sealed class ReleaseZipCheckTests : IDisposable
         Assert.Contains("agterm-win/agterm-win.exe is not a PE file", stderr, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_zip_in_a_folder_with_brackets_is_read_from_that_folder()
+    {
+        var zip = MakeZip("x64", ("agterm-win/agterm-win.exe", Pe(X64)), ("agterm-win/agtermctl.exe", Pe(X64)));
+        var bracketed = Path.Combine(_root, "[1]");
+        Directory.CreateDirectory(bracketed);
+        var moved = Path.Combine(bracketed, Path.GetFileName(zip));
+        File.Move(zip, moved);
+
+        var (exit, _, stderr) = Run(moved, "x64");
+
+        Assert.True(exit == 0, stderr);
+    }
+
     private string MakeZip(string arch, params (string Name, byte[] Bytes)[] entries)
     {
         var path = Path.Combine(_root, $"agterm-win-0.2.0-{arch}.zip");

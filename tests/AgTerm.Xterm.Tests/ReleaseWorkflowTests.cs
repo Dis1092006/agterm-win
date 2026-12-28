@@ -124,8 +124,8 @@ public sealed class ReleaseWorkflowTests
         // setup-dotnet caches nothing unless asked, and a restored cache would put old files into a release
         var workflow = ReadWorkflow();
 
-        Assert.DoesNotContain("actions/cache@", workflow, StringComparison.Ordinal);
-        Assert.DoesNotContain("cache: true", workflow, StringComparison.Ordinal);
+        Assert.DoesNotContain("actions/cache", workflow, StringComparison.Ordinal);
+        Assert.DoesNotContain(workflow.Split('\n'), line => line.TrimStart().StartsWith("cache:", StringComparison.Ordinal));
     }
 
     private static string ReleaseJob()
