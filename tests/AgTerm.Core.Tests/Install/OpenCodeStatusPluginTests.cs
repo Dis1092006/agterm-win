@@ -37,7 +37,8 @@ public sealed class OpenCodeStatusPluginTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private void RunNode(string harness, object[]? events = null, bool inside = true, string? wrapper = null, string? home = null)
+    private void RunNode(string harness, object[]? events = null, bool inside = true, string? wrapper = null, string? home = null,
+        bool planted = false)
     {
         var script = Path.Join(_root, "harness.mjs");
         var eventsFile = Path.Join(_root, "events.json");
@@ -60,6 +61,11 @@ public sealed class OpenCodeStatusPluginTests : IDisposable
         if (inside) start.Environment["AGTERM_SESSION_ID"] = "sid";
         if (home is null) start.Environment["AGTERM_STATUS_WRAPPER"] = wrapper ?? Wrapper;
         else start.Environment["USERPROFILE"] = home;
+        if (planted)
+        {
+            start.WorkingDirectory = PlantSystemTools();
+            start.Environment["PATH"] = start.WorkingDirectory + ";" + Environment.GetEnvironmentVariable("PATH");
+        }
         using var child = Process.Start(start)!;
         var output = child.StandardOutput.ReadToEndAsync();
         var error = child.StandardError.ReadToEndAsync();
@@ -70,6 +76,15 @@ public sealed class OpenCodeStatusPluginTests : IDisposable
         }
         child.WaitForExit();
         Assert.True(child.ExitCode == 0, $"node exited with {child.ExitCode}\n{error.Result}{output.Result}");
+    }
+
+    /// <summary>A directory with harmless programs named like the system tools the plugin starts.</summary>
+    private string PlantSystemTools()
+    {
+        var directory = Directory.CreateDirectory(Path.Join(_root, "planted")).FullName;
+        foreach (var name in new[] { "cmd.exe", "taskkill.exe" })
+            File.Copy(Path.Join(Environment.SystemDirectory, "hostname.exe"), Path.Join(directory, name));
+        return directory;
     }
 
     private string[] Calls => File.Exists(Statuses) ? File.ReadAllLines(Statuses) : [];
@@ -242,6 +257,20 @@ public sealed class OpenCodeStatusPluginTests : IDisposable
     }
 
     [NodeFact]
+    public void AReportDoesNotStartACmdFromTheWorkingDirectoryOrPath()
+    {
+        RunNode(RunEvents, [Event("permission.asked")], planted: true);
+        Assert.Equal([Blocked], Calls);
+    }
+
+    [NodeFact]
+    public void TheReportOnExitDoesNotStartACmdFromTheWorkingDirectoryOrPath()
+    {
+        RunNode(RunEventsAndExit, [Event("permission.asked")], planted: true);
+        Assert.Equal(Blocked, Calls.LastOrDefault());
+    }
+
+    [NodeFact]
     public void ARepeatedStatusArrivesOnExitAfterTheFirstOneWasDelivered()
     {
         RunNode("""
@@ -334,7 +363,7 @@ public sealed class OpenCodeStatusPluginTests : IDisposable
             let alive = true;
             try { process.kill(pid, 0); } catch { alive = false; }
             if (alive) { process.kill(pid); throw new Error("the child of the hung report is still running"); }
-            """, wrapper: wrapper);
+            """, wrapper: wrapper, planted: true);
 
         Assert.Equal([Active], Calls);
     }

@@ -21,6 +21,9 @@ const ABORT_ERROR_NAMES = new Set(["MessageAbortedError", "AbortError"]);
 // event is idle. So this error is decided on the event after it.
 const OVERFLOW_ERROR_NAME = "ContextOverflowError";
 
+// By full path: a bare name can start a program of that name from the project directory or from PATH.
+const systemTool = (name) => join(process.env.SystemRoot || "C:\\Windows", "System32", name);
+
 const REPORT_TIMEOUT_MS = 10_000;
 const EXIT_REPORT_TIMEOUT_MS = 5_000;
 
@@ -62,7 +65,7 @@ function sendReport(wrapper, args) {
       running = null;
       resolve();
     };
-    const child = spawn("cmd.exe", wrapperCommand(wrapper, args), {
+    const child = spawn(systemTool("cmd.exe"), wrapperCommand(wrapper, args), {
       stdio: "ignore",
       env: process.env,
       windowsHide: true,
@@ -72,7 +75,10 @@ function sendReport(wrapper, args) {
     child.on("close", finish);
     // Killing cmd.exe alone leaves agtermctl running, and its late report could overwrite the next one.
     timer = setTimeout(() => {
-      const kill = spawn("taskkill.exe", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+      const kill = spawn(systemTool("taskkill.exe"), ["/pid", String(child.pid), "/T", "/F"], {
+        stdio: "ignore",
+        windowsHide: true,
+      });
       kill.on("error", finish);
       kill.on("close", finish);
     }, REPORT_TIMEOUT_MS);
@@ -92,7 +98,7 @@ function startReports(wrapper) {
     if (!args) return;
     // Not taskkill: it can take seconds, and an agtermctl that already runs is ahead of the new one.
     running?.kill();
-    spawnSync("cmd.exe", wrapperCommand(wrapper, args), {
+    spawnSync(systemTool("cmd.exe"), wrapperCommand(wrapper, args), {
       stdio: "ignore",
       env: process.env,
       windowsHide: true,
