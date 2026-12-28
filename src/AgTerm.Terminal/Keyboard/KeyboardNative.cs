@@ -12,6 +12,7 @@ internal static class KeyboardNative
 
     internal const uint WmInputLangChangeRequest = 0x50;
     internal const uint SmtoAbortIfHung = 0x0002;
+    private const uint SpiGetThreadLocalInputSettings = 0x104E;
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct GuiThreadInfo
@@ -45,6 +46,22 @@ internal static class KeyboardNative
     [DllImport("user32.dll")]
     internal static extern IntPtr SendMessageTimeoutW(
         IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeoutMs, out IntPtr result);
+
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    internal static extern bool PostMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    internal static extern IntPtr ActivateKeyboardLayout(IntPtr layout, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool SystemParametersInfoW(uint action, uint param, out int value, uint update);
+
+    /// <summary>The Windows setting "Let me use a different input method for each app window".</summary>
+    internal static bool LayoutPerApp() =>
+        SystemParametersInfoW(SpiGetThreadLocalInputSettings, 0, out var value, 0) && value != 0;
 
     [DllImport("user32.dll")]
     internal static extern uint MapVirtualKeyExW(uint code, uint mapType, IntPtr layout);

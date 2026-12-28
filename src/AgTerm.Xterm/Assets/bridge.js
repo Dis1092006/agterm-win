@@ -25,6 +25,8 @@
 //                                                host-validated; browser is true for Ctrl+Shift+click
 //                                              {type:'switcher', paneId?, key}   Ctrl-Tab switcher: key is
 //                                                tab|reverseTab|escape|controlReleased
+//                                              {type:'textFieldFocus', focused} the search box or a question's field
+//                                                took the page focus from the terminal, or lost it
 //                                              {type:'dashboardHighlight'|'dashboardActivate', controlRef}
 //                                              {type:'dashboardClose'}
 //                                              {type:'hudMetrics', paneId, fontSize, cellWidth, cellHeight, session:{width,height}, left?, right?, pane?}
@@ -153,6 +155,27 @@ function searchOptions(incremental = false) {
   };
 }
 
+let textFieldFocused = false;
+
+// xterm types into a textarea of its own, which is the terminal and not a text field. The browser sends no
+// focus event when a field is hidden or removed, or while the page itself is in the background, so the code
+// that moves the focus also calls this.
+function reportTextFieldFocus() {
+  const el = document.activeElement;
+  const focused =
+    el !== null &&
+    el.matches("input, textarea") &&
+    !el.classList.contains("xterm-helper-textarea") &&
+    el.checkVisibility();
+  if (focused === textFieldFocused) return;
+  textFieldFocused = focused;
+  post({ type: "textFieldFocus", focused });
+}
+
+document.addEventListener("focusin", reportTextFieldFocus);
+// during focusout the active element is the body even when the focus moves to another field
+document.addEventListener("focusout", () => setTimeout(reportTextFieldFocus, 0));
+
 function openSearch(paneId, needle, displayText, focusInput = true) {
   const pane = panes.get(paneId);
   if (!pane || !searchBarEl || !searchInputEl || !searchStatusEl) return false;
@@ -166,6 +189,7 @@ function openSearch(paneId, needle, displayText, focusInput = true) {
     searchInputEl.focus();
     searchInputEl.select();
   }
+  reportTextFieldFocus();
   return true;
 }
 
@@ -189,6 +213,7 @@ function closeSearch(paneId, restoreFocus) {
     const target = visibleFocusedPaneId();
     if (target) focusPane(target, false);
   }
+  reportTextFieldFocus();
   return true;
 }
 
@@ -441,6 +466,7 @@ function focusPane(paneId, emitEvent) {
   } finally {
     programmaticFocusPaneId = null;
   }
+  reportTextFieldFocus();
   if (emitEvent) emitPaneFocus(paneId);
   return true;
 }
@@ -2096,6 +2122,7 @@ function focusAskLayer() {
   } finally {
     programmaticFocusPaneId = null;
   }
+  reportTextFieldFocus();
 }
 
 // Upstream editorActive: an input field always holds the keys, a list's free-form field only while
@@ -2598,6 +2625,7 @@ function removeAsk() {
   layer.remove();
   if (hadFocus) post({ type: "askFocus", askId: null });
   if (hadFocus && paneId) focusPane(paneId, false);
+  reportTextFieldFocus();
 }
 
 function applyAsk(payload) {

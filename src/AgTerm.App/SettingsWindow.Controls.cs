@@ -137,8 +137,14 @@ internal sealed partial class SettingsWindow
                 return ColorControl(field, refreshers);
             case SettingControl.Directory:
                 return DirectoryControl(field, refreshers);
+            case SettingControl.Layout:
             case SettingControl.LayoutPair:
-                return LayoutPairControl(Id(field), refreshers);
+                var own = new List<Action>();
+                var control = field.Control == SettingControl.Layout
+                    ? ChoiceControl(field, own) : LayoutPairControl(Id(field), own);
+                refreshers.AddRange(own);
+                layoutRefreshers.AddRange(own);
+                return control;
             case SettingControl.Unavailable:
                 return Toggle(field, editor.Draft.InheritGlobalGhosttyConfig == true, enabled: false);
             default:
@@ -305,6 +311,12 @@ internal sealed partial class SettingsWindow
 
     private IEnumerable<SettingOption> Options(SettingField field)
     {
+        if (field.Control == SettingControl.Layout)
+        {
+            foreach (var layout in editor.TerminalLayoutChoices(InstalledLayoutsOrEmpty()))
+                yield return new(layout.Value, layout.Label);
+            yield break;
+        }
         if (field.Control != SettingControl.Choice)
         {
             // following Windows needs two named themes

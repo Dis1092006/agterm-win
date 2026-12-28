@@ -34,6 +34,7 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
     private AgTerm.Core.Keymap.Keymap _keymap = AgTerm.Core.Keymap.Keymap.Empty;
     private long _generation;
     private bool _shown;
+    private bool _windowIsActive;
     private bool _zoomed;
     private bool _disposed;
     private bool _pasteDialogOpen;
@@ -68,8 +69,9 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
             }));
         Activated += (_, args) =>
         {
+            _windowIsActive = args.WindowActivationState != WindowActivationState.Deactivated;
             if (!_disposed && _shown)
-                _application.Quick.SetKeyOwnership(args.WindowActivationState != WindowActivationState.Deactivated);
+                _application.Quick.SetKeyOwnership(_windowIsActive);
         };
         AppWindow.Closing += (_, args) =>
         {
@@ -92,6 +94,10 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
     }
 
     public string? GlobalHotkeyError { get; private set; }
+
+    internal bool TerminalHoldsKeyboard => _windowIsActive && _page is { TextFieldHasFocus: false }
+        && _view is { XamlRoot: { } root } && ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root), _view);
+
     private AppSettings Settings => _application.Settings.State.Snapshot.Settings;
 
     public async Task InitializeAsync()
@@ -259,6 +265,7 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
         var page = new XtermPage(new WinRtScriptHost(view.CoreWebView2));
         await page.InitializeAsync().WaitAsync(token);
         _page = page;
+        page.TextFieldFocusChanged += () => DispatcherQueue.TryEnqueue(((App)Application.Current).RefreshTerminalLayout);
         page.BuiltinHotkeyPressed += hit => DispatcherQueue.TryEnqueue(() => OnChord(hit));
         page.BuiltinSequencePressed += hit => DispatcherQueue.TryEnqueue(() => OnSequence(hit));
         page.CustomCommandPressed += hit => DispatcherQueue.TryEnqueue(() => Observe(OnCustomAsync(hit)));

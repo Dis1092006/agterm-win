@@ -155,8 +155,8 @@ public static class KeybindingsCatalog
         BuiltinAction.CustomCommandPalette => "Run a Custom Command…",
         BuiltinAction.EditFlaggedSessions => "Edit Flagged Sessions…",
         BuiltinAction.EditFocusedWorkspaces => "Edit Focused Workspaces…",
-        BuiltinAction.ConvertLayout => "Convert Layout of Last Word",
-        BuiltinAction.RevertLayout => "Revert Layout Conversion",
+        BuiltinAction.ConvertLayout => "Retype Last Word in Other Keyboard Layout",
+        BuiltinAction.RevertLayout => "Undo Last Retype",
         BuiltinAction.Quit => "Quit agterm-win",
         _ => throw new ArgumentOutOfRangeException(nameof(action)),
     };

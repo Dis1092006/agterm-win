@@ -48,6 +48,8 @@ internal sealed partial class SettingsWindow : Window
         VerticalContentAlignment = VerticalAlignment.Stretch, IsTabStop = false };
     private readonly Dictionary<string, TabPage> pages = [];
     private TabPage? page;
+    /// <summary>Shows the installed layouts again in the controls that list them.</summary>
+    private readonly List<Action> layoutRefreshers = [];
     private readonly SemaphoreSlim operations = new(1, 1);
     private int pending;
     private bool refreshing;
@@ -104,6 +106,7 @@ internal sealed partial class SettingsWindow : Window
         root.Children.Add(navigation);
         Content = root;
         coordinator.Changed += OnSettingsChanged;
+        Activated += OnActivated;
         Closed += (_, _) =>
         {
             FlushSliders();
@@ -192,10 +195,21 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>Shows the current values in the open page's controls. The other pages catch up when they open.</summary>
     private void RefreshPage()
     {
-        if (page is null || closed || pending > 0) return;
+        if (page is not null) Refresh(page.Refreshers);
+    }
+
+    private void Refresh(List<Action> refreshers)
+    {
+        if (closed || pending > 0) return;
         refreshing = true;
-        try { foreach (var refresh in page.Refreshers) refresh(); }
+        try { foreach (var refresh in refreshers) refresh(); }
         finally { refreshing = false; }
+    }
+
+    // a layout may have been added or removed in the Windows settings meanwhile
+    private void OnActivated(object sender, WindowActivatedEventArgs args)
+    {
+        if (args.WindowActivationState != WindowActivationState.Deactivated) Refresh(layoutRefreshers);
     }
 
     /// <summary>True for a control event that is not a change by the user. While a change is being saved the editor

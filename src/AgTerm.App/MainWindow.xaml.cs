@@ -824,6 +824,7 @@ public sealed partial class MainWindow : Window
             "Open terminal link failed");
         page.HudMetricsReceived += OnPageHudMetricsReceived;
         page.PaneRectsReceived += OnPagePaneRectsReceived;
+        page.TextFieldFocusChanged += () => DispatcherQueue.TryEnqueue(((App)Application.Current).RefreshTerminalLayout);
         ApplyComposition(_rendererSettings);
         await page.ApplyRendererSettingsAsync(_rendererSettings);
         return page;
@@ -2553,6 +2554,9 @@ public sealed partial class MainWindow : Window
 
     // a page in the overlay slot is a WebView2 too, and the terminal's keys are not its keys
     private bool IsTerminalFocused() => ReferenceEquals(FocusedElement(), TerminalView);
+
+    internal bool TerminalHoldsKeyboard => _windowIsActive && IsTerminalFocused()
+        && _pageTask is { IsCompletedSuccessfully: true, Result.TextFieldHasFocus: false };
 
     private static bool IsKeyDown(VirtualKey key) =>
         Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key)

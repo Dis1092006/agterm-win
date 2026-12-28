@@ -138,6 +138,10 @@ public sealed record AppSettings
     [JsonPropertyName("layoutConversionPair"), JsonConverter(typeof(LayoutConversionPairConverter))]
     public IReadOnlyList<string>? LayoutConversionPair { get; init; }
 
+    /// <summary>The Windows keyboard layout identifier (KLID) held while a terminal has the keyboard. Absent means
+    /// off. Upstream stores a macOS input source id; see docs/PLATFORM-NOTES.md.</summary>
+    [JsonPropertyName("terminalInputSource")] public string? TerminalInputSource { get; init; }
+
     [JsonIgnore] public bool EffectiveResumeAgentSessions => ResumeAgentSessions == true;
 
     [JsonIgnore] public bool EffectiveRestoreScrollback => RestoreScrollback ?? true;
@@ -281,6 +285,7 @@ public sealed record AppSettings
         AttentionNavigationAcrossWindows == other.AttentionNavigationAcrossWindows &&
         ResumeAgentSessions == other.ResumeAgentSessions &&
         InterfaceFontSize == other.InterfaceFontSize &&
+        TerminalInputSource == other.TerminalInputSource &&
         CursorStyle == other.CursorStyle && CursorBlink == other.CursorBlink &&
         SameList(HiddenInterfaceElements, other.HiddenInterfaceElements) &&
         SameList(ShownInterfaceElements, other.ShownInterfaceElements) &&

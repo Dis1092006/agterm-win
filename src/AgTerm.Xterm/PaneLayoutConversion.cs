@@ -11,14 +11,17 @@ internal sealed class PaneLayoutConversion
     private readonly PaneInput _input;
     private readonly IKeyboardLayouts _layouts;
     private readonly Func<IReadOnlyList<string>?> _configuredPair;
+    private readonly Func<string?> _lockedLayout;
     private readonly TypingJournal _journal = new();
     private readonly LayoutConversion _conversion;
 
-    public PaneLayoutConversion(PaneInput input, IKeyboardLayouts layouts, Func<IReadOnlyList<string>?> configuredPair)
+    public PaneLayoutConversion(PaneInput input, IKeyboardLayouts layouts, Func<IReadOnlyList<string>?> configuredPair,
+        Func<string?>? lockedLayout = null)
     {
         _input = input;
         _layouts = layouts;
         _configuredPair = configuredPair;
+        _lockedLayout = lockedLayout ?? (() => null);
         _conversion = new LayoutConversion(_journal);
         input.TypedWritten += _journal.Data;
         input.ExternalWritten += _journal.Clear;
@@ -69,6 +72,9 @@ internal sealed class PaneLayoutConversion
 
     private void SwitchLayout(LayoutStepResult result)
     {
+        // the lock would switch the layout straight back
+        if (LayoutIsLocked()) return;
+
         if (result.ActivateLayoutId is { } id)
         {
             // true only says the request was handled: the next read shows whether the layout changed, and the
@@ -84,4 +90,7 @@ internal sealed class PaneLayoutConversion
             _layouts.ActivateProfile(profile);
         }
     }
+
+    private bool LayoutIsLocked() => _lockedLayout() is { } id
+        && _layouts.Installed().Any(layout => string.Equals(layout.Id, id, StringComparison.OrdinalIgnoreCase));
 }

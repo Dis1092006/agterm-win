@@ -71,7 +71,7 @@ public class SkillTextTests
         var settings = reference[reference.IndexOf("### settings.json", StringComparison.Ordinal)..];
         Assert.Contains("`layoutConversionPair`", settings);
         Assert.Contains("`[\"00000409\", \"00000419\"]`", settings);
-        Assert.Contains("Layout conversion", settings);
+        Assert.Contains("Retype in other layout", settings);
     }
 
     [Fact]

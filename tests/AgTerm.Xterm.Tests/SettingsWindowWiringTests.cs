@@ -61,7 +61,8 @@ public sealed class SettingsWindowWiringTests
         var run = SettingsWindowSource.Method("private async Task RunAsync(");
         Assert.Contains("RefreshPage();", run);
         Assert.DoesNotContain("IsEnabled", run);
-        Assert.Contains("if (page is null || closed || pending > 0) return;", SettingsWindowSource.Method("private void RefreshPage()"));
+        Assert.Contains("Refresh(page.Refreshers);", SettingsWindowSource.Method("private void RefreshPage()"));
+        Assert.Contains("if (closed || pending > 0) return;", SettingsWindowSource.Method("private void Refresh("));
         // a page is built once
         Assert.Contains("pages.TryGetValue(tab", SettingsWindowSource.Read());
     }
