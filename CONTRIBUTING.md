@@ -42,7 +42,95 @@ All three must pass with 0 warnings before you send a PR. `Directory.Build.props
 
 The live tests in `tests/AgTerm.Xterm.Tests` start real ConPTY shells and a real WebView2. They run as part of `dotnet test`.
 
-For manual checks, run an isolated instance with its own `AGTERM_STATE_DIR`, so it does not touch your real workspaces. The [Development](README.md#development) section of the README shows how. It also covers publishing and Rider.
+Build output follows the SDK's [artifacts output layout](https://learn.microsoft.com/dotnet/core/sdk/artifacts-output) (`UseArtifactsOutput` in `Directory.Build.props`). Everything lands under `artifacts\`: `artifacts\bin\<Project>\debug\`, `artifacts\obj\<Project>\`, and publish output under `artifacts\publish\`.
+
+### A second instance for manual checks
+
+After `dotnet build`, the app is `artifacts\bin\AgTerm.App\debug\agterm-win.exe` and the CLI is `artifacts\bin\AgTerm.Cli\debug\agtermctl.exe`. Started as is, the app uses your real state in `~\.agterm-win` (the home folder, not `%LOCALAPPDATA%`; `docs/PLATFORM-NOTES.md` says why). For experiments, start it with its own state folder. The state folder also sets the control pipe name, so this instance never touches your real workspaces:
+
+```powershell
+$env:AGTERM_STATE_DIR = "$env:TEMP\agterm-dev"
+& ".\artifacts\bin\AgTerm.App\debug\agterm-win.exe"
+```
+
+`agtermctl` finds the app only when both use the same pipe: run it from a shell with the same `AGTERM_STATE_DIR`, or pass `--socket`. One app instance runs per state folder.
+
+### Publish
+
+`AgTerm.App` is an unpackaged, self-contained WinUI 3 app (`WindowsPackageType=None`, `WindowsAppSDKSelfContained=true`): a plain exe, no MSIX and no Windows App SDK runtime to install. WebView2 Evergreen ships with Windows 11. `publish.proj` puts the app, its runtime files and `agtermctl` into one folder:
+
+```powershell
+dotnet build "publish.proj"
+dotnet build "publish.proj" "-p:RunnablePlatform=ARM64"
+dotnet build "publish.proj" "-p:RunnableOutDir=C:\tools\agterm-win"
+```
+
+The first command publishes x64 into `artifacts\publish\agterm-win\release_x64\`. The second publishes ARM64 and needs the local ARM64 tools below. The third publishes into a folder of your choice.
+
+`agtermctl.exe` is published with Native AOT as one native exe, about 5 MB on x64. It stays beside the app for the Help menu installers and the agent status hooks. It does not load the app's `hostfxr.dll`; a framework-dependent CLI in the same folder would load that DLL and fail to find a shared runtime.
+
+Native AOT needs Visual Studio 2022 or later with the Desktop development with C++ workload, the Windows SDK and the C++ x64/x86 tools. Publishing ARM64 locally also needs the C++ ARM64/ARM64EC build tools; CI builds and tests ARM64. `publish.proj` adds the Visual Studio Installer folder to the PATH of the CLI publish, so it works from an ordinary PowerShell window.
+
+Pushes to `main` and manual workflow runs publish the CLI and run its behavior tests on x64 and ARM64. Pull requests build and test without publishing the CLI. To run those tests against a local publish:
+
+```powershell
+dotnet build "publish.proj"
+$env:AGTERMCTL_PUBLISHED_EXE = (Resolve-Path "artifacts\publish\agterm-win\release_x64\agtermctl.exe").Path
+dotnet test "tests\AgTerm.E2E\AgTerm.E2E.csproj" -c Release --filter "FullyQualifiedName~PublishedCliTests"
+Remove-Item "Env:AGTERMCTL_PUBLISHED_EXE"
+```
+
+### Rider
+
+Open `AgTerm.slnx` and pick the `Debug | x64` solution configuration, because the app has no AnyCPU platform. Rider takes the WinUI 3 app for a UWP app, and its UWP run configuration cannot set environment variables, so do not use it. Add a ".NET Executable" configuration instead: the exe path is `artifacts\bin\AgTerm.App\debug\agterm-win.exe`, and Before launch builds the project `AgTerm.App`. Keep two copies: `App (dev)` with `AGTERM_STATE_DIR=<a full temp path>\agterm-dev` (Rider does not expand `%TEMP%`), and `App (real)` without it. C# debugging is ordinary .NET. The xterm.js side runs in WebView2: inspect it with the WebView2 DevTools, not the C# debugger.
+
+## Parity with upstream
+
+The contract matched byte for byte is the `agtermctl` CLI and the JSON wire protocol. Scripts and the agent skill call exactly these.
+
+- **Match:** command names, arguments, results and error strings; `agtermctl` subcommands, flags and both their human and `--json` output; the keymap grammar, `BuiltinAction` names and default chords; `{AGT_X}` tokens; settings and persistence field names.
+- **Adapt**, recorded in `docs/PLATFORM-NOTES.md`: the transport (a unix socket becomes a named pipe behind `agtermctl --socket`), and features with no Windows analogue, such as the foreground pid or kitty graphics. These answer with a well-formed `{"ok":false,"error":...}`, never a crash, so a script written for agterm gets an answer in the protocol's shape.
+- **Skip:** rendering, visual chrome, macOS installers.
+
+The parity pin is upstream `7df70fe` (after v0.16.1), and `parity/surface.json` is its snapshot. The pin does not move. Features that upstream added after it are taken one at a time:
+
+- `docs/upstream/delta-7df70fe-to-v0.36.0.md` lists what upstream added after the pin, and `docs/upstream/surface-v0.36.0.json` is the upstream snapshot at `ed831ab`.
+- `docs/upstream/delta-ed831ab-to-v0.40.0.md` continues it up to v0.40.0, and `docs/upstream/surface-v0.40.0.json` is the upstream snapshot at `c63e5158`.
+- A command, argument or field taken from upstream goes into `parity/adopted.json` with its upstream sha.
+- A command or field that upstream does not have goes into `parity/windows-only.json`.
+
+The test suites read these files and check the code against them: builtin actions, settings, snapshot and tree fields, and the agent skill text. CI runs them on every pull request.
+
+`tools/extract_surface.py` takes a snapshot of what an agterm checkout lets a script drive. It parses the declarative Swift sources (`ControlProtocol.swift`, `BuiltinAction.swift`, `CustomCommand.swift`, `AppSettings.swift`, `Snapshot.swift`) and needs no Swift compiler:
+
+```powershell
+python "tools/extract_surface.py" --agterm "<agterm-clone>" --out "parity/surface.json"
+```
+
+`--ref <rev>` reads another upstream revision without checking it out. A snapshot holds:
+
+- `control.commands`: the commands, as Swift case and wire string; 66 at the pin
+- `control.args`, `result`, `sessionNode`, `workspaceNode`, `windowNode`: field lists
+- `keymap.actions`: the `BuiltinAction`s and their default chords, 41 at the pin; `keymap.tokens`: the `{AGT_X}` set
+- `settings`: the `AppSettings` fields; `persistence`: the `Snapshot` and `SessionSnapshot` fields
+
+## Repository layout
+
+```
+src/                         the app, the control server, agtermctl and the terminal backend
+tests/                       xUnit suites per project; AgTerm.E2E drives agtermctl end to end
+tools/extract_surface.py     surface extractor (snapshots an upstream revision)
+tools/app_icon.py            draws the app icons in src/AgTerm.App/Assets
+parity/                      surface.json (the pin), adopted.json, windows-only.json
+docs/agterm-windows-spec.md  the portable data, protocol and keymap spec
+docs/PLATFORM-NOTES.md       where and why this port differs from upstream
+docs/upstream/               upstream changes after the parity pin
+docs/plans/                  implementation plans; finished ones move to docs/plans/completed/
+plugins/agterm/              the agent skill, packaged as a plugin
+cookbook/                    installable agtermctl workflows
+```
+
+`docs/agterm-windows-spec.md` has the full data model, protocol and keymap format. It is written in Russian; the upstream catalogs in `docs/upstream/` are in English.
 
 ## AI-assisted contributions
 
