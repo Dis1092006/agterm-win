@@ -34,7 +34,14 @@ internal sealed class FakeScriptHost : IWebViewScriptHost
         return ScriptTask?.Invoke(script) ?? Task.FromResult(ScriptResult(script));
     }
 
-    public void PostJson(string json) => PostedJson.Add(json);
+    /// <summary>Set: PostJson throws it, as on a web view whose browser process is gone.</summary>
+    public Exception? PostFailure { get; set; }
+
+    public void PostJson(string json)
+    {
+        if (PostFailure is { } failure) throw failure;
+        lock (PostedJson) PostedJson.Add(json);
+    }
 
     public void RaiseMessage(string json) => JsonMessageReceived?.Invoke(json);
 }

@@ -51,7 +51,20 @@ public sealed class FailurePresentationTests
         Assert.Contains("TerminalPageLifecycle<XtermPage>", source, StringComparison.Ordinal);
         Assert.Contains("Trace.TraceError($\"Terminal page initialization failed: {ex}\"", source, StringComparison.Ordinal);
         Assert.Contains("await _hostReady.Task", source, StringComparison.Ordinal);
-        Assert.Contains("host.ReloadSurfacesAsync(", source, StringComparison.Ordinal);
+        Assert.Contains("host.ReloadSurfacesAsync(ReattachSurfaceAsync", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_quick_terminal_keeps_its_shell_when_its_page_dies()
+    {
+        var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "AgTerm.App", "QuickTerminalWindow.cs"));
+        var start = source.IndexOf("CoreWebView2.ProcessFailed +=", StringComparison.Ordinal);
+        var handler = source[start..source.IndexOf("});", start, StringComparison.Ordinal)];
+
+        Assert.Contains("WebViewProcessFailure.IsFatal(", handler, StringComparison.Ordinal);
+        Assert.Contains("DropPage();", handler, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShellExited", handler, StringComparison.Ordinal);
+        Assert.Contains("await surface.ReattachAsync(", source, StringComparison.Ordinal);
     }
 
     [Fact]

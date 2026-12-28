@@ -254,6 +254,14 @@ public sealed partial class Session
     /// split was SHOWN.</summary>
     public string? PendingSplitRestoreCommand { get; set; }
 
+    /// <summary>Makes the next shell of the pane start with its pin, as after an app launch. For a pane
+    /// whose process is gone while the app keeps running.</summary>
+    public void RearmRestoreCommand(StatusPane pane)
+    {
+        if (pane == StatusPane.Left) PendingRestoreCommand ??= RestoreCommand;
+        else if (pane == StatusPane.Right) PendingSplitRestoreCommand ??= SplitRestoreCommand;
+    }
+
     /// <summary>Whether an ephemeral overlay terminal occupies this session's overlay slot, hidden or
     /// not. Where focus, coverage or input is decided, ask OverlayVisible instead. Never persisted.</summary>
     public bool OverlayActive { get; set; }
