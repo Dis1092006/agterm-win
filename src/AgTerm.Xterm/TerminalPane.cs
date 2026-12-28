@@ -254,7 +254,7 @@ public sealed class TerminalPane : IDisposable
 
     private static void RecordAndFeed(XtermTerminal terminal, TerminalHistory history, ReadOnlyMemory<byte> output)
     {
-        history.Append(output.Span);
+        history.Append(output.Span, terminal.Cols, terminal.Rows);
         try
         {
             terminal.FeedOutput(output);

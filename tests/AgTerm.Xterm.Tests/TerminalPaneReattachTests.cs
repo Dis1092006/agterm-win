@@ -34,7 +34,7 @@ public sealed class TerminalPaneReattachTests(WebView2Fixture webView)
         await WaitForAsync(() => Fed(host).Contains("first"), "the first output");
         host.PostFailure = new InvalidOperationException("the browser process is gone");
         Assert.True(surface.Inject("echo while-dead\n"));
-        await WaitForAsync(() => Encoding.UTF8.GetString(surface.Pane.History.Replay()).Contains("while-dead"),
+        await WaitForAsync(() => string.Concat(surface.Pane.History.Replay().Select(segment => Encoding.UTF8.GetString(segment.Output))).Contains("while-dead"),
             "the output behind the dead page");
 
         await MoveAsync(surface);
@@ -45,11 +45,11 @@ public sealed class TerminalPaneReattachTests(WebView2Fixture webView)
     }
 
     [Fact]
-    public async Task Queries_in_the_replayed_output_are_not_answered_again()
+    public async Task The_replay_repeats_no_answer_and_no_notification_and_reports_the_last_title_once()
     {
         using var surface = await OpenAsync(Cmd, "/q", "/k", "echo ready");
         await WaitForTextAsync(surface, "ready");
-        surface.Pane.History.Append("\x1b[c\x1b[6n\x1b]0;old title\x07\x1b]9;old notification\x07"u8);
+        Record(surface, "\x1b[c\x1b[6n\x1b]0;first title\x07\x1b]0;last title\x07\x1b]9;old notification\x07");
         var typed = new List<string>();
         var reports = new List<string>();
         surface.Pane.Terminal.DataReceived += typed.Add;
@@ -65,7 +65,7 @@ public sealed class TerminalPaneReattachTests(WebView2Fixture webView)
         });
         await WaitForAsync(() => reports.Contains("new title"), "a title after the replay");
 
-        Assert.Equal(["new title"], reports);
+        Assert.Equal(["last title", "new title"], reports);
         Assert.DoesNotContain(typed, text => text.StartsWith("\x1b[?") || text.EndsWith('R'));
     }
 
@@ -89,8 +89,8 @@ public sealed class TerminalPaneReattachTests(WebView2Fixture webView)
     {
         using var surface = await OpenAsync(Cmd, "/q", "/k", "echo ready");
         await WaitForTextAsync(surface, "ready");
-        surface.Pane.History.Append("\x1b[?1049h"u8);
-        surface.Pane.History.Append(new byte[TerminalHistory.DefaultCapacity]);
+        Record(surface, "\x1b[?1049h");
+        Record(surface, new string('\0', TerminalHistory.DefaultCapacity));
         var rows = surface.Pane.Terminal.Rows;
         var resizes = new List<int>();
         surface.Pane.PtyResized += (_, r) => resizes.Add(r);
@@ -99,6 +99,102 @@ public sealed class TerminalPaneReattachTests(WebView2Fixture webView)
 
         Assert.Equal([rows - 1, rows], resizes.Take(2));
     }
+
+    [Fact]
+    public async Task The_directory_and_the_screen_the_dead_page_never_reported_reach_the_host()
+    {
+        using var surface = await OpenAsync(Cmd, "/q", "/k", "echo ready");
+        await WaitForTextAsync(surface, "ready");
+        Record(surface, "\x1b]9;9;C:\\Users\x07\x1b]9;9;C:\\Windows\x07\x1b[?1049h");
+        var directories = new List<string>();
+        var alternate = new List<bool>();
+        surface.Pane.CwdChanged += directories.Add;
+        surface.Pane.Terminal.BufferChanged += alternate.Add;
+
+        await MoveAsync(surface);
+
+        await WaitForAsync(() => alternate.Count > 0, "the screen in use");
+        Assert.Equal(["C:\\Windows"], directories);
+        Assert.Equal([true], alternate);
+    }
+
+    // the two tests below have no child: ConPTY paints its screen again after a resize
+
+    [Fact]
+    public async Task Output_from_before_a_resize_is_shown_as_it_was()
+    {
+        var oldPage = await webView.CreatePageAsync();
+        var history = new TerminalHistory();
+        var terminal = await webView.RunAsync(_ => oldPage.OpenTerminalAsync("resized"));
+        var rows = terminal.Rows;
+        await WriteAsync($"\x1b[{rows};1Hbottom-line\x1b[Htop-line");
+        await WaitForAsync(async () => (await ReadAsync()).Contains("bottom-line"), "the bottom line");
+        await webView.RunAsync(_ => terminal.SetFontSizeAsync(28));
+        await WaitForAsync(() => terminal.Rows < rows, "fewer rows");
+        await WriteAsync("\r\nafter-resize");
+        await WaitForAsync(async () => (await ReadAsync()).Contains("after-resize"), "the output after the resize");
+        var before = await ReadAsync();
+        Assert.DoesNotContain("bottom-line", before);
+        var newPage = await webView.CreatePageAsync();
+
+        await webView.RunAsync(async _ =>
+        {
+            await newPage.AdoptTerminalAsync(terminal, 28, theme: null, readlineMarker: false);
+            terminal.MoveTo(newPage);
+            terminal.Replay(history.Replay());
+        });
+
+        await WaitForAsync(async () => (await ReadAsync()).Contains("after-resize"), "the replay");
+        Assert.Equal(before, await ReadAsync());
+
+        Task<bool> WriteAsync(string output) => webView.RunAsync(_ =>
+        {
+            var bytes = Encoding.UTF8.GetBytes(output);
+            history.Append(bytes, terminal.Cols, terminal.Rows);
+            terminal.FeedOutput(bytes);
+            return Task.FromResult(true);
+        });
+        Task<string> ReadAsync() => webView.RunAsync(_ => terminal.ReadTextAsync(all: true, lines: null));
+    }
+
+    [Fact]
+    public async Task A_pane_already_laid_out_at_another_size_shows_the_output_once()
+    {
+        var page = await webView.CreatePageAsync();
+
+        var text = await webView.RunAsync(async _ =>
+        {
+            var terminal = await page.OpenTerminalAsync("laid-out");
+            terminal.Replay([new ReplaySegment(terminal.Cols - 7, terminal.Rows - 3, "only-once\r\n"u8.ToArray())]);
+            await Task.Delay(500);
+            return await terminal.ReadTextAsync(all: true, lines: null);
+        });
+
+        Assert.Equal(2, text.Split("only-once").Length);
+    }
+
+    [Fact]
+    public async Task A_paste_right_after_the_move_reaches_the_shell_once()
+    {
+        using var surface = await OpenAsync(Cmd, "/q", "/k", "echo ready");
+        await WaitForTextAsync(surface, "ready");
+        Record(surface, string.Concat(Enumerable.Repeat("\x1b[31mline\x1b[0m\r\n", 20_000)) + "\x1b[c");
+        var typed = new List<string>();
+        surface.Pane.Terminal.DataReceived += typed.Add;
+        var page = await webView.CreatePageAsync();
+
+        await webView.RunAsync(async _ =>
+        {
+            await surface.ReattachAsync(page, theme: null);
+            await surface.Pane.Terminal.PasteAsync("pasted-text");
+        });
+
+        await WaitForAsync(() => typed.Count > 0, "the paste");
+        Assert.Equal(["pasted-text"], typed);
+    }
+
+    private static void Record(XtermPaneSurface surface, string output) => surface.Pane.History.Append(
+        Encoding.UTF8.GetBytes(output), surface.Pane.Terminal.Cols, surface.Pane.Terminal.Rows);
 
     private async Task<XtermPaneSurface> OpenAsync(params string[] argv)
     {

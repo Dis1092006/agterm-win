@@ -4,12 +4,12 @@ namespace AgTerm.Xterm.Tests;
 
 public sealed class TerminalHistoryTests
 {
-    private static string Replay(TerminalHistory history) => Encoding.UTF8.GetString(history.Replay());
+    private static string Replay(TerminalHistory history) => string.Concat(history.Replay().Select(segment => Encoding.UTF8.GetString(segment.Output)));
 
     private static TerminalHistory Fed(int capacity, params string[] chunks)
     {
         var history = new TerminalHistory(capacity);
-        foreach (var chunk in chunks) history.Append(Encoding.UTF8.GetBytes(chunk));
+        foreach (var chunk in chunks) history.Append(Encoding.UTF8.GetBytes(chunk), 80, 24);
         return history;
     }
 
@@ -27,7 +27,7 @@ public sealed class TerminalHistoryTests
     {
         var history = new TerminalHistory(100);
         var buffer = "abc"u8.ToArray();
-        history.Append(buffer);
+        history.Append(buffer, 80, 24);
         buffer[0] = (byte)'z';
 
         Assert.Equal("abc", Replay(history));
@@ -60,8 +60,8 @@ public sealed class TerminalHistoryTests
     {
         var history = new TerminalHistory(3);
         var euro = "€"u8.ToArray();
-        history.Append(euro.AsSpan(0, 1));
-        history.Append([euro[1], euro[2], (byte)'x']);
+        history.Append(euro.AsSpan(0, 1), 80, 24);
+        history.Append([euro[1], euro[2], (byte)'x'], 80, 24);
 
         Assert.Equal("x", Replay(history));
     }
@@ -88,6 +88,48 @@ public sealed class TerminalHistoryTests
     [InlineData("\x1b[?1048h\x1b[?2026h\x1b[31mtext", "")]
     public void Modes_set_in_the_dropped_output_are_set_again_before_the_kept_output(string dropped, string prologue) =>
         Assert.Equal(prologue + "tail", Replay(Fed(4, dropped, "tail")));
+
+    [Fact]
+    public void A_program_that_only_pushes_keyboard_flags_does_not_grow_the_replay()
+    {
+        // xterm.js keeps the current flags and 16 saved ones per screen
+        var pushes = Enumerable.Range(1, 1000).Select(i => $"\x1b[>{i}u").ToArray();
+
+        Assert.Equal(string.Concat(pushes.TakeLast(17)) + "tail", Replay(Fed(4, [.. pushes, "tail"])));
+    }
+
+    [Fact]
+    public void Modes_the_renderer_does_not_know_are_not_kept()
+    {
+        var unknown = Enumerable.Range(3000, 1000).Select(i => $"\x1b[?{i}h\x1b[{i}h").ToArray();
+
+        Assert.Equal("\x1b[?2004htail", Replay(Fed(4, [.. unknown, "\x1b[?2004h", "tail"])));
+    }
+
+    [Fact]
+    public void Output_is_split_where_the_grid_changed()
+    {
+        var history = new TerminalHistory(100);
+        history.Append("a"u8, 80, 24);
+        history.Append("b"u8, 80, 24);
+        history.Append("c"u8, 80, 10);
+
+        Assert.Equal([(80, 24, "ab"), (80, 10, "c")], Segments(history));
+    }
+
+    [Fact]
+    public void The_first_kept_output_and_the_restored_modes_take_the_grid_of_that_output()
+    {
+        var history = new TerminalHistory(4);
+        history.Append("\x1b[?2004h"u8, 80, 24);
+        history.Append("ab"u8, 100, 30);
+        history.Append("cd"u8, 80, 10);
+
+        Assert.Equal([(100, 30, "\x1b[?2004hab"), (80, 10, "cd")], Segments(history));
+    }
+
+    private static IEnumerable<(int, int, string)> Segments(TerminalHistory history) =>
+        history.Replay().Select(segment => (segment.Cols, segment.Rows, Encoding.UTF8.GetString(segment.Output)));
 
     [Fact]
     public void The_order_of_the_last_changes_is_kept() =>

@@ -106,17 +106,22 @@ public sealed class XtermTerminal
             data = Convert.ToBase64String(chunk.Span),
         }));
 
-    /// <summary>Shows recorded output on a page that just opened this pane, at the grid the output was
-    /// written for. The page reports nothing it parses here: the replies to the program's queries,
-    /// its titles and its notifications were already delivered once.</summary>
-    internal void Replay(byte[] output) =>
+    /// <summary>Shows recorded output on a page that just opened this pane, each part at the grid
+    /// it was written for. The page repeats no reply to the program's queries and no notification; it reports
+    /// the last title and directory and the screen in use, which may have changed while no page was alive.</summary>
+    internal void Replay(IReadOnlyList<ReplaySegment> segments) =>
         _page.PostJson(JsonSerializer.Serialize(new
         {
             type = "replay",
             paneId = PaneId,
             cols = Cols,
             rows = Rows,
-            data = Convert.ToBase64String(output),
+            segments = segments.Select(segment => new
+            {
+                cols = segment.Cols,
+                rows = segment.Rows,
+                data = Convert.ToBase64String(segment.Output),
+            }),
         }));
 
     public void SetFontSize(double px) =>

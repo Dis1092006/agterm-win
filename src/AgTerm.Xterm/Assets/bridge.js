@@ -2,7 +2,7 @@
 // paneId (see XtermPage.cs, the C# half). Protocol:
 //   host → page  (PostWebMessageAsJson):  {type:'output', paneId, data:<base64 VT bytes>}
 //                                         {type:'options', paneId, fontSize?}
-//                                         {type:'replay', paneId, cols, rows, data} recorded output, parsed silently
+//                                         {type:'replay', paneId, cols, rows, segments:[{cols, rows, data}]} recorded output
 //   page → host  (chrome.webview.postMessage): {type:'ready'}                    page boot, once
 //                                              {type:'data', paneId, data}       user keystrokes
 //                                              {type:'binary', paneId, data}
@@ -3828,11 +3828,12 @@ function openPane(paneId, opts) {
     rewrittenKeys: new Map(),
     // modifyOtherKeys level the program set with CSI > 4 ; level m (0 = off)
     modifyOtherKeys: 0,
-    // true while recorded output is parsed again: the host already got everything it reports
-    replaying: false,
+    // while recorded output is parsed again: the last report of each type, instead of sending them all
+    replayReports: null,
   };
   const postLive = (message) => {
-    if (!pane.replaying) post(message);
+    if (pane.replayReports) pane.replayReports[message.type] = message;
+    else post(message);
   };
   panes.set(paneId, pane);
   installTerminalLinks(paneId, pane);
@@ -4410,15 +4411,28 @@ function fitAndReport(paneId) {
   return { cols: pane.term.cols, rows: pane.term.rows };
 }
 
-// Output is only right at the grid it was written for, so the pane takes that grid first. A layout can
-// reach the page before the replay and fit the pane, hence the fit at the end.
+// Each part is only right at the grid it was written for. All of it is parsed before this returns, so no
+// user input falls into the silent phase. A write callback must not resize: resize flushes the write
+// buffer from its start and would parse the running chunk again. A layout can reach the page before the
+// replay and fit the pane, hence the fit at the end.
 function replayOutput(paneId, pane, msg) {
-  pane.replaying = true;
-  if (msg.cols > 0 && msg.rows > 0) pane.term.resize(msg.cols, msg.rows);
-  pane.term.write(b64ToBytes(msg.data), () => {
-    pane.replaying = false;
-    if (getVisiblePaneIds().includes(paneId)) fitAndReport(paneId);
-  });
+  const { term } = pane;
+  const last = {};
+  pane.replayReports = last;
+  try {
+    for (const { cols, rows, data } of msg.segments) {
+      term.resize(cols, rows);
+      term.write(b64ToBytes(data));
+      term._core._writeBuffer.flushSync();
+    }
+  } finally {
+    pane.replayReports = null;
+  }
+  if (last.title) post(last.title);
+  if (last.cwd) post(last.cwd);
+  post({ type: "bufferChanged", paneId, alternate: term.buffer.active.type === "alternate" });
+  term.resize(msg.cols, msg.rows);
+  if (getVisiblePaneIds().includes(paneId)) fitAndReport(paneId);
 }
 
 function fitAndReportPaneIds(paneIds) {

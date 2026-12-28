@@ -12,8 +12,13 @@ internal sealed class TerminalModeTracker
     private const int MaxParameterLength = 256;
     private const byte Esc = 0x1b;
 
-    // 1048 only saves the cursor; 2026 holds the screen back until its end, which may be in the kept output
-    private static readonly HashSet<int> UntrackedPrivateModes = [1048, 2026];
+    // the modes xterm.js knows, so that a program that sets any number of others does not grow the list; without
+    // 1048, which only saves the cursor, and 2026, which holds the screen back until its end, maybe in the kept output
+    private static readonly HashSet<int> TrackedPrivateModes =
+        [1, 6, 7, 9, 12, 25, 45, 66, 1000, 1002, 1003, 1004, 1006, 1016, 2004, 2031, 9001];
+    private static readonly HashSet<int> TrackedModes = [4, 20];
+    // xterm.js holds the current flags and 16 saved ones, and drops the oldest
+    private const int MaxKeyboardLevels = 17;
     private static readonly HashSet<int> AlternateScreenModes = [47, 1047, 1049];
 
     private enum State { Ground, Escape, EscapeIntermediate, Csi, String, StringEscape }
@@ -140,7 +145,7 @@ internal sealed class TerminalModeTracker
                 foreach (var mode in Numbers(parameters[1..])) SetPrivateMode(mode, final);
                 break;
             case 'h' or 'l':
-                foreach (var mode in Numbers(parameters)) Set($"{mode}", $"\x1b[{mode}{final}");
+                foreach (var mode in Numbers(parameters).Where(TrackedModes.Contains)) Set($"{mode}", $"\x1b[{mode}{final}");
                 break;
             case 'q' when parameters.EndsWith(' '):
                 Set("cursor", $"\x1b[{parameters}q");
@@ -159,13 +164,12 @@ internal sealed class TerminalModeTracker
 
     private void SetPrivateMode(int mode, char final)
     {
-        if (UntrackedPrivateModes.Contains(mode)) return;
         if (AlternateScreenModes.Contains(mode))
         {
             AlternateScreen = final == 'h';
             return;
         }
-        Set($"?{mode}", $"\x1b[?{mode}{final}");
+        if (TrackedPrivateModes.Contains(mode)) Set($"?{mode}", $"\x1b[?{mode}{final}");
     }
 
     private void SetModifyOtherKeys(int[] numbers)
@@ -184,6 +188,7 @@ internal sealed class TerminalModeTracker
         {
             case '>':
                 stack.Add(first);
+                if (stack.Count > MaxKeyboardLevels) stack.RemoveAt(0);
                 break;
             case '<':
                 var count = Math.Min(Math.Max(first, 1), stack.Count);

@@ -1,6 +1,10 @@
+using System.Buffers;
 using System.Text;
 
 namespace AgTerm.Xterm;
+
+/// <summary>Output written while the terminal had one size.</summary>
+internal sealed record ReplaySegment(int Cols, int Rows, byte[] Output);
 
 /// <summary>
 /// The latest output of a pane, kept on the host side so that a new terminal page can show it after
@@ -15,12 +19,13 @@ internal sealed class TerminalHistory(int capacity = TerminalHistory.DefaultCapa
     public const int DefaultCapacity = 512 * 1024;
 
     private readonly Lock _gate = new();
-    private readonly Queue<byte[]> _chunks = new();
+    private readonly Queue<ReplaySegment> _chunks = new();
     private readonly TerminalModeTracker _dropped = new();
     private readonly TerminalModeTracker _latest = new();
     private int _headOffset;
     private int _length;
     private bool _trimmed;
+    private (int Cols, int Rows) _lastGrid;
 
     /// <summary>Whether output was dropped, so a replay may miss parts painted long ago.</summary>
     public bool IsTrimmed
@@ -33,35 +38,43 @@ internal sealed class TerminalHistory(int capacity = TerminalHistory.DefaultCapa
         get { lock (_gate) return _latest.AlternateScreen; }
     }
 
-    public void Append(ReadOnlySpan<byte> bytes)
+    public void Append(ReadOnlySpan<byte> bytes, int cols, int rows)
     {
         if (bytes.IsEmpty) return;
         lock (_gate)
         {
+            _lastGrid = (cols, rows);
             _latest.Feed(bytes);
-            _chunks.Enqueue(bytes.ToArray());
+            _chunks.Enqueue(new ReplaySegment(cols, rows, bytes.ToArray()));
             _length += bytes.Length;
             DropOldest();
         }
     }
 
-    /// <summary>The modes of the dropped output, then the kept output.</summary>
-    public byte[] Replay()
+    /// <summary>The modes of the dropped output, then the kept output, split where the grid changed:
+    /// wrapping and cursor movement are only right at the grid the output was written for.</summary>
+    public IReadOnlyList<ReplaySegment> Replay()
     {
         lock (_gate)
         {
-            var prologue = Encoding.ASCII.GetBytes(_dropped.Prologue());
-            var replay = new byte[prologue.Length + _length];
-            prologue.CopyTo(replay, 0);
-            var position = prologue.Length;
+            var segments = new List<ReplaySegment>();
+            var output = new ArrayBufferWriter<byte>();
+            output.Write(Encoding.ASCII.GetBytes(_dropped.Prologue()));
+            var (cols, rows) = _chunks.TryPeek(out var first) ? (first.Cols, first.Rows) : _lastGrid;
             var offset = _headOffset;
             foreach (var chunk in _chunks)
             {
-                chunk.AsSpan(offset).CopyTo(replay.AsSpan(position));
-                position += chunk.Length - offset;
+                if ((chunk.Cols, chunk.Rows) != (cols, rows))
+                {
+                    segments.Add(new ReplaySegment(cols, rows, output.WrittenSpan.ToArray()));
+                    output.ResetWrittenCount();
+                    (cols, rows) = (chunk.Cols, chunk.Rows);
+                }
+                output.Write(chunk.Output.AsSpan(offset));
                 offset = 0;
             }
-            return replay;
+            if (output.WrittenCount > 0) segments.Add(new ReplaySegment(cols, rows, output.WrittenSpan.ToArray()));
+            return segments;
         }
     }
 
@@ -72,7 +85,7 @@ internal sealed class TerminalHistory(int capacity = TerminalHistory.DefaultCapa
         if (!_trimmed) return;
         while (_length > 0 && (_length > capacity || !StartsCleanly()))
         {
-            var head = _chunks.Peek();
+            var head = _chunks.Peek().Output;
             _dropped.Feed(head.AsSpan(_headOffset, 1));
             _headOffset++;
             _length--;
@@ -82,7 +95,7 @@ internal sealed class TerminalHistory(int capacity = TerminalHistory.DefaultCapa
         }
     }
 
-    private bool StartsCleanly() => _dropped.BetweenSequences && !IsUtf8Continuation(_chunks.Peek()[_headOffset]);
+    private bool StartsCleanly() => _dropped.BetweenSequences && !IsUtf8Continuation(_chunks.Peek().Output[_headOffset]);
 
     private static bool IsUtf8Continuation(byte value) => (value & 0xC0) == 0x80;
 }
