@@ -1,10 +1,12 @@
+using System.Text.RegularExpressions;
+
 namespace AgTerm.Core.Input;
 
 /// <summary>
 /// The keys the user typed into one pane, as far as the pty received them.
 /// Not thread-safe: the pane calls it under its input gate.
 /// </summary>
-public sealed class TypingJournal
+public sealed partial class TypingJournal
 {
     public const int Cap = 1000;
 
@@ -36,7 +38,7 @@ public sealed class TypingJournal
     /// <summary>A chunk written to the pty from the keyboard.</summary>
     public void Data(string data)
     {
-        if (data is FocusInReport or FocusOutReport)
+        if (data is FocusInReport or FocusOutReport || IsPointerMove(data))
         {
             return;
         }
@@ -108,6 +110,31 @@ public sealed class TypingJournal
             items.RemoveRange(0, items.Count - Cap);
         }
     }
+
+    /// <summary>A mouse report of a pointer that moved with no button held (SGR or the default encoding). Claude Code
+    /// with "tui": "fullscreen" asks for any-motion tracking, and such a move neither types nor moves the caret.</summary>
+    private static bool IsPointerMove(string data)
+    {
+        int button;
+        if (SgrMouseReport().Match(data) is { Success: true } sgr)
+        {
+            if (!int.TryParse(sgr.Groups[1].ValueSpan, out button)) return false;
+        }
+        else if (data.Length == 6 && data.StartsWith("\u001b[M", StringComparison.Ordinal))
+        {
+            button = data[3] - 32;
+        }
+        else
+        {
+            return false;
+        }
+
+        // bit 32 is motion, low bits 3 are "no button", bit 64 and up are the wheel and extra buttons
+        return button is >= 0 and < 64 && (button & 32) != 0 && (button & 3) == 3;
+    }
+
+    [GeneratedRegex(@"^\u001b\[<(\d{1,4});\d{1,5};\d{1,5}M\z", RegexOptions.CultureInvariant)]
+    private static partial Regex SgrMouseReport();
 
     private sealed record PendingKey(string Code, bool Shift, char? Character, bool IsBackspace);
 }
