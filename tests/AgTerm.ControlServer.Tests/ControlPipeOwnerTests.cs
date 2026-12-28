@@ -1,3 +1,4 @@
+using System.IO.Pipes;
 using System.Runtime.Versioning;
 using System.Security.Principal;
 using AgTerm.Core.Protocol;
@@ -18,22 +19,36 @@ public class ControlPipeOwnerTests
     private static string TestPipeName() => "agterm-test-" + Guid.NewGuid().ToString("N");
 
     [Fact]
-    public void A_pipe_owned_by_another_account_is_refused_before_the_request_is_written()
+    public async Task A_pipe_owned_by_another_account_is_refused_before_the_request_is_written()
     {
-        var received = 0;
-        using var server = new ControlPipeServer(TestPipeName(), _ =>
+        var name = TestPipeName();
+        await using var server = new NamedPipeServerStream(name, PipeDirection.InOut, maxNumberOfServerInstances: 1,
+            PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        // read while the client runs: the pipe has no buffer, so a write would block until it is read.
+        var received = Task.Run(async () =>
         {
-            Interlocked.Increment(ref received);
-            return Task.FromResult<ControlResponse?>(new ControlResponse { Ok = true });
+            await server.WaitForConnectionAsync();
+            return await ReadUntilClosed(server);
         });
-        server.Start();
-        var client = new ControlPipeClient(server.PipeName, ownerOf: _ => LocalSystem);
+        var client = new ControlPipeClient(name, ownerOf: _ => LocalSystem);
 
-        var error = Assert.Throws<PipeClientException>(() => client.Send(new ControlRequest { Cmd = WireCommand.Tree }));
+        var error = await Task.Run(() => Assert.Throws<PipeClientException>(
+            () => client.Send(new ControlRequest { Cmd = WireCommand.Tree })));
 
-        Assert.Equal($"connect({server.PipeName}) failed: the pipe is not owned by the current user", error.Message);
+        Assert.Equal($"connect({name}) failed: the pipe is not owned by the current user", error.Message);
         Assert.Equal(PipeConnectFailure.Other, error.ConnectFailure);
-        Assert.Equal(0, Volatile.Read(ref received));
+        Assert.Equal(0, await received);
+    }
+
+    /// <summary>Every byte the client wrote before it closed its end.</summary>
+    private static async Task<int> ReadUntilClosed(NamedPipeServerStream server)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var buffer = new byte[4096];
+        var total = 0;
+        int read;
+        while ((read = await server.ReadAsync(buffer, timeout.Token)) > 0) total += read;
+        return total;
     }
 
     [Fact]
@@ -50,8 +65,8 @@ public class ControlPipeOwnerTests
         Assert.Equal(identity.Owner, seen);
     }
 
-    // An elevated process owns what it creates as Administrators, a normal one as the user. Both are
-    // the same person, so agtermctl accepts either, whichever side is elevated.
+    // An elevated process owns what it creates as Administrators, a normal one as the user. A normal
+    // agtermctl accepts only the user; an elevated one also accepts a normal app's user-owned pipe.
     [Fact]
     public void Trusted_owners_are_the_token_user_and_the_token_default_owner()
     {
