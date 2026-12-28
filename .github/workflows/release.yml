@@ -12,6 +12,7 @@ on:
       - 'tools/get-release-version.ps1'
       - 'tools/check-app-starts.ps1'
       - 'tools/check-runtime-notices.ps1'
+      - 'tools/check-release-zip.ps1'
       - 'licenses/**'
       - 'THIRD-PARTY-NOTICES.md'
       - 'MICROSOFT-TERMS.txt'
@@ -99,6 +100,10 @@ jobs:
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path "$env:RUNNER_TEMP\agterm-win" -DestinationPath "agterm-win-${{ steps.version.outputs.version }}-${{ matrix.arch }}.zip"
+
+      - name: Check the zip
+        shell: pwsh
+        run: ./tools/check-release-zip.ps1 -Zip "agterm-win-${{ steps.version.outputs.version }}-${{ matrix.arch }}.zip" -Arch "${{ matrix.arch }}"
 
       - uses: actions/upload-artifact@v7
         with:
