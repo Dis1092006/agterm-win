@@ -1,5 +1,6 @@
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using AgTerm.Core.Protocol;
@@ -55,10 +56,18 @@ public sealed class ControlPipeClient
 
     private readonly string _pipeName;
     private readonly int _connectTimeoutMs;
+    private readonly Func<PipeStream, SecurityIdentifier?>? _ownerOf;
 
     public ControlPipeClient(string pipeName, int connectTimeoutMs = 5000)
+        : this(pipeName, OperatingSystem.IsWindows() ? ControlPipeOwner.Read : null, connectTimeoutMs)
+    {
+    }
+
+    /// <summary>Tests pass <paramref name="ownerOf"/> to stand in for a pipe that another account owns.</summary>
+    internal ControlPipeClient(string pipeName, Func<PipeStream, SecurityIdentifier?>? ownerOf, int connectTimeoutMs = 5000)
     {
         _pipeName = pipeName;
+        _ownerOf = ownerOf;
         _connectTimeoutMs = connectTimeoutMs;
     }
 
@@ -108,7 +117,6 @@ public sealed class ControlPipeClient
         try
         {
             pipe.Connect(_connectTimeoutMs);
-            return pipe;
         }
         catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException)
         {
@@ -116,6 +124,26 @@ public sealed class ControlPipeClient
             var failure = e is TimeoutException ? ProbeTimedOutPipe(_pipeName) : PipeConnectFailure.Other;
             throw new PipeClientException($"connect({_pipeName}) failed: {e.Message} — {Hint(failure)}", failure);
         }
+        RefuseForeignOwner(pipe);
+        return pipe;
+    }
+
+    private void RefuseForeignOwner(NamedPipeClientStream pipe)
+    {
+        if (_ownerOf is null || !OperatingSystem.IsWindows()) return;
+        SecurityIdentifier? owner;
+        try
+        {
+            owner = _ownerOf(pipe);
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException or InvalidOperationException)
+        {
+            owner = null;
+        }
+        if (ControlPipeOwner.IsTrustedForCurrentToken(owner)) return;
+        pipe.Dispose();
+        throw new PipeClientException($"connect({_pipeName}) failed: the pipe is not owned by the current user",
+            PipeConnectFailure.Other);
     }
 
     /// <summary>The sentence after a failed connect, worded as upstream's (#633). Only a pipe seen
