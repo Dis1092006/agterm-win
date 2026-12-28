@@ -30,7 +30,7 @@ public sealed class LiveReloadTests : IDisposable
             session.ScratchSurface = scratch;
         });
 
-        await host.ReloadSurfacesAsync(AttachAsync);
+        await ReloadAsync(host);
 
         var slots = await host.StoreCoordinator.ReadAsync(store =>
         {
@@ -57,7 +57,7 @@ public sealed class LiveReloadTests : IDisposable
             session.ScratchSurface = scratch;
         });
 
-        await host.ReloadSurfacesAsync(AttachAsync);
+        await ReloadAsync(host);
 
         Assert.Contains(_attached, entry => entry.Token == "scratch");
         Assert.Equal(0, scratch.TeardownCount);
@@ -81,7 +81,7 @@ public sealed class LiveReloadTests : IDisposable
             session.OverlaySurface = overlay;
         });
 
-        await host.ReloadSurfacesAsync(AttachAsync);
+        await ReloadAsync(host);
 
         Assert.True(await host.StoreCoordinator.ReadAsync(store => store.SessionWithId(id)!.OverlayActive));
         Assert.Equal(["main", "overlay"], _attached.Select(entry => entry.Token));
@@ -101,7 +101,7 @@ public sealed class LiveReloadTests : IDisposable
         await SeedAsync(host, first, session => session.Surface = new LivingSurface("first"));
         await SeedAsync(host, second, session => session.Surface = new LivingSurface("second"));
 
-        await host.ReloadSurfacesAsync(AttachAsync);
+        await ReloadAsync(host);
 
         Assert.Equal(["second", "first"], _attached.Select(entry => entry.Token));
     }
@@ -114,7 +114,7 @@ public sealed class LiveReloadTests : IDisposable
         await SeedAsync(host, id, session => session.Surface = new LivingSurface("main"));
         await host.StoreCoordinator.MutateAsync(store => store.WorkspaceForSession(id)!.ThemeName = "Dracula");
 
-        await host.ReloadSurfacesAsync(AttachAsync);
+        await ReloadAsync(host);
 
         Assert.Equal([("main", "Dracula")], _attached);
     }
@@ -133,7 +133,7 @@ public sealed class LiveReloadTests : IDisposable
             Args = new ControlArgs { Body = "hi", Recipients = [MessageAddress.Canonical(id, pane)] },
         }));
 
-        await host.ReloadSurfacesAsync(AttachAsync);
+        await ReloadAsync(host);
 
         Assert.Equal(1, MessageBus.Shared.Pending(pane));
     }
@@ -179,7 +179,7 @@ public sealed class LiveReloadTests : IDisposable
             session.Surface = new LivingSurface("ended") { CanReattach = false };
         });
 
-        await host.ReloadSurfacesAsync(AttachAsync);
+        await ReloadAsync(host);
 
         var request = Assert.Single(_requests, request => request.Kind == LiveSurfaceKind.Main);
         Assert.Equal("test-shell.exe", request.Options.Argv[0]);
@@ -197,9 +197,8 @@ public sealed class LiveReloadTests : IDisposable
             session.InitialCommand = "copilot -i brief";
             session.Surface = null;
         });
-        lock (_requests) _requests.Clear();
 
-        await host.ReloadSurfacesAsync(AttachAsync);
+        await ReloadAsync(host);
 
         var request = Assert.Single(_requests, request => request.Kind == LiveSurfaceKind.Main);
         Assert.Equal(["copilot", "-i", "brief"], request.Options.Argv);
@@ -220,7 +219,7 @@ public sealed class LiveReloadTests : IDisposable
             session.SplitSurface = new LivingSurface("ended") { CanReattach = false };
         });
 
-        await host.ReloadSurfacesAsync(AttachAsync);
+        await ReloadAsync(host);
 
         var request = Assert.Single(_requests);
         Assert.Equal(LiveSurfaceKind.Split, request.Kind);
@@ -238,9 +237,32 @@ public sealed class LiveReloadTests : IDisposable
     private static Task<Guid> SelectedAsync(LiveControlHost host) =>
         host.StoreCoordinator.ReadAsync(store => store.SelectedSessionId!.Value);
 
+    /// <summary>Reloads and waits for the panes it opens: the host only reserves their slots before it
+    /// returns.</summary>
+    private async Task ReloadAsync(LiveControlHost host)
+    {
+        await host.ReloadSurfacesAsync(AttachAsync);
+        await OpenedAsync(host);
+    }
+
+    private static async Task OpenedAsync(LiveControlHost host)
+    {
+        var pending = await host.StoreCoordinator.ReadAsync(store => store.Workspaces
+            .SelectMany(workspace => workspace.Sessions)
+            .SelectMany(session => new[]
+            {
+                session.Surface, session.SplitSurface, session.ScratchSurface, session.OverlaySurface,
+            })
+            .OfType<PendingTerminalSurface>()
+            .Select(surface => surface.Ready)
+            .ToArray());
+        await Task.WhenAll(pending).WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
     /// <summary>Puts surfaces into the slots directly and forgets what the host opened before.</summary>
     private async Task SeedAsync(LiveControlHost host, Guid id, Action<Session> seed)
     {
+        await OpenedAsync(host);
         await host.StoreCoordinator.ReadAsync(store =>
         {
             seed(store.SessionWithId(id)!);
