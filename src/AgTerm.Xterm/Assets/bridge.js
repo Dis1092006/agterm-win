@@ -331,6 +331,7 @@ const DEFAULT_RENDERER_SETTINGS = Object.freeze({
   backgroundOpacity: 1,
   backgroundBlur: 0,
   cursorBlink: true,
+  cursorBlinkProgramControlled: true,
   cursorStyle: "block",
   scrollSensitivity: 3,
   scrollback: 10000,
@@ -1491,6 +1492,10 @@ function normalizeRendererSettings(payload, fallback) {
       100,
     ),
     cursorBlink: normalizeBoolean(source.cursorBlink, fallback.cursorBlink),
+    cursorBlinkProgramControlled: normalizeBoolean(
+      source.cursorBlinkProgramControlled,
+      fallback.cursorBlinkProgramControlled,
+    ),
     cursorStyle: normalizeCursorStyle(source.cursorStyle, fallback.cursorStyle),
     scrollSensitivity: normalizeFiniteNumber(
       source.scrollSensitivity,
@@ -1692,6 +1697,8 @@ function buildTerminalOptions(settings, fontSizeOverride) {
     scrollback: settings.scrollback,
     screenReaderMode: settings.screenReaderMode,
     theme: buildTheme(settings),
+    // xterm.js ignores DEC mode 12 without this; an explicit blink setting keeps it ignored
+    quirks: { allowSetCursorBlink: settings.cursorBlinkProgramControlled },
     // Ghostty reports these on macOS; on Windows they are the engine's, and an app that never
     // asks for them still gets the legacy encoding. Without the kitty protocol Enter and
     // Shift+Enter are both CR, so Claude Code cannot bind newline-without-submit.
@@ -1739,6 +1746,13 @@ function colorsForPane(paneId) {
   return paneSettings(id ? panes.get(id) : null, rendererSettings);
 }
 
+function cursorBlinkSettingOf(settings) {
+  return {
+    blink: settings.cursorBlink,
+    programControlled: settings.cursorBlinkProgramControlled,
+  };
+}
+
 function applyRendererSettingsToPane(pane, settings, fontSizeOverride) {
   const effective = paneSettings(pane, settings);
   const opts = buildTerminalOptions(effective, fontSizeOverride);
@@ -1753,7 +1767,15 @@ function applyRendererSettingsToPane(pane, settings, fontSizeOverride) {
   if (pane.el.classList.contains("overlay-layer-pane"))
     pane.el.style.background = opts.theme.background;
   pane.term.options.allowTransparency = true;
-  pane.term.options.cursorBlink = opts.cursorBlink;
+  // a program's DEC mode 12 writes the same option, so only a changed setting overwrites it
+  if (
+    pane.cursorBlinkSetting?.blink !== effective.cursorBlink ||
+    pane.cursorBlinkSetting.programControlled !== effective.cursorBlinkProgramControlled
+  ) {
+    pane.cursorBlinkSetting = cursorBlinkSettingOf(effective);
+    pane.term.options.quirks = opts.quirks;
+    pane.term.options.cursorBlink = opts.cursorBlink;
+  }
   pane.term.options.cursorStyle = opts.cursorStyle;
   pane.term.options.fontFamily = opts.fontFamily;
   pane.term.options.fontSize = opts.fontSize;
@@ -3786,6 +3808,7 @@ function openPane(paneId, opts) {
     searchAddon,
     serializeAddon,
     sessionFontSize: term.options.fontSize,
+    cursorBlinkSetting: cursorBlinkSettingOf(rendererSettings),
     overlayBackgroundColor: null,
     themeOverride,
     // the session background (agterm.applyPaneBackgrounds) and the layer that draws it

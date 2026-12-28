@@ -137,20 +137,28 @@ public class RendererSettingsSnapshotTests
         Assert.Equal(expected, s.BackgroundBlur);
     }
 
-    // ── Cursor (fixed behavior — no AppSettings fields) ──────────────────────
+    // ── Cursor ───────────────────────────────────────────────────────────────
 
-    [Fact]
-    public void CursorBlink_is_always_true()
+    [Theory]
+    [InlineData(null, true, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    public void Only_an_unset_cursor_blink_leaves_it_to_the_program(bool? setting, bool blinks, bool programControlled)
     {
-        var s = RendererSettingsSnapshot.From(new AppSettings());
-        Assert.True(s.CursorBlink);
+        var s = RendererSettingsSnapshot.From(new AppSettings { CursorBlink = setting });
+        Assert.Equal(blinks, s.CursorBlink);
+        Assert.Equal(programControlled, s.CursorBlinkProgramControlled);
     }
 
-    [Fact]
-    public void CursorStyle_is_always_block()
+    [Theory]
+    [InlineData(null, "block")]
+    [InlineData("underline", "underline")]
+    [InlineData("bar", "bar")]
+    [InlineData("block_hollow", "block")]
+    public void CursorStyle_is_the_known_setting_or_block(string? setting, string expected)
     {
-        var s = RendererSettingsSnapshot.From(new AppSettings());
-        Assert.Equal("block", s.CursorStyle);
+        var s = RendererSettingsSnapshot.From(new AppSettings { CursorStyle = setting });
+        Assert.Equal(expected, s.CursorStyle);
     }
 
     // ── ScrollSensitivity (MouseScrollMultiplier) ─────────────────────────────
