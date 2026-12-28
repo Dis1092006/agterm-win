@@ -18,7 +18,8 @@ public static class InstallerActions
         SkillInstaller.Run(home, SkillBundle.Files, new PhysicalSkillFileSystem(),
             Environment.GetEnvironmentVariable("COPILOT_HOME"));
 
-    public static InstallOutcome InstallAgentStatusHooks(string home, string? processPath)
+    public static InstallOutcome InstallAgentStatusHooks(string home, string? processPath,
+        Func<string?>? openCodeVersion = null)
     {
         var directory = Path.GetDirectoryName(processPath);
         if (string.IsNullOrWhiteSpace(directory))
@@ -29,8 +30,9 @@ public static class InstallerActions
         try
         {
             return AgentHooksInstaller.Run(home, AgentStatusBundle.Read(AgentHooksInstaller.WrapperName),
-                AgentStatusBundle.Read(AgentHooksInstaller.PiName), tool,
+                AgentStatusBundle.Read(AgentHooksInstaller.PiName), AgentStatusBundle.Read(AgentHooksInstaller.OpenCodeName), tool,
                 AgentStatusBundle.Read(AgentHooksInstaller.CopilotLifecycleName),
+                openCodeVersion ?? (() => OpenCodeVersionProbe.Run()),
                 Environment.GetEnvironmentVariable("COPILOT_HOME"));
         }
         catch (IOException ex)

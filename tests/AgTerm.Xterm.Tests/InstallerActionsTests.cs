@@ -108,6 +108,19 @@ public sealed class InstallerActionsTests : IDisposable
     }
 
     [Fact]
+    public void The_agent_status_installer_embeds_the_OpenCode_plugin()
+    {
+        File.WriteAllText(Path.Join(_root, CliInstall.ToolFileName), "");
+        Directory.CreateDirectory(Path.Join(_root, ".config", "opencode"));
+
+        var outcome = InstallerActions.InstallAgentStatusHooks(_root, Path.Join(_root, "agterm-win.exe"), () => "1.20.3");
+
+        Assert.False(outcome.IsWarning, outcome.Message);
+        Assert.Contains("export const AgtermStatusPlugin", File.ReadAllText(
+            Path.Join(_root, ".config", "opencode", "plugins", AgentHooksInstaller.OpenCodeName)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void BothCopilotInstallersUseCopilotHomeInsteadOfTheDefaultDirectory()
     {
         var copilotHome = Path.Join(_root, "custom copilot");

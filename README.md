@@ -22,7 +22,7 @@ The first start shows a welcome dialog that offers the three installers below. T
 
 - Install Command Line Tool: adds `agtermctl` to your user PATH. New panes in agterm-win and shells started from the Start menu see it. A shell started from one that was already open keeps the old PATH.
 - Install Agent Skill: lets Claude Code, Codex and Copilot CLI drive the terminal (see [Agent skill](#agent-skill)).
-- Install Agent Status Hooks: the sidebar shows when Claude Code, Copilot CLI or Pi is working, waiting or done.
+- Install Agent Status Hooks: the sidebar shows when Claude Code, Copilot CLI, Pi or OpenCode 1.x is working, waiting or done.
 
 To get agent sessions back after a restart, open Settings > General and turn on "Restore running commands on restart" and "Resume agent sessions after restart". The hint under the second setting shows which agents got the hooks and which ones will not resume. Agents with the hooks that start after that come back with the same session. For an agent you set up later, turn the setting off and on again, or restart agterm-win. [Agent sessions after a restart](#agent-sessions-after-a-restart) has the details for Codex.
 
