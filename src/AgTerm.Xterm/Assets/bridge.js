@@ -10,6 +10,7 @@
 //                                              {type:'resize', paneId, cols, rows}
 //                                              {type:'title', paneId, title}     OSC 0/1/2
 //                                              {type:'cwd', paneId, uri}         OSC 7 / OSC 9;9
+//                                              {type:'replayedCwds', paneId, uris}  every directory report of a replay, the last one last
 //                                              {type:'chord', paneId, generation, ctrl, alt, shift, key}
 //                                              {type:'customHotkey', paneId, generation, customCommandId, ctrl, alt, shift, key}
 //                                              {type:'builtinSequence', paneId, generation, action} a finished leader sequence
@@ -3828,12 +3829,17 @@ function openPane(paneId, opts) {
     rewrittenKeys: new Map(),
     // modifyOtherKeys level the program set with CSI > 4 ; level m (0 = off)
     modifyOtherKeys: 0,
-    // while recorded output is parsed again: the last report of each type, instead of sending them all
+    // {title, uris} while recorded output is parsed again: what to report after it, instead of every report
     replayReports: null,
   };
   const postLive = (message) => {
-    if (pane.replayReports) pane.replayReports[message.type] = message;
-    else post(message);
+    if (!pane.replayReports) post(message);
+    else if (message.type === "title") pane.replayReports.title = message.title;
+    else if (message.type === "cwd") {
+      // the host decides which report names a local directory, so it gets all of them, the last one last
+      pane.replayReports.uris.delete(message.uri);
+      pane.replayReports.uris.add(message.uri);
+    }
   };
   panes.set(paneId, pane);
   installTerminalLinks(paneId, pane);
@@ -4417,8 +4423,8 @@ function fitAndReport(paneId) {
 // replay and fit the pane, hence the fit at the end.
 function replayOutput(paneId, pane, msg) {
   const { term } = pane;
-  const last = {};
-  pane.replayReports = last;
+  const reports = { title: null, uris: new Set() };
+  pane.replayReports = reports;
   try {
     for (const { cols, rows, data } of msg.segments) {
       term.resize(cols, rows);
@@ -4428,8 +4434,8 @@ function replayOutput(paneId, pane, msg) {
   } finally {
     pane.replayReports = null;
   }
-  if (last.title) post(last.title);
-  if (last.cwd) post(last.cwd);
+  if (reports.title !== null) post({ type: "title", paneId, title: reports.title });
+  if (reports.uris.size > 0) post({ type: "replayedCwds", paneId, uris: [...reports.uris] });
   post({ type: "bufferChanged", paneId, alternate: term.buffer.active.type === "alternate" });
   term.resize(msg.cols, msg.rows);
   if (getVisiblePaneIds().includes(paneId)) fitAndReport(paneId);

@@ -105,7 +105,7 @@ public sealed class TerminalPaneReattachTests(WebView2Fixture webView)
     {
         using var surface = await OpenAsync(Cmd, "/q", "/k", "echo ready");
         await WaitForTextAsync(surface, "ready");
-        Record(surface, "\x1b]9;9;C:\\Users\x07\x1b]9;9;C:\\Windows\x07\x1b[?1049h");
+        Record(surface, "\x1b]9;9;C:\\Users\x07\x1b]9;9;C:\\Windows\x07\x1b]7;file://remote-host/home/user\x07\x1b[?1049h");
         var directories = new List<string>();
         var alternate = new List<bool>();
         surface.Pane.CwdChanged += directories.Add;
@@ -165,8 +165,11 @@ public sealed class TerminalPaneReattachTests(WebView2Fixture webView)
         var text = await webView.RunAsync(async _ =>
         {
             var terminal = await page.OpenTerminalAsync("laid-out");
+            var fitted = new TaskCompletionSource();
+            // the replay reports the screen in use and then fits; an earlier size report is from the first layout
+            terminal.BufferChanged += _ => terminal.Resized += (_, _) => fitted.TrySetResult();
             terminal.Replay([new ReplaySegment(terminal.Cols - 7, terminal.Rows - 3, "only-once\r\n"u8.ToArray())]);
-            await Task.Delay(500);
+            await fitted.Task.WaitAsync(TimeSpan.FromSeconds(20));
             return await terminal.ReadTextAsync(all: true, lines: null);
         });
 

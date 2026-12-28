@@ -891,6 +891,7 @@ internal sealed record BridgeMessage
     [JsonPropertyName("rows")] public int? Rows { get; init; }
     [JsonPropertyName("title")] public string? Title { get; init; }
     [JsonPropertyName("uri")] public string? Uri { get; init; }
+    [JsonPropertyName("uris")] public IReadOnlyList<string>? Uris { get; init; }
     [JsonPropertyName("url")] public string? Url { get; init; }
     [JsonPropertyName("allowPathFallback")] public bool? AllowPathFallback { get; init; }
     [JsonPropertyName("browser")] public bool? Browser { get; init; }

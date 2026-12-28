@@ -219,11 +219,10 @@ public sealed class XtermTerminal
                 TitleChanged?.Invoke(msg.Title);
                 break;
             case "cwd" when msg.Uri is not null:
-                if (CwdReport.Parse(msg.Uri) is { } path)
-                {
-                    Cwd = path;
-                    CwdChanged?.Invoke(path);
-                }
+                ReportDirectory(CwdReport.Parse(msg.Uri));
+                break;
+            case "replayedCwds" when msg.Uris is { } uris:
+                ReportDirectory(uris.Select(CwdReport.Parse).LastOrDefault(path => path is not null));
                 break;
             case "terminalNotification" when msg is { Identifier: { } identifier, Data: { } data, Focused: { } focused }:
                 TerminalNotificationReceived?.Invoke(new(identifier, data, focused, msg.Oversized == true));
@@ -232,6 +231,13 @@ public sealed class XtermTerminal
                 TerminalFocused?.Invoke();
                 break;
         }
+    }
+
+    private void ReportDirectory(string? path)
+    {
+        if (path is null) return;
+        Cwd = path;
+        CwdChanged?.Invoke(path);
     }
 
     /// <summary>A step from a manifest the page has since replaced was chosen by chords that no longer mean it.</summary>
