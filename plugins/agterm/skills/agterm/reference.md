@@ -1717,6 +1717,12 @@ The file lives at `<config dir>\keymap.conf` (the config dir is settings.json `c
   alternatives joined by `|`; one that breaks the rule is dropped alone. No chord → palette-only. The error
   options are described below.
 
+Outside quotes, single or double, a `#` starts a comment at the start of a line or after unescaped whitespace. Outside single quotes a
+backslash escapes the next character, so `git commit -m "Fix \"Open #42\""` and `echo ticket\ #42` keep their
+`#`. The quoted name of a `command` line stays literal. A Windows path that ends in a backslash before its closing
+quote escapes that quote: in `explorer "C:\dir\" # open` the comment stays in the command. Write `"C:\dir\\"`, or
+put the comment on its own line.
+
 A **leader sequence** is chords joined by `>`, e.g. `ctrl+a>g`. The next chord must follow within 1.5 s, and
 Escape abandons the prefix. Leader sequences and custom command chords work while a terminal pane has the
 keyboard, not from the sidebar.
