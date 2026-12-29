@@ -81,6 +81,7 @@ public class SessionRestartTests
         (session.InitialCommand, session.SplitInitialCommand) = ("one", "two");
         (session.CommandWait, session.SplitCommandWait) = (true, true);
         (session.ForegroundCommand, session.SplitForegroundCommand) = (["one"], ["two"]);
+        (session.PendingForegroundCommand, session.PendingSplitForegroundCommand) = (["one"], ["two"]);
         (session.OscTitle, session.SplitTitle) = ("one", "two");
         (session.RestoreCommand, session.SplitRestoreCommand) = ("pin one", "pin two");
         (session.PendingRestoreCommand, session.PendingSplitRestoreCommand) = ("one", "two");
@@ -96,6 +97,8 @@ public class SessionRestartTests
         Assert.Equal((isLeft ? null : "one", isLeft ? "two" : null), (session.InitialCommand, session.SplitInitialCommand));
         Assert.Equal((!isLeft, isLeft), (session.CommandWait, session.SplitCommandWait));
         Assert.Equal((isLeft, !isLeft), (session.ForegroundCommand is null, session.SplitForegroundCommand is null));
+        Assert.Equal((isLeft, !isLeft),
+            (session.PendingForegroundCommand is null, session.PendingSplitForegroundCommand is null));
         Assert.Equal((isLeft ? null : "one", isLeft ? "two" : null), (session.OscTitle, session.SplitTitle));
         Assert.Equal((isLeft ? null : "one", isLeft ? "two" : null),
             (session.PendingRestoreCommand, session.PendingSplitRestoreCommand));

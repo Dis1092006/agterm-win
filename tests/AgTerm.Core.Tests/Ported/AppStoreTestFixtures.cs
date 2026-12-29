@@ -26,7 +26,7 @@ internal static class AppStoreFixtures
             recentClosed, persistence);
     }
 
-    private static string TempDir() =>
+    public static string TempDir() =>
         Path.Combine(Path.GetTempPath(), "agterm-tests-" + Guid.NewGuid().ToString("D"));
 }
 

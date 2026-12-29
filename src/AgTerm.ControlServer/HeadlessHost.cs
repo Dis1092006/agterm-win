@@ -268,6 +268,7 @@ public sealed class HeadlessHost : IDisposable
                 if (snapshot.Workspaces.Length > 0)
                 {
                     Store.Restore(snapshot, launchRestore: true);
+                    Store.SaveArmedLaunch();
                 }
                 else
                 {

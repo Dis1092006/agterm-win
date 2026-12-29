@@ -138,6 +138,8 @@ public class AppStorePaneTests
         session.SplitCwd = "/var/log";
         session.SplitTitle = "remote-host";
         session.SplitForegroundCommand = new[] { "ssh", "host" };
+        session.PendingForegroundCommand = new[] { "gone" };
+        session.PendingSplitForegroundCommand = new[] { "armed" };
         session.SplitRatio = 0.3;
         session.InitialCommand = "ssh host"; // a --command primary whose command has now exited
         store.ClosePrimaryPane(session.Id);
@@ -157,6 +159,8 @@ public class AppStorePaneTests
         Assert.Equal("/var/log", session.CurrentCwd);
         Assert.Equal("remote-host", session.OscTitle);
         Assert.Equal(new[] { "ssh", "host" }, session.ForegroundCommand);
+        Assert.Equal(new[] { "armed" }, session.PendingForegroundCommand);
+        Assert.Null(session.PendingSplitForegroundCommand);
         Assert.Null(session.SplitCwd);
         Assert.Null(session.SplitTitle);
         Assert.Null(session.SplitForegroundCommand);

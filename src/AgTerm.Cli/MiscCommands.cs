@@ -279,11 +279,31 @@ internal static class RestoreCommands
         public ControlRequest MakeRequest() => new() { Cmd = WireCommand.RestoreClear };
     }
 
+    internal sealed class Capture : IRequestCommand
+    {
+        // app-global, as clear
+        public required BasicOptions Basic { get; init; }
+        public IConnectionOptions Options => Basic;
+
+        public ControlRequest MakeRequest() => new() { Cmd = WireCommand.RestoreCapture };
+    }
+
     public static System.CommandLine.Command Build(CommandBindings bindings)
     {
         var restore = new System.CommandLine.Command("restore", "Restore-running-command commands.");
         restore.Subcommands.Add(BuildClear(bindings));
+        restore.Subcommands.Add(BuildCapture(bindings));
         return restore;
+    }
+
+    private static System.CommandLine.Command BuildCapture(CommandBindings bindings)
+    {
+        var cmd = new System.CommandLine.Command("capture",
+            "Capture every pane's running command now, so a forced exit restores it.");
+        var options = new BasicOptions.Binder();
+        options.AddTo(cmd);
+        bindings.Register(cmd, result => new Capture { Basic = options.Read(result) });
+        return cmd;
     }
 
     private static System.CommandLine.Command BuildClear(CommandBindings bindings)

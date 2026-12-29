@@ -22,6 +22,9 @@ public sealed record SurfaceOpenRequest(Guid? SessionId, LiveSurfaceKind Kind, X
     /// <summary>Awaited before the surface opens. When it cancels, the slot is emptied without a failure
     /// notice.</summary>
     internal Func<CancellationToken, Task>? After { get; init; }
+
+    /// <summary>Called when no surface came of this request.</summary>
+    internal Action? Unopened { get; init; }
 }
 
 internal sealed class LiveDispatchScopeFactory : IControlDispatchScopeFactory
@@ -306,7 +309,7 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
 
         var slot = ResolveSlot(request);
 
-        var pending = new PendingTerminalSurface(request.Options.PaneToken);
+        var pending = new PendingTerminalSurface(request.Options.PaneToken) { Unopened = request.Unopened };
         AssignSlot(slot, pending);
         Track(pending);
 
@@ -963,6 +966,7 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
             }
 
             AssignSlot(slot, null);
+            pending.ReturnLaunchState();
             if (ShouldNotifySidebar(slot))
             {
                 _host.Store.NotifySidebar();

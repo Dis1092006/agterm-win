@@ -335,7 +335,6 @@ public sealed partial class HeadlessControlActions : IControlActions
     private readonly Func<int> _configReload;
     private readonly IReadOnlyList<string> _availableThemes;
     private readonly string _homeDirectory;
-    private readonly bool _restoreRunningCommand;
     private bool _closeGraceUndoEnabled;
 
     /// <summary>The closeGraceUndoEnabled setting as the control close paths read it. The Live host
@@ -400,7 +399,7 @@ public sealed partial class HeadlessControlActions : IControlActions
         // engine-less adaptation: upstream config.reload re-feeds libghostty and reports its
         // diagnostic count; the headless host has no engine, so the count is ctor-injectable.
         _configReload = configReload ?? (() => 0);
-        _restoreRunningCommand = restoreRunningCommand;
+        RestoresRunningCommands = () => restoreRunningCommand;
         _closeGraceUndoEnabled = closeGraceUndoEnabled;
         _dashboardBaseFontSize = dashboardBaseFontSize;
         _homeDirectory = homeDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -1277,7 +1276,7 @@ public sealed partial class HeadlessControlActions : IControlActions
             if (!store.SetRestoreCommand(value, pane, id))
                 return Err("failed to save the restore override, the previous value is still in effect");
             var result = new ControlResult { Id = Uuid(id) };
-            if (update.Pin is ControlRestoreOverride.Pin && !_restoreRunningCommand)
+            if (update.Pin is ControlRestoreOverride.Pin && !RestoresRunningCommands())
             {
                 result = result with
                 {
@@ -2981,19 +2980,6 @@ public sealed partial class HeadlessControlActions : IControlActions
         return Task.FromResult(response);
     }
 
-    /// <summary>restore.clear: wipe every session's captured foreground command and persist, so the
-    /// next launch restores plain shells (also closes the force-quit re-fire window). App-global —
-    /// the single store here is "every open window".</summary>
-    public ControlResponse ClearRestoreCommands()
-    {
-        foreach (var session in _store.Workspaces.SelectMany(w => w.Sessions))
-        {
-            session.ForegroundCommand = null;
-            session.SplitForegroundCommand = null;
-        }
-        _store.Save();
-        return Ok();
-    }
 
     // MARK: - pick
 

@@ -42,7 +42,7 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 
 - The `live` restore mode next to `fresh` and `rerun`: `restore.mode`, the setting `restoreMode`. Each main and split pane runs through the zmx multiplexer. Quitting the app drops only the connection; the process keeps running, and the next launch attaches to it again. The mode is fixed for the life of the process #515. Port: not done.
 - `zmx.list`, `zmx.prune`, `zmx.kill`, `zmx.reset` (Reset Live Sessions #587, #650), `zmx.screen` (the daemon screen by name #694). Port: not done.
-- `restore.capture`: fill captured commands on request, not only at quit #452. Port: not done.
+- `restore.capture`: fill captured commands on request, not only at quit #452. Port: done.
 - Session host: a helper process that keeps TCC attribution on the app #574. In `tree`: `backedByZmx`, `liveAttribution`, `splitLiveAttribution`, `liveReset`. Port: not done.
 - `session.restart --command LINE (--pane-id | --pane)`: a new login shell in the same pane; `--pane-id` and `AGTERM_*` stay #699. Without `--command` it repeats the argv of the foreground program, and the reply has `restart.replayedArgv` #701. Port: done (PLATFORM-NOTES).
 - Closing a pane sends hangup to the foreground job #699. Port: done in agterm-win #36, in a Windows form. Windows has no process group bound to a terminal, so attached processes get `CTRL_CLOSE` from conhost and the port terminates the ones that never reach the pane console; see PLATFORM-NOTES "Closing a pane ends the processes that use its console".

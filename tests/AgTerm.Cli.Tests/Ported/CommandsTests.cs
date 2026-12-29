@@ -1421,6 +1421,10 @@ public class CommandsTests
     }
 
     [Fact]
+    public void RestoreCapture() => CanonicalJson.AssertEqual(
+        new ControlRequest { Cmd = WireCommand.RestoreCapture }, Request("restore", "capture"));
+
+    [Fact]
     public void SessionRestoreClear()
     {
         var expected = new ControlRequest
