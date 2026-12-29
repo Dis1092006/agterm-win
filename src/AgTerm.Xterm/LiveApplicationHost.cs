@@ -159,6 +159,7 @@ public sealed partial class LiveApplicationHost : IDisposable
         _autoHideInactiveSidebars = Settings.State.Snapshot.Settings.AutoHideSidebarInactiveWindows == true;
         lock (_sidebarGate)
             ReconcileInactiveSidebarsLocked();
+        HookTempCleanupStartup = Task.Run(() => HookTempCleanup.Run(Path.GetTempPath(), DateTime.UtcNow));
         // Startup reinstalls the hooks when the setting is on, so an updated app points them at its own agtermctl.
         if (Settings.State.Snapshot.Settings.EffectiveResumeAgentSessions)
         {
@@ -191,6 +192,9 @@ public sealed partial class LiveApplicationHost : IDisposable
         }
         return true;
     }
+
+    /// <summary>Completes when the temp directories that killed hooks left are removed.</summary>
+    public Task HookTempCleanupStartup { get; }
 
     /// <summary>Completes when the startup refresh of the agent resume hooks is done.</summary>
     public Task AgentResumeStartup { get; } = Task.CompletedTask;
