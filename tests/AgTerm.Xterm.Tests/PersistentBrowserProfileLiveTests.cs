@@ -56,14 +56,19 @@ public sealed class PersistentBrowserProfileLiveTests(WebView2Fixture webView) :
         await VisitAsync(persistent);
         var control = await webView.CreateWebViewAsync(persistent);
 
-        await webView.RunAsync(async _ =>
+        // the counts are for the failure message: this test fails now and then in CI, cause unknown
+        var (before, after) = await webView.RunAsync(async _ =>
         {
+            var cookies = control.CoreWebView2.CookieManager;
+            var had = (await cookies.GetCookiesAsync(null)).Count;
             await control.CoreWebView2.Profile.ClearBrowsingDataAsync();
+            var has = (await cookies.GetCookiesAsync(null)).Count;
             control.Dispose();
-            return true;
+            return (had, has);
         });
 
-        Assert.Equal("none", await VisitAsync(persistent));
+        var seen = await VisitAsync(persistent);
+        Assert.True(seen == "none", $"the page still saw \"{seen}\"; cookies before the clearing: {before}, after it: {after}");
     }
 
     private sealed class CookieServer : IDisposable

@@ -8,7 +8,7 @@ namespace AgTerm.Xterm;
 
 /// <summary>How a live surface spawns. Argv per the §6 --command contract (a plain shell is
 /// argv = [shell]); clipboard access is injected because the surface itself is UI-framework-free.</summary>
-public sealed class XtermSurfaceOptions
+public sealed record XtermSurfaceOptions
 {
     public required IReadOnlyList<string> Argv { get; init; }
 
@@ -58,7 +58,7 @@ public sealed class XtermSurfaceOptions
 /// and blocks (bounded) — a timeout or a torn-down pane reports as "not realized" (false/null),
 /// which the arms map to the pinned wire errors, never a crash.
 /// </summary>
-public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurface, ICompletedExitCodeSurface, ILiveShutdownSurface, IScrollbackSurface, IPaneRoleMutableSurface, IForegroundSurface, IReattachableSurface, IDisposable
+public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurface, ICompletedExitCodeSurface, ILiveShutdownSurface, IScrollbackSurface, IPaneRoleMutableSurface, IForegroundSurface, IShellProcessSurface, IReattachableSurface, IDisposable
 {
     private static readonly TimeSpan UiCallBudget = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ShutdownBudget = TimeSpan.FromSeconds(5);
@@ -104,6 +104,8 @@ public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurfa
         : null;
 
     public PaneForeground? ReadForeground() => Pane.Pty.ReadForeground();
+
+    public int? ShellProcessId => Pane.Pty.ProcessId;
 
     internal bool IsPromotedToPrimaryPane => Volatile.Read(ref _promotedToPrimaryPane) != 0;
 

@@ -237,3 +237,10 @@ public abstract record ControlRestoreOverride
 /// </summary>
 public sealed record ControlSessionRestoreUpdate(
     ControlRestoreOverride Pin, StatusPane? Pane = null, string? PaneId = null);
+
+/// <summary>Parsed session.restart payload; a null Command runs the pane's foreground program again.</summary>
+public sealed record ControlSessionRestartOptions(string? Command, StatusPane? Pane = null, string? PaneId = null)
+{
+    /// <summary>In UTF-8 bytes, for a given line and for a replayed one.</summary>
+    public const int MaxCommandBytes = 4096;
+}

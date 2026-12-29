@@ -32,6 +32,7 @@ public sealed partial class ControlDispatcher
                 or Command.SessionGo or Command.SessionClose or Command.SessionRename
                 or Command.SessionReveal or Command.SessionMove or Command.SessionFlag
                 or Command.SessionSeen or Command.SessionStatus or Command.SessionRestore
+                or Command.SessionRestart
                 or Command.SessionContext or Command.SessionInfo:
                 return DispatchSessionCommand(request);
             case Command.SessionTint or Command.WorkspaceTint:
@@ -660,6 +661,8 @@ public sealed partial class ControlDispatcher
                 return DispatchSessionStatus(request);
             case Command.SessionRestore:
                 return DispatchSessionRestore(request);
+            case Command.SessionRestart:
+                return DispatchSessionRestart(request);
             default:
                 throw new InvalidOperationException($"unexpected session command: {request.Cmd}");
         }
@@ -791,6 +794,30 @@ public sealed partial class ControlDispatcher
             return rejection;
         var update = new ControlSessionRestoreUpdate(pin, Pane: pane, PaneId: args?.PaneId);
         return _actions.SetSessionRestore(request.Target, args?.Window, update);
+    }
+
+    /// <summary>session.restart: no command means "run the foreground program again". A restart ends a
+    /// shell, so the pane is always named: there is no default one.</summary>
+    private ControlResponse DispatchSessionRestart(ControlRequest request)
+    {
+        var args = request.Args;
+        if (args?.Command is { } command)
+        {
+            if (string.IsNullOrWhiteSpace(command))
+                return Err("session.restart takes a non-empty command, or none to replay");
+            if (CommandRestore.HasControlCharacter(command))
+                return Err("command must not contain control characters");
+            if (System.Text.Encoding.UTF8.GetByteCount(command) > ControlSessionRestartOptions.MaxCommandBytes)
+                return Err($"command too long (max {ControlSessionRestartOptions.MaxCommandBytes} bytes)");
+        }
+        if (!TryParsePane(args?.Pane, out var pane, out var rejection))
+            return rejection;
+        if (pane == StatusPane.Scratch)
+            return Err("session.restart does not address the scratch pane");
+        if (pane is null && string.IsNullOrEmpty(args?.PaneId))
+            return Err("session.restart requires --pane-id or --pane");
+        return _actions.RestartSession(request.Target, args?.Window,
+            new ControlSessionRestartOptions(args?.Command, pane, args?.PaneId));
     }
 
     /// <summary>session.context: mode set|clear. Set trims and validates the text here, so a rejected

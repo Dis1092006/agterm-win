@@ -18,7 +18,7 @@ internal static class PaneProgram
     /// processes on its console.</summary>
     internal static Process Find(Process root, IReadOnlyList<Process> others, Func<Process, bool> isOrphan)
     {
-        var rest = others.Where(process => !AsksForTheCopy(process)).OrderBy(process => process.Created).ToList();
+        var rest = others.Where(process => !AsksAboutThePane(process)).OrderBy(process => process.Created).ToList();
         var current = root;
         while (IsIdleShell(current))
         {
@@ -50,11 +50,12 @@ internal static class PaneProgram
         && (Path.HasExtension(path) && File.Exists(path)
             || new[] { ".com", ".exe", ".bat", ".cmd" }.Any(extension => File.Exists(path + extension)));
 
-    // agtermctl typed at the prompt of the pane it copies: the copy would run it again, without end
-    private static bool AsksForTheCopy(Process process) =>
+    // agtermctl typed at the prompt of the pane it copies or restarts: it would run again, without end
+    private static bool AsksAboutThePane(Process process) =>
         Path.GetFileNameWithoutExtension(process.ImagePath)?.Equals("agtermctl", StringComparison.OrdinalIgnoreCase) == true
         && ConPtyNative.SplitCommandLine(process.CommandLine) is { } argv
-        && argv.Contains("duplicate") && argv.Contains("--companion");
+        && (argv.Contains("duplicate") && argv.Contains("--companion")
+            || argv.Contains("session") && argv.Contains("restart"));
 
     private static string NameOf(Process process, string[] argv) => process.ImagePath ?? argv[0];
 

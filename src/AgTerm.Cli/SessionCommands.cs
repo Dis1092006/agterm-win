@@ -64,6 +64,7 @@ internal static class SessionCommands
         session.Subcommands.Add(BuildStatus(bindings));
         session.Subcommands.Add(SessionWaitCommands.Build(bindings));
         session.Subcommands.Add(BuildRestore(bindings));
+        session.Subcommands.Add(BuildRestart(bindings));
         session.Subcommands.Add(BuildFlag(bindings));
         session.Subcommands.Add(BuildContext(bindings));
         session.Subcommands.Add(BuildInfo(bindings));
@@ -1346,6 +1347,82 @@ internal static class SessionCommands
             Command = result.GetValue(command),
             None = result.GetValue(none),
             Clear = result.GetValue(clear),
+            Pane = result.GetValue(pane),
+            PaneId = result.GetValue(paneId),
+            Target = target.Read(result),
+            Client = options.Read(result),
+        });
+        return cmd;
+    }
+
+    /// <summary>A new shell in one live pane, for a line or for the program running there.</summary>
+    internal sealed class Restart : IRequestCommand
+    {
+        public string? Command { get; init; }
+        public string? Pane { get; init; }
+        public string? PaneId { get; init; }
+        public required TargetOptions Target { get; init; }
+        public required ClientOptions Client { get; init; }
+        public IConnectionOptions Options => Client;
+
+        public void Validate()
+        {
+            if (Pane is null && string.IsNullOrEmpty(PaneId))
+                throw new CliValidationException("provide --pane-id or --pane");
+            ValidatePaneArgument(Pane);
+        }
+
+        public ControlRequest MakeRequest() => new()
+        {
+            Cmd = WireCommand.SessionRestart,
+            Target = Target.Target,
+            Args = Client.WithWindow(new ControlArgs { Command = Command, Pane = Pane, PaneId = PaneId }),
+        };
+    }
+
+    private static System.CommandLine.Command BuildRestart(CommandBindings bindings)
+    {
+        var cmd = new System.CommandLine.Command("restart",
+            "Replace the shell of one live pane and run a shell line, or the same program again, in the new one.\n\n"
+            + "session restart --target ID --pane-id TOKEN --command \"cld brief.md\"\n"
+            + "session restart --target ID --pane-id TOKEN\n\n"
+            + "Ends the pane's shell and its foreground program, then starts a new shell in the same pane that runs "
+            + "COMMAND and stays as an interactive shell afterwards. The pane keeps its place, its stable id and its "
+            + "AGTERM_* environment, and starts with an empty screen. A hidden split and a pane in a background "
+            + "window are restarted like any other.\n\n"
+            + "Without --command the new shell runs the pane's current foreground program again, with the arguments "
+            + "`tree` reports as foreground or splitForeground, in the directory that program is running in. That is "
+            + "the program as it runs now, not the line that started it: environment assignments, redirections and "
+            + "the other parts of a pipeline are not reconstructed. It is refused, with nothing changed, when a shell "
+            + "holds the pane, when the program cannot be read, when its directory is unavailable or when the new "
+            + "shell would change one of its arguments. The reply carries the argv as restart.replayedArgv.\n\n"
+            + "The reply comes once a new shell exists in the pane, and carries the ended shell's pid and the new "
+            + "one's as restart.oldPid and restart.newPid. They are the pane's shells, not the program COMMAND "
+            + "starts; read that from `tree`. An error names the step that did not happen.\n\n"
+            + $"COMMAND is one shell line of at most {ControlSessionRestartOptions.MaxCommandBytes} bytes.");
+        var command = new Option<string?>("--command")
+        {
+            Description = "Shell line the new shell runs. Omit to run the pane's foreground program again.",
+        };
+        var pane = new Option<string?>("--pane")
+        {
+            Description = "Which pane to restart: primary/left/top or split/right/bottom.",
+        };
+        var paneId = new Option<string?>("--pane-id")
+        {
+            Description = "The pane's stable token (the shell's $AGTERM_PANE_ID). It resolves to the pane's current "
+                + "slot and wins over --pane; a token that does not resolve is an error, with or without --pane.",
+        };
+        var target = new TargetOptions.Binder();
+        var options = new ClientOptions.Binder();
+        cmd.Options.Add(command);
+        cmd.Options.Add(pane);
+        cmd.Options.Add(paneId);
+        target.AddTo(cmd);
+        options.AddTo(cmd);
+        bindings.Register(cmd, result => new Restart
+        {
+            Command = result.GetValue(command),
             Pane = result.GetValue(pane),
             PaneId = result.GetValue(paneId),
             Target = target.Read(result),

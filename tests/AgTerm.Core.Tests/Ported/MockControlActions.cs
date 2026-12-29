@@ -61,6 +61,7 @@ public sealed class MockControlActions : IControlActions
         public sealed record MarkSessionSeen(string? Target, string? Window) : Call;
         public sealed record SessionStatus(string? Target, string? Window, ControlSessionStatusUpdate Update) : Call;
         public sealed record SessionRestore(string? Target, string? Window, ControlSessionRestoreUpdate Update) : Call;
+        public sealed record SessionRestart(string? Target, string? Window, ControlSessionRestartOptions Options) : Call;
         public sealed record SessionSplit(string? Target, string? Window, string? Mode, SplitAxis? Axis = null) : Call;
         public sealed record SessionSplitClose(string? Target, string? Window) : Call;
         public sealed record SessionSwap(string? Target, string? Window) : Call;
@@ -231,6 +232,7 @@ public sealed class MockControlActions : IControlActions
     public ControlResponse NextHudUpdateResponse = new() { Ok = true };
     public ControlResponse NextHudCloseResponse = new() { Ok = true };
     public ControlResponse NextSessionRestoreResponse = new() { Ok = true };
+    public ControlResponse NextSessionRestartResponse = new() { Ok = true };
 
     public ControlResponse ControlTree(string? window)
     {
@@ -458,6 +460,12 @@ public sealed class MockControlActions : IControlActions
     {
         Calls.Add(new Call.SessionRestore(target, window, update));
         return NextSessionRestoreResponse;
+    }
+
+    public ControlResponse RestartSession(string? target, string? window, ControlSessionRestartOptions options)
+    {
+        Calls.Add(new Call.SessionRestart(target, window, options));
+        return NextSessionRestartResponse;
     }
 
     public ControlResponse SplitSession(string? target, string? window, string? mode, SplitAxis? axis = null)

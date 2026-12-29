@@ -17,7 +17,12 @@ public enum LiveSurfaceKind
     OverlayRight,
 }
 
-public sealed record SurfaceOpenRequest(Guid? SessionId, LiveSurfaceKind Kind, XtermSurfaceOptions Options);
+public sealed record SurfaceOpenRequest(Guid? SessionId, LiveSurfaceKind Kind, XtermSurfaceOptions Options)
+{
+    /// <summary>Awaited before the surface opens. When it cancels, the slot is emptied without a failure
+    /// notice.</summary>
+    internal Func<CancellationToken, Task>? After { get; init; }
+}
 
 internal sealed class LiveDispatchScopeFactory : IControlDispatchScopeFactory
 {
@@ -301,7 +306,7 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
 
         var slot = ResolveSlot(request);
 
-        var pending = new PendingTerminalSurface();
+        var pending = new PendingTerminalSurface(request.Options.PaneToken);
         AssignSlot(slot, pending);
         Track(pending);
 
@@ -553,7 +558,9 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
         Task<IHeadlessSurface> openTask;
         try
         {
-            openTask = _openSurface(request, linked.Token);
+            openTask = request.After is null
+                ? _openSurface(request, linked.Token)
+                : OpenAfterAsync(request, request.After, linked.Token);
         }
         catch (Exception ex)
         {
@@ -719,6 +726,13 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
         }
 
         Untrack(pending);
+    }
+
+    private async Task<IHeadlessSurface> OpenAfterAsync(
+        SurfaceOpenRequest request, Func<CancellationToken, Task> after, CancellationToken cancellationToken)
+    {
+        await after(cancellationToken).ConfigureAwait(false);
+        return await _openSurface(request, cancellationToken).ConfigureAwait(false);
     }
 
     private void ReportFailure(Exception exception)

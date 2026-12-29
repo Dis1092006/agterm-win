@@ -150,6 +150,10 @@ public sealed record ControlResult
     [JsonPropertyName("pageOutcome")]
     public ControlHtmlPageOutcome? PageOutcome { get; init; }
 
+    /// <summary>session.restart: which shell was replaced by which.</summary>
+    [JsonPropertyName("restart")]
+    public ControlRestartReceipt? Restart { get; init; }
+
     /// <summary>recent.list payload: the recently closed entries, newest first.</summary>
     [JsonPropertyName("recent")]
     public ControlRecentItem[]? Recent { get; init; }
@@ -204,6 +208,23 @@ public sealed record ControlCursor
 {
     [JsonPropertyName("column")]
     public required int Column { get; init; }
+}
+
+/// <summary>session.restart's payload. The pids are the pane's shells. ReplayedArgv is the program the new
+/// shell was asked to run, absent when the caller gave the line; it does not prove the program started.</summary>
+public sealed record ControlRestartReceipt
+{
+    [JsonPropertyName("paneID")]
+    public required string PaneId { get; init; }
+
+    [JsonPropertyName("oldPid")]
+    public required int OldPid { get; init; }
+
+    [JsonPropertyName("newPid")]
+    public required int NewPid { get; init; }
+
+    [JsonPropertyName("replayedArgv")]
+    public IReadOnlyList<string>? ReplayedArgv { get; init; }
 }
 
 /// <summary>An app build identity: a version and an optional commit.</summary>

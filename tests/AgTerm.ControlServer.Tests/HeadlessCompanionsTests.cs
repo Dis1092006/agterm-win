@@ -287,6 +287,7 @@ public sealed class HeadlessCompanionsTests : IDisposable
         { Command.SessionSplitClose, null, "" },
         { Command.SessionScratch, null, "" },
         { Command.SessionRestore, null, "" },
+        { Command.SessionRestart, new ControlArgs { Pane = "left" }, "" },
         { Command.SessionOverlayOpen, new ControlArgs { Html = @"C:\tmp\other.html" }, "" },
         { Command.SessionHudOpen, null, "" },
         { Command.SessionOverlayResize, new ControlArgs { SizePercent = 50 }, "" },

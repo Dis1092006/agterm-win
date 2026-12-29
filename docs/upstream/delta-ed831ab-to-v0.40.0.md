@@ -49,7 +49,7 @@ None of the names in `parity/windows-only.json` is in the v0.40.0 snapshot.
 ## 1. Message bus between panes
 
 - `msg.send`, `msg.read`, `msg.ack` #847. Each live pane has a mailbox for the current app run. `msg send TEXT --to SESSION:PANE` (repeatable) or `--all [--workspace W]` delivers to each recipient separately. `msg read [--ack] [--wait]` returns the oldest messages, and `msg ack ID...` removes handled ones. The sender is the calling pane, from `AGTERM_SESSION_ID` and `AGTERM_PANE_ID`, or `--as`. Args: `recipients`, `identity`, `ack`, `ids`. Results: `messageID`, `delivered`, `rejected`, `messages`, `remaining`, `acked`. Port: done (B6).
-- Closing the pane, its session, workspace or window, `session restart` and a respawn drop the mailbox. Nothing is saved across a quit. Port: done (B6). The port has no `session restart` and no respawn; a reload of the terminal page drops the window's mailboxes (PLATFORM-NOTES).
+- Closing the pane, its session, workspace or window, `session restart` and a respawn drop the mailbox. Nothing is saved across a quit. Port: done (B6). `session restart` drops it too (since 0.2.20). The port has no respawn; a reload of the terminal page drops the window's mailboxes (PLATFORM-NOTES).
 - `tree` reports `surfaces[].pendingMessages`. A `message` event names the sender and the recipient, never the text. Port: done (B6).
 
 ## 2. Companion sessions

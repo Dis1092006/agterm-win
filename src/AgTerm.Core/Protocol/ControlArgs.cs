@@ -121,7 +121,7 @@ public sealed record ControlArgs
     [JsonPropertyName("pane")]
     public string? Pane { get; init; }
 
-    /// <summary>A surface's stable spawn token for session.status/session.restore --pane-id; when it
+    /// <summary>A surface's stable spawn token for session.status/session.restore/session.restart --pane-id; when it
     /// resolves it overrides the stale role pane.</summary>
     [JsonPropertyName("paneID")]
     public string? PaneId { get; init; }
@@ -179,7 +179,7 @@ public sealed record ControlArgs
     public string? Body { get; init; }
 
     /// <summary>The program for session.overlay.open / session.new --command; also the shell line
-    /// session.restore pins (mode set).</summary>
+    /// session.restore pins (mode set) or session.restart runs.</summary>
     [JsonPropertyName("command")]
     public string? Command { get; init; }
 

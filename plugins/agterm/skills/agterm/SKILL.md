@@ -323,6 +323,12 @@ omitted when expanded).
   `tree`: the new node sits directly after its source carrying the source's focused-pane cwd (equal to the
   source node's `tree.cwd` unless the source is a split focused off its primary pane, where `tree.cwd`
   reports the primary).
+- `restart (--pane-id TOKEN | --pane left|right) [--command LINE] [--target]` — end one pane's shell and its
+  foreground program, and start a new default shell there that runs LINE. Same pane, same stable id, blank
+  screen. Without `--command` it runs the program the pane is running now again, with the same arguments,
+  and refuses when a shell holds the pane or the program cannot be read. Use it to start a program over in
+  its pane instead of typing into it; the reply carries the old and new shell pids, and
+  `restart.replayedArgv` on a replay.
 - `close [--target T ...] [--undoable]` — close one session, or repeat `--target` to close a batch with one
   grace-period undo. `--undoable` uses the grace window when `closeGraceUndoEnabled` allows it, and the
   result carries `undoable` (`true` when the close can be undone). A parent closes with its companions;
