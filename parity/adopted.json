@@ -156,6 +156,8 @@
     { "name": "lastSelectedAt", "upstream": "c002d121" },
     { "name": "tint", "upstream": "f3fea57b" },
     { "name": "tintOn", "upstream": "f3fea57b" },
+    { "name": "foregroundShell", "upstream": "743ce59f" },
+    { "name": "splitForegroundShell", "upstream": "743ce59f" },
     { "name": "info", "upstream": "80f822bf" },
     { "name": "infoMarkdown", "upstream": "80f822bf" },
     { "name": "infoHideAfter", "upstream": "80f822bf" },

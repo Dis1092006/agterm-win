@@ -18,11 +18,8 @@ public static class RestartReplay
     public static Outcome Resolve(PaneForeground? foreground, Func<string, bool> directoryExists)
     {
         if (foreground?.Argv is not { Count: > 0 } argv) return Refuse("the pane's foreground program cannot be read");
-        if (foreground.IsIdleShell)
-        {
-            var shell = Path.GetFileNameWithoutExtension(foreground.ExecutablePath ?? argv[0]);
+        if (foreground.ShellName is { } shell)
             return Refuse($"no replayable foreground program: {shell} holds the pane");
-        }
         if (!CommandRestore.IsReplayable(argv)) return Refuse(UnreplayableReason);
         if (Encoding.UTF8.GetByteCount(CommandRestore.QuotedLine(argv)) > ControlSessionRestartOptions.MaxCommandBytes)
         {

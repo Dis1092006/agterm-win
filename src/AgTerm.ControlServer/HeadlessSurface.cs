@@ -109,7 +109,7 @@ public sealed class FakeSurface : IHeadlessSurface, IFontSizeReportingSurface, I
     /// <summary>What a duplicate finds in the pane; null = its processes cannot be read.</summary>
     public PaneForeground? Foreground { get; set; } = new(["cmd.exe"], IsIdleShell: true, null, null);
 
-    public PaneForeground? ReadForeground() => Foreground;
+    public PaneForeground? ReadForeground(ConsoleProcessList? processes = null) => Foreground;
 
     /// <summary>The pid a restart reports; null = the shell is not running.</summary>
     public int? ShellProcessId { get; set; } = 1;

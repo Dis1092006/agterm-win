@@ -547,10 +547,12 @@ public sealed partial class HeadlessControlActions : IControlActions
     {
         return ResolvePlacementStore(window, store =>
         {
-            // headless extras: foreground stays null (no live process to inspect); the font fields
-            // read each pane's live size (omitted when unrealized); quick, zoom, and dashboard read
-            // the headless controllers.
+            // the font fields read each pane's live size (omitted when unrealized); quick, zoom, and
+            // dashboard read the headless controllers.
+            var processes = new ConsoleProcessList();
             var tree = store.ControlTree(
+                foreground: session => LiveForeground(session.Surface, processes),
+                splitForeground: session => LiveForeground(session.SplitSurface, processes),
                 fontSize: session => LiveFontSize(session, session.AddressableSurface),
                 splitFontSize: session => LiveFontSize(session, session.SplitSurface),
                 scratchFontSize: session => LiveFontSize(session, session.ScratchSurface),
@@ -568,6 +570,9 @@ public sealed partial class HeadlessControlActions : IControlActions
             return new ControlResponse { Ok = true, Result = new ControlResult { Tree = tree } };
         });
     }
+
+    private static PaneForeground? LiveForeground(ITerminalSurface? surface, ConsoleProcessList processes) =>
+        surface is IHeadlessSurface { IsRealized: true } and IForegroundSurface pane ? pane.ReadForeground(processes) : null;
 
     private static string FontModeWire(DashboardFontMode mode) => mode switch
     {

@@ -1137,6 +1137,10 @@ New commands and fields taken from upstream `ed831ab` (v0.36.0) beyond the pin `
   - Upstream needs its Live sessions mode, refuses a session on another Mac, and refuses a program from its restore denylist. The port has none of the three, so those refusals do not exist.
   - Upstream restarts a pane that has a zmx daemon. The port needs a pane whose terminal is running; one that was not opened yet answers `session not realized`.
   - The app waits at most 8 seconds for the old shell and its programs to end. After that the new shell is not started, the pane closes and the error says so.
+- The program or the shell of each pane in `tree`: `foregroundShell` and `splitForegroundShell` (upstream `743ce59f`, #525). They name the shell that holds the pane, and are set when `foreground` or `splitForeground` is omitted for that reason. The port fills `foreground` and `splitForeground`, which are part of the pin, since the same change; before it they were always omitted.
+  - The program is found as for Duplicate as Companion above, with the same limits: a program in the background counts, and a script or a cmdlet that runs inside PowerShell shows as the shell.
+  - The name has no `.exe`. A program that runs as administrator cannot be read, so both fields of its pane are omitted.
+  - `agtermctl tree` typed in a pane is the program of that pane, as upstream.
 
 ## Windows-only extensions
 
