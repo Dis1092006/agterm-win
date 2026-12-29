@@ -826,6 +826,15 @@ public sealed partial class MainWindow : Window
         page.HudMetricsReceived += OnPageHudMetricsReceived;
         page.PaneRectsReceived += OnPagePaneRectsReceived;
         page.TextFieldFocusChanged += () => DispatcherQueue.TryEnqueue(((App)Application.Current).RefreshTerminalLayout);
+        page.KeyboardShortcutsRequested += () => DispatcherQueue.TryEnqueue(() => ObserveTaskFault(
+            ToggleKeybindingsAsync(), "Keyboard shortcuts failed"));
+        page.BuiltinHotkeyPressed += hit => DispatcherQueue.TryEnqueue(() =>
+            HandleChord(hit.Chord, hit.Generation, hit.PaneId));
+        page.BuiltinSequencePressed += hit => DispatcherQueue.TryEnqueue(() => HandleSequence(hit));
+        page.SwitcherKeyPressed += key => DispatcherQueue.TryEnqueue(() => HandleSwitcherKey(key));
+        page.CustomCommandPressed += hit => DispatcherQueue.TryEnqueue(() => ObserveTaskFault(
+            ExecuteCustomCommandAsync(CustomCommandExecutionRequest.FromHotkey(hit)),
+            $"Custom command {hit.CommandId} failed"));
         ApplyComposition(_rendererSettings);
         await page.ApplyRendererSettingsAsync(_rendererSettings);
         return page;
@@ -1808,24 +1817,15 @@ public sealed partial class MainWindow : Window
     /// (in-terminal presses come back as chord messages). keymap.reload re-arms both.</summary>
     private async Task ArmHotkeysAsync(LiveControlHost host)
     {
-        var page = await _pageTask;
         async Task ArmAsync(Keymap keymap, IReadOnlyList<KeymapDiagnostic> diagnostics)
         {
             foreach (var diagnostic in WindowCommandRouter.EffectiveWindowsChordDiagnostics(keymap))
                 System.Diagnostics.Trace.TraceWarning($"keymap: {diagnostic.Message}");
-            await PublishHotkeyManifestAsync(page, keymap, diagnostics);
+            // read at every keymap.reload: Reload Terminal View replaces the page
+            await PublishHotkeyManifestAsync(await _pageTask, keymap, diagnostics);
         }
         var initialKeymap = host.Host.Actions.LoadKeymap();
         await ArmAsync(initialKeymap, host.Host.Actions.KeymapDiagnostics);
-        page.KeyboardShortcutsRequested += () => DispatcherQueue.TryEnqueue(() => ObserveTaskFault(
-            ToggleKeybindingsAsync(), "Keyboard shortcuts failed"));
-        page.BuiltinHotkeyPressed += hit => DispatcherQueue.TryEnqueue(() =>
-            HandleChord(hit.Chord, hit.Generation, hit.PaneId));
-        page.BuiltinSequencePressed += hit => DispatcherQueue.TryEnqueue(() => HandleSequence(hit));
-        page.SwitcherKeyPressed += key => DispatcherQueue.TryEnqueue(() => HandleSwitcherKey(key));
-        page.CustomCommandPressed += hit => DispatcherQueue.TryEnqueue(() => ObserveTaskFault(
-            ExecuteCustomCommandAsync(CustomCommandExecutionRequest.FromHotkey(hit)),
-            $"Custom command {hit.CommandId} failed"));
         host.Host.Actions.CustomCommandRunner = (store, sessionId, command) => RunCustomCommandFromPipe(host, store, sessionId, command);
         if (_keymapReloadHandler is not null)
             host.Host.Actions.KeymapReloaded -= _keymapReloadHandler;
@@ -2434,13 +2434,16 @@ public sealed partial class MainWindow : Window
     private async Task RefreshInterceptChordsAsync()
     {
         var page = await _pageTask;
-        await PublishHotkeyManifestAsync(page, _hotkeyStates.Active.Keymap);
+        await PublishHotkeyManifestAsync(page, keymap: null);
     }
 
+    /// <param name="keymap">The keymap to publish, or null for the active one. A refresh passes null: a keymap
+    /// read before the gate could be older than one a keymap.reload commits while the refresh waits.</param>
     private async Task PublishHotkeyManifestAsync(
-        XtermPage page, Keymap keymap, IReadOnlyList<KeymapDiagnostic>? diagnostics = null)
+        XtermPage page, Keymap? keymap, IReadOnlyList<KeymapDiagnostic>? diagnostics = null)
     {
         await _hotkeyManifestGate.WaitAsync();
+        keymap ??= _hotkeyStates.Active.Keymap;
         var pending = _hotkeyStates.Prepare(keymap);
         try
         {
