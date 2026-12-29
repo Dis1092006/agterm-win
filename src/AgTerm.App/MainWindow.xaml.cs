@@ -2434,13 +2434,16 @@ public sealed partial class MainWindow : Window
     private async Task RefreshInterceptChordsAsync()
     {
         var page = await _pageTask;
-        await PublishHotkeyManifestAsync(page, _hotkeyStates.Active.Keymap);
+        await PublishHotkeyManifestAsync(page, keymap: null);
     }
 
+    /// <param name="keymap">The keymap to publish, or null for the active one. A refresh passes null: a keymap
+    /// read before the gate could be older than one a keymap.reload commits while the refresh waits.</param>
     private async Task PublishHotkeyManifestAsync(
-        XtermPage page, Keymap keymap, IReadOnlyList<KeymapDiagnostic>? diagnostics = null)
+        XtermPage page, Keymap? keymap, IReadOnlyList<KeymapDiagnostic>? diagnostics = null)
     {
         await _hotkeyManifestGate.WaitAsync();
+        keymap ??= _hotkeyStates.Active.Keymap;
         var pending = _hotkeyStates.Prepare(keymap);
         try
         {

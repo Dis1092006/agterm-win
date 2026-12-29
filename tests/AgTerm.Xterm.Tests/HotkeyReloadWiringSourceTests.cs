@@ -36,6 +36,19 @@ public sealed class HotkeyReloadWiringSourceTests
         Assert.DoesNotContain("var page = await _pageTask;", arm, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_refresh_reads_the_active_keymap_only_inside_the_manifest_gate()
+    {
+        var source = Window();
+        var refresh = Method(source, "private async Task RefreshInterceptChordsAsync()");
+        Assert.DoesNotContain("_hotkeyStates.Active", refresh, StringComparison.Ordinal);
+        var publish = Regex.Match(source, @"private async Task PublishHotkeyManifestAsync\(.*?\n    \}",
+            RegexOptions.Singleline).Value;
+        var gate = publish.IndexOf("await _hotkeyManifestGate.WaitAsync();", StringComparison.Ordinal);
+        var active = publish.IndexOf("_hotkeyStates.Active.Keymap", StringComparison.Ordinal);
+        Assert.True(gate >= 0 && active > gate, "the active keymap must be read after the gate is taken");
+    }
+
     private static string Method(string source, string signature)
     {
         var match = Regex.Match(source, Regex.Escape(signature) + @"\s*\{.*?\n    \}", RegexOptions.Singleline);
