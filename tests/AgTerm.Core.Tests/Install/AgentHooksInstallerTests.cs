@@ -373,10 +373,103 @@ public sealed class AgentHooksInstallerTests : IDisposable
     private const string WrapperTemplate = "rem agterm-win-status-hook\n";
     private const string PiTemplate = "// agterm-win-pi-status-extension\n";
 
-    private static InstallOutcome Install(string home, string wrapper, string pi, string tool, string? copilotHome = null) =>
-        AgentHooksInstaller.Run(home, wrapper, pi, tool, File.ReadAllText(Path.GetFullPath(
+    private const string OpenCodeTemplate = "// agterm-win-opencode-status-plugin\n";
+
+    private static InstallOutcome Install(string home, string wrapper, string pi, string tool, string? copilotHome = null,
+        Func<string?>? openCodeVersion = null) =>
+        AgentHooksInstaller.Run(home, wrapper, pi, OpenCodeTemplate, tool, File.ReadAllText(Path.GetFullPath(
             Path.Join(AppContext.BaseDirectory, "..", "..", "..", "..", "src", "AgTerm.Xterm", "AgentStatus",
-                AgentHooksInstaller.CopilotLifecycleName))), copilotHome);
+                AgentHooksInstaller.CopilotLifecycleName))), openCodeVersion ?? (() => null), copilotHome);
+
+    private string OpenCodePlugin => Path.Join(_home, ".config", "opencode", "plugins", AgentHooksInstaller.OpenCodeName);
+
+    private InstallOutcome InstallWithOpenCode(string? version, bool configured = true)
+    {
+        if (configured) Directory.CreateDirectory(Path.Join(_home, ".config", "opencode"));
+        return Install(_home, WrapperTemplate, PiTemplate, Path.Join(_home, "agtermctl.exe"), openCodeVersion: () => version);
+    }
+
+    [Fact]
+    public void TheOpenCodePluginIsInstalledOnceAndRefreshedWhenTheBundledOneChanges()
+    {
+        var first = InstallWithOpenCode("1.20.3\n");
+        Assert.False(first.IsWarning, first.Message);
+        Assert.Contains($"OpenCode: {OpenCodePlugin} (restart OpenCode)", first.Message);
+        Assert.Equal(OpenCodeTemplate, File.ReadAllText(OpenCodePlugin));
+
+        File.SetLastWriteTimeUtc(OpenCodePlugin, DateTime.UnixEpoch);
+        InstallWithOpenCode("1.20.3\n");
+        Assert.Equal(DateTime.UnixEpoch, File.GetLastWriteTimeUtc(OpenCodePlugin));
+
+        File.WriteAllText(OpenCodePlugin, OpenCodeTemplate + "// older\n");
+        InstallWithOpenCode("1.20.3\n");
+        Assert.Equal(OpenCodeTemplate, File.ReadAllText(OpenCodePlugin));
+    }
+
+    [Fact]
+    public void WithoutAnOpenCodeDirectoryItIsNotStartedAndNothingIsInstalled()
+    {
+        var outcome = Install(_home, WrapperTemplate, PiTemplate, Path.Join(_home, "agtermctl.exe"),
+            openCodeVersion: () => throw new InvalidOperationException("OpenCode was started"));
+
+        Assert.False(outcome.IsWarning, outcome.Message);
+        Assert.Contains("OpenCode: not installed (no .config\\opencode directory)", outcome.Message);
+        Assert.False(Directory.Exists(Path.Join(_home, ".config", "opencode")));
+    }
+
+    [Fact]
+    public void AnOpenCodePluginOfTheUserStaysUntouchedWithAWarning()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(OpenCodePlugin)!);
+        File.WriteAllText(OpenCodePlugin, "// mine\n");
+
+        var outcome = InstallWithOpenCode("1.20.3");
+
+        Assert.True(outcome.IsWarning);
+        Assert.Contains($"OpenCode: '{OpenCodePlugin}' is not an agterm-win file; left untouched.", outcome.Message);
+        Assert.Equal("// mine\n", File.ReadAllText(OpenCodePlugin));
+    }
+
+    [Fact]
+    public void OpenCode2GetsNoPlugin()
+    {
+        var outcome = InstallWithOpenCode("opencode v2.0.12\n");
+
+        Assert.False(outcome.IsWarning, outcome.Message);
+        Assert.Contains("OpenCode: skipped (version 2 is not supported yet)", outcome.Message);
+        Assert.False(File.Exists(OpenCodePlugin));
+    }
+
+    [Fact]
+    public void AnUnknownOpenCodeVersionGetsThePluginAndANote()
+    {
+        var outcome = InstallWithOpenCode(null);
+
+        Assert.False(outcome.IsWarning, outcome.Message);
+        Assert.Contains($"OpenCode: {OpenCodePlugin} (restart OpenCode; its version is unknown, and the plugin works only in 1.x)",
+            outcome.Message);
+        Assert.True(File.Exists(OpenCodePlugin));
+    }
+
+    [Theory]
+    [InlineData("1.18.31\n", 1)]
+    [InlineData("1.19.0-dev", 1)]
+    [InlineData(" v2.0.12 \r\n", 2)]
+    [InlineData("2.1.0-beta.3+build.7", 2)]
+    [InlineData("opencode v2.0.12\n", 2)]
+    [InlineData("opencode 2.0.12\n", 2)]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("3.0.0", null)]
+    [InlineData("0.0.0-dev", null)]
+    [InlineData("2", null)]
+    [InlineData("2.0", null)]
+    [InlineData("2.x.1", null)]
+    [InlineData("opencode version 2.0.12", null)]
+    [InlineData("warning\n2.0.12", null)]
+    [InlineData("1.18.31\n2.0.12", null)]
+    public void TheMajorVersionOfOpenCodeIsReadFromItsVersionOutput(string? output, int? major) =>
+        Assert.Equal(major, AgentHooksInstaller.OpenCodeMajorVersion(output));
 
     private string CopilotHooksFile => Path.Join(_home, ".copilot", "hooks", AgentHooksInstaller.CopilotHooksName);
 

@@ -64,6 +64,15 @@ public sealed class FirstRunWelcomeTests : IDisposable
             ],
             FirstRunWelcome.Options.Select(option => option.InstallerId));
 
+    [Theory]
+    [InlineData("Claude Code")]
+    [InlineData("Copilot CLI")]
+    [InlineData("Pi")]
+    [InlineData("OpenCode")]
+    public void The_status_hooks_option_names_every_agent_the_installer_supports(string agent) =>
+        Assert.Contains(agent, FirstRunWelcome.Options
+            .Single(option => option.InstallerId == InstallerCommands.InstallAgentStatusHooksId).Description);
+
     [Fact]
     public void The_flag_is_the_upstream_setting_and_an_absent_one_is_not_written()
     {

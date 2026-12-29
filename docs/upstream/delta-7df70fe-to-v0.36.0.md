@@ -64,15 +64,15 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 
 ## 3. HTML overlays (WebView)
 
-- `session overlay open --html FILE | --url URL` in the session, floating and pane slots #659. Port: `--html` and `--url` in the session slot, full and floating, in the core, the protocol, the CLI, the headless host and the live app. Pane slots: not done.
+- `session overlay open --html FILE | --url URL` in the session, floating and pane slots #659. Port: `--html` and `--url` in the session slot, full and floating, in the core, the protocol, the CLI, the headless host and the live app. Pane slots: done in port PRs #137 and #138.
 - Flags: `--js`, `--navigation`, `--cwd DIR` (file access), `--chromeless` #678, `--persistent` (shared cookies, localStorage and IndexedDB) #689, `--browse` (navigation to other sites) #708, `--block` #672. Port: `--js` and `--navigation` are taken with `--html` and `--url`, `--cwd` with `--html`, `--browse` and `--persistent` with `--url`, `--chromeless` with `--html` and a loopback `--url` (PLATFORM-NOTES), `--block` with `--html`.
 - `session.overlay.reload`, `session.overlay.navigate back|forward|browser|finder` #663, `session.overlay.submit`, `session overlay result --page ID`. Port: reload and navigate are taken, and so is the strip's Copy Link from #663, and so are submit and `--page` (PLATFORM-NOTES).
 - Bridge to the control API: `data-agterm="<cmd>"` without JS, `agterm.request(cmd, {target, args})` with `--js`. Commands without a target act on their own session, window or pane. Streaming commands are refused #672. Port: done, on `--html` pages, through a WebView2 isolated world and dev tools bindings (PLATFORM-NOTES).
 - `window.close()` on a `--js` page closes the overlay with the result `dismissed` #704. Port: done.
 - Page zoom with Cmd+/Cmd-/Cmd+0 and `font inc|dec|reset`, one value for the app: the setting `htmlOverlayZoom` #670. Port: done, with Alt++/Alt+-/Alt+0.
 - `browser.clear`, `browser.links [browser|overlay]`, the setting `linkOpenMode`: a link from the terminal opens in the browser or in an overlay #708. Port: done. `browser.clear`, `browser.links` and `linkOpenMode` are taken.
-- The page gets the terminal theme through CSS variables. Port: not done.
-- In `tree`: `htmlOverlays[]` with `id`, `page`, `zoom`, `persistent`, `browse`. In the reply: `pageID`, `pageOutcome`. Port: `htmlOverlays[]` with `zoom`, `persistent` and `browse`, and `pageID`, are taken; `pageOutcome` is not done.
+- The page gets the terminal theme through CSS variables. Port: done.
+- In `tree`: `htmlOverlays[]` with `id`, `page`, `zoom`, `persistent`, `browse`. In the reply: `pageID`, `pageOutcome`. Port: `htmlOverlays[]` with `zoom`, `persistent` and `browse`, `pageID` and `pageOutcome` are done.
 
 **Windows:** WebView2 is already in `AgTerm.Xterm`.
 
@@ -90,7 +90,7 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 - `session.split.close`: close the whole split pane #421. `hasSplit` in `tree` tells a hidden split from a missing one. Port: done (`79852e71`, `a5856949`).
 - `session.swap`: swap the terminals of the two panes; the axis and the ratio stay #513. Port: done (`db62080d`).
 - `--pane-id` (the stable `$AGTERM_PANE_ID`) on `session type`, `session text`, `surface cursor`; `surfaces[].paneID` in `tree`; `result.pane` #698. Token `AGT_PANE_ID` #603. Port: done (`eab672be`, `cf31c5d4`, and `surface cursor` with `2279c722`).
-- An overlay on one pane: `--pane left|right` on `session overlay open|close|result`, `paneOverlays` in `tree` #343. Port: partly done: the model, the wire, the CLI and the headless host. The app refuses `open --pane` until it draws pane overlays, and a pane takes no page yet.
+- An overlay on one pane: `--pane left|right` on `session overlay open|close|result`, `paneOverlays` in `tree` #343. Port: done in port PRs #133, #134 and #136, and with a page on a pane in #137 and #138.
 - A background per pane: `session background ... --pane`, `paneBackgrounds` in `tree` and in the snapshot #647. Port: done; see PLATFORM-NOTES "Session background".
 - `session.paste --pane` #529 (port: done, `3e674c89`). `surface.cursor` #451 (port: `surface.cursor` done, `2279c722`). `session.overlay.copy`, `session.overlay.text` #437 (port: done, `85a07bbf`).
 - Dashboard takes `id:left` and `id:right` #334. Port: done (upstream `c63c4bf0`, with the `DashboardTarget` aliases of `eb29d556`).
@@ -137,14 +137,14 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 - `statusReset`: on first key, on Enter, disabled. `session type` follows it too #585. Port: done in the A6 PR (version 0.1.80); see PLATFORM-NOTES "Agent status on terminal input".
 - `statusChangedAt` in `tree`, set on every accepted set #465, #617. Port: done in the A6 PR.
 - The blocked status of a split pane is not overwritten by its neighbor #523. Port: done in the A6 PR.
-- New integrations: OpenCode #289, OpenCode 2 #696, Copilot (recipe) #464. Claude hooks set `blocked` when a permission prompt opens #721. Port: partly. OpenCode is not done. Copilot CLI is done in a Windows form in agterm-win #2: *Install Agent Status Hooks…* writes Copilot CLI hooks. #721 is done in port PR 22 (`6a4eb66`). See PLATFORM-NOTES "Help menu".
+- New integrations: OpenCode #289, OpenCode 2 #696, Copilot (recipe) #464. Claude hooks set `blocked` when a permission prompt opens #721. Port: partly. OpenCode 1.x is done; OpenCode 2 is not. Copilot CLI is done in a Windows form in agterm-win #2: *Install Agent Status Hooks…* writes Copilot CLI hooks. #721 is done in port PR 22 (`6a4eb66`). See PLATFORM-NOTES "Help menu".
 - `foregroundShell`, `splitForegroundShell` in `tree` #525. Port: not done.
 
 ## 10. Other control API changes
 
 - `version` #476. Port: done (without `tree.app`).
 - `session.context`: a line about the session's purpose in the title and in `tree`; it survives a restart, and `session.duplicate` does not copy it #522. Port: done in agterm-win A3. The title bar has `sessionContext`; the remote `effectiveContext` is not ported.
-- `realized` in `tree` #417, `splitCwd` #566, `splitCommandWait`. Port: `realized` and `splitCwd` done in agterm-win A3; `splitCommandWait` not done (no split `--command`).
+- `realized` in `tree` #417, `splitCwd` #566, `splitCommandWait`. Port: `realized` and `splitCwd` done in agterm-win A3; `splitCommandWait` is reported and saved, but no `session split --command` sets it.
 - `agtermctl --json` prints the server line without re-encoding it #628. Port: done (PLATFORM-NOTES).
 - `agtermctl clipboard set [TEXT]`: a CLI subcommand; it is not in the protocol command list #722. Port: done. It writes the Windows clipboard; the zmx and OSC 52 paths are not ported (PLATFORM-NOTES).
 - When the socket is taken, `agtermctl` tells "the app is not running" from "an owner exists but does not accept" #633. Port: done. The port asks the pipe with `WaitNamedPipe` instead of reading a lock file (PLATFORM-NOTES).
@@ -155,9 +155,9 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 ## 11. Persistence and settings (breaking)
 
 - `Snapshot`: `focusedWorkspaceID` is replaced by `focusedWorkspaceIDs` and `focusEnabled`. Old `workspaces.json` files have to be migrated on read. Port: done in agterm-win A5.
-- `SessionSnapshot`, new fields: `paneIdentity`, `splitPaneIdentity`, `hasSplit`, `splitAxis`, `context`, `splitInitialCommand`, `splitCommandWait`, `paneBackgrounds`. Port: `context` done in agterm-win A3; the others not done.
+- `SessionSnapshot`, new fields: `paneIdentity`, `splitPaneIdentity`, `hasSplit`, `splitAxis`, `context`, `splitInitialCommand`, `splitCommandWait`, `paneBackgrounds`. Port: `context`, `splitAxis`, `splitInitialCommand`, `splitCommandWait` and `paneBackgrounds` are done; `paneIdentity`, `splitPaneIdentity` and `hasSplit` are not.
 - An unknown value of an optional field in `workspaces.json` becomes nil instead of failing the whole snapshot #363. Port: done with focus as a set of workspaces (PLATFORM-NOTES).
-- `AppSettings`, new fields: `cursorBlink`, `cursorStyle`, `flaggedViewLayout`, `htmlOverlayZoom`, `interfaceFontSize`, `linkOpenMode`, `newSessionPlacement`, `quickTerminalSizePercent`, `restoreMode`, `shownInterfaceElements`, `statusReset`, `welcomeShown`, `workspaceRowClickExpands`. Port: partly: `flaggedViewLayout` (B5a), `statusReset` and `shownInterfaceElements` (B11a), `linkOpenMode`, `newSessionPlacement`, `quickTerminalSizePercent`, `welcomeShown` and `workspaceRowClickExpands` are done.
+- `AppSettings`, new fields: `cursorBlink`, `cursorStyle`, `flaggedViewLayout`, `htmlOverlayZoom`, `interfaceFontSize`, `linkOpenMode`, `newSessionPlacement`, `quickTerminalSizePercent`, `restoreMode`, `shownInterfaceElements`, `statusReset`, `welcomeShown`, `workspaceRowClickExpands`. Port: done, except `restoreMode`.
 
 ## 12. Behavior changes in commands already implemented
 

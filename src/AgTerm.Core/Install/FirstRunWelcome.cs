@@ -21,7 +21,8 @@ public static class FirstRunWelcome
         new(InstallerCommands.InstallAgentSkillId, "Install the agent skill",
             "Teaches Claude Code, Codex and Copilot CLI to control agterm-win.", "welcome-skill-checkbox"),
         new(InstallerCommands.InstallAgentStatusHooksId, "Install the agent status hooks",
-            "The sidebar shows when Claude Code, Copilot CLI or Pi is working, waiting or done.", "welcome-hooks-checkbox"),
+            "The sidebar shows when Claude Code, Copilot CLI, Pi or OpenCode is working, waiting or done.",
+            "welcome-hooks-checkbox"),
     ];
 
     // windows.json is the port's window index. Files a user can write by hand before the first launch

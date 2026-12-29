@@ -1,15 +1,19 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace AgTerm.Core.Install;
 
-public static class AgentHooksInstaller
+public static partial class AgentHooksInstaller
 {
     public const string WrapperName = "agterm-agent-status.cmd";
     public const string PiName = "agterm-status.ts";
     public const string WrapperMarker = "agterm-win-status-hook";
     public const string PiMarker = "// agterm-win-pi-status-extension";
+    public const string OpenCodeName = "agterm-status.js";
+    public const string OpenCodeMarker = "// agterm-win-opencode-status-plugin";
     public const string CopilotLifecycleName = "agterm-copilot-lifecycle.ps1";
     public const string CopilotLifecycleMarker = "# agterm-win-copilot-status-hook";
 
@@ -171,11 +175,24 @@ public static class AgentHooksInstaller
             Path.GetFileName(values[4]) == WrapperName && values[^1] == "agterm-win";
     }
 
-    public static InstallOutcome Run(string home, string wrapperTemplate, string piTemplate, string toolPath,
-        string lifecycleTemplate, string? copilotHome = null)
+    /// <summary>1 or 2 from the output of <c>opencode --version</c>, null for any other output.</summary>
+    internal static int? OpenCodeMajorVersion(string? output)
+    {
+        var match = OpenCodeVersionOutput().Match(output?.Trim() ?? "");
+        return match.Success ? int.Parse(match.Groups[1].ValueSpan, CultureInfo.InvariantCulture) : null;
+    }
+
+    [GeneratedRegex(@"\A(?:opencode )?v?([12])\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?\z")]
+    private static partial Regex OpenCodeVersionOutput();
+
+    /// <param name="openCodeVersion">The output of <c>opencode --version</c>, null when it cannot be read.
+    /// Called only when OpenCode has a configuration directory.</param>
+    public static InstallOutcome Run(string home, string wrapperTemplate, string piTemplate, string openCodePlugin,
+        string toolPath, string lifecycleTemplate, Func<string?> openCodeVersion, string? copilotHome = null)
     {
         if (!File.Exists(toolPath) || !wrapperTemplate.Contains(WrapperMarker, StringComparison.Ordinal) ||
             !piTemplate.Contains(PiMarker, StringComparison.Ordinal) ||
+            !openCodePlugin.Contains(OpenCodeMarker, StringComparison.Ordinal) ||
             !lifecycleTemplate.Contains(CopilotLifecycleMarker, StringComparison.Ordinal))
             return new InstallOutcome("Install Failed", "The agent-status scripts or agtermctl are not bundled in this build.", true);
         if (new[] { home, toolPath }.Any(path => path.IndexOfAny(['%', '!', '^', '&', '"', '\r', '\n']) >= 0))
@@ -184,6 +201,7 @@ public static class AgentHooksInstaller
 
         var installed = new List<string>();
         var skipped = new List<string>();
+        var absent = new List<string>();
         var directory = Path.Join(home, ".config", "agterm", "agent-status");
         var wrapper = Path.Join(directory, WrapperName);
         try
@@ -242,7 +260,7 @@ public static class AgentHooksInstaller
                 skipped.Add($"Copilot CLI: {ex.Message}");
             }
         }
-        else skipped.Add(string.IsNullOrEmpty(copilotHome) ? "Copilot CLI: not installed (no .copilot directory)" :
+        else absent.Add(string.IsNullOrEmpty(copilotHome) ? "Copilot CLI: not installed (no .copilot directory)" :
             $"Copilot CLI: not installed (no configuration directory at {copilotDirectory})");
 
         var piAgent = Path.Join(home, ".pi", "agent");
@@ -261,12 +279,33 @@ public static class AgentHooksInstaller
                 skipped.Add($"Pi: {ex.Message}");
             }
         }
-        else skipped.Add("Pi: not installed (no .pi\\agent directory)");
+        else absent.Add("Pi: not installed (no .pi\\agent directory)");
 
-        var warning = skipped.Any(line => !line.StartsWith("Pi: not installed", StringComparison.Ordinal) &&
-            !line.StartsWith("Copilot CLI: not installed", StringComparison.Ordinal));
+        var openCode = Path.Join(home, ".config", "opencode");
+        if (Directory.Exists(openCode))
+        {
+            var major = OpenCodeMajorVersion(openCodeVersion());
+            if (major == 2) absent.Add("OpenCode: skipped (version 2 is not supported yet)");
+            else
+            {
+                var destination = Path.Join(openCode, "plugins", OpenCodeName);
+                try
+                {
+                    WriteOwned(destination, openCodePlugin, OpenCodeMarker);
+                    installed.Add($"OpenCode: {destination} (restart OpenCode" +
+                        (major is null ? "; its version is unknown, and the plugin works only in 1.x)" : ")"));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    skipped.Add($"OpenCode: {ex.Message}");
+                }
+            }
+        }
+        else absent.Add("OpenCode: not installed (no .config\\opencode directory)");
+
+        var warning = skipped.Count > 0;
         return new InstallOutcome(warning ? "Agent Status Hooks Installed — with a warning" : "Agent Status Hooks Installed",
-            string.Join("\n", installed.Concat(skipped)), warning);
+            string.Join("\n", installed.Concat(skipped).Concat(absent)), warning);
     }
 
     internal static void WriteOwned(string path, string contents, string marker)

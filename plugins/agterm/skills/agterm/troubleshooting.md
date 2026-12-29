@@ -148,6 +148,12 @@ An unrecoverable Copilot error clears the unfinished status. A recoverable error
 
 Status delivery failures are recorded locally in `~\.config\agterm\agent-status\agent-status.log`, with a UTC timestamp, the `agtermctl` exit code and stderr. The hooks still exit 0 so a missing tool or unavailable pipe does not interrupt the agent. Successful delivery and calls outside agterm create no log. If the log cannot be written, the hook reports that on stderr. The log contains no hook payload, prompt, transcript or credentials; review and scrub stderr before sharing it. App diagnostics still use Trace, not this file.
 
+### "OpenCode status does not show"
+
+Run **Menu (⌄) ▸ Help ▸ Install Agent Status Hooks** and read the OpenCode line of the result, then restart OpenCode so it loads `~\.config\opencode\plugins\agterm-status.js`. The plugin is for OpenCode 1.x. The installer runs `opencode --version` with the environment agterm-win was started with: for version 2 it skips OpenCode, and when it cannot read the version it installs the plugin and says so. `~\.config\opencode` must already exist; start OpenCode once to create it. A file with that name that agterm-win did not write is left untouched: move it away and install again.
+
+With two permission prompts open, the glyph stays blocked until both are answered. Delivery failures go to the same `agent-status.log` as the Copilot hooks above.
+
 ### "Ctrl+Z does not undo in Claude Code"
 
 This is not an agterm-win bug, so do not file it. Claude Code binds its input undo (`chat:undo`) to Ctrl+_ (Ctrl+Shift+-) and Ctrl+-, not to Ctrl+Z, in any terminal. Ctrl+Z undoes at the PowerShell prompt because PSReadLine binds it there, but PSReadLine does not read keys while Claude Code runs in the pane. Use Ctrl+Shift+-, or have the user add the binding in `~\.claude\keybindings.json`. Merge it into an existing file and do not overwrite the file:
