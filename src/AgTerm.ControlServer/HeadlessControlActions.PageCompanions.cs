@@ -45,6 +45,7 @@ public sealed partial class HeadlessControlActions
         or Command.SessionSplitClose
         or Command.SessionScratch
         or Command.SessionRestore
+        or Command.SessionRestart
         or Command.SessionOverlayOpen
         or Command.SessionHudOpen;
 

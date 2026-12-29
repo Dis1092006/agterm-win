@@ -4,14 +4,15 @@ using AgTerm.ControlServer;
 
 namespace AgTerm.Xterm;
 
-public sealed class PendingTerminalSurface : IHeadlessSurface
+/// <param name="paneToken">The token the pane will have, when the request already names one.</param>
+public sealed class PendingTerminalSurface(string? paneToken = null) : IHeadlessSurface
 {
     private readonly CancellationTokenSource _reservationCts = new();
     private readonly TaskCompletionSource<IHeadlessSurface?> _ready =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _torndown;
 
-    public string? PaneToken => null;
+    public string? PaneToken => paneToken;
 
     public CancellationToken ReservationToken => _reservationCts.Token;
 

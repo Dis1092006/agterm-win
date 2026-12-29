@@ -396,6 +396,24 @@ All are read-only projections of GUI state.
   primary the source node's `tree.cwd` reports the primary pane while the duplicate carries the focused
   pane's directory. It is the control half of the sidebar row's **Duplicate Session** context-menu item
   (single-selection only).
+- `session restart [--command LINE] (--pane-id TOKEN | --pane left|right) [--target] [--window W]` — replace
+  one pane's shell. Wire: `session.restart`. Ends the shell and its foreground program, then starts a new
+  default shell in the same pane that runs LINE in that shell's syntax and stays interactive. Without
+  `--command` it runs the pane's current foreground program again: the argv `tree` reports as
+  `foreground`/`splitForeground`, in the directory that program is running in, and the reply carries the
+  argv as `restart.replayedArgv`. That is the program as it runs now, not the line that started it, so
+  environment assignments, redirections and the rest of a pipeline are not reconstructed.
+  A replay is refused with nothing changed when a shell holds the pane (the pane's own shell running a
+  builtin or a loop included), when the program cannot be read, when its directory is unavailable or when
+  the new shell would change one of its arguments; pass `--command` then. An empty `--command` is an error,
+  never a replay. The pane keeps its place, stable id and `AGTERM_*` environment and starts blank; the line
+  is typed into the new shell, so it shows at the first prompt. Works on a hidden split and in a background
+  window. The reply comes after the new shell exists: `restart.oldPid`, `restart.newPid`, `restart.paneID`,
+  `pane`. Those are the pane's shells; read the program from `tree`'s `foreground`/`splitForeground`. No
+  scratch. An unresolved `--pane-id` is an error even beside `--pane`. LINE is one shell line, at most 4096
+  bytes. Clears that pane's status, ask, HUD, pane overlay and mailbox; keeps its restore pin. A pane whose
+  terminal is not created yet answers `session not realized`. If the old program does not end or the new
+  shell does not open, the pane closes and the error says so.
 - `session close [--target T ...] [--undoable] [--window W]` — close one session, or repeat `--target` to close
   several sessions in the same window/store. Wire: `session.close`. Batch close honors the grace-undo
   setting (`closeGraceUndoEnabled` in settings.json, default on): one grouped
@@ -1554,7 +1572,7 @@ Limits: body 64 KiB UTF-8; a mailbox holds 256 messages and 1 MiB of bodies, and
 that recipient alone.
 
 A mailbox lives while the same terminal runs in its pane. Closing the pane, its session, workspace or
-window, and the exit of the main pane drop it; the split that takes the main pane's place keeps its own
+window, `session restart` of the pane, and the exit of the main pane drop it; the split that takes the main pane's place keeps its own
 mailbox. An undone close comes back
 with an empty mailbox. A reload of the window's terminal page gives every pane a new `paneID` and drops
 all mail in that window. Hiding a split or the scratch and a swap keep it. Nothing survives quitting the

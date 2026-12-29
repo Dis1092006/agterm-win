@@ -88,6 +88,10 @@ public sealed record LiveControlHostOptions
     /// <summary>How long a realization may take before the show reports "session not realized".</summary>
     public TimeSpan RealizeBudget { get; init; } = TimeSpan.FromSeconds(15);
 
+    /// <summary>How long session.restart waits for the old shell and its programs to end. It is a part of
+    /// <see cref="RealizeBudget"/>.</summary>
+    internal TimeSpan RestartEndLimit { get; init; } = TimeSpan.FromSeconds(8);
+
     /// <summary>Optional cancellation signal for constructor-time bootstrap only.</summary>
     public CancellationToken BootstrapCancellationToken { get; init; } = CancellationToken.None;
 
@@ -265,6 +269,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
         Host.Actions.LinkOpenModeChangeRequested += mode => LinkOpenModeChangeRequested?.Invoke(mode);
         Host.Actions.StatusReset = _notificationSettings.EffectiveStatusReset;
         Host.Actions.HtmlOverlayNavigator = NavigateHtmlOverlay;
+        Host.Actions.ShellReplayLine = argv => ShellReplayLine.For(ShellResolver.Resolve(_options.DefaultShell), argv);
         Host.Actions.CloseGraceUndoEnabled = _notificationSettings.CloseGraceUndoEnabled ?? true;
         _storeCoordinator = new LiveStoreCoordinator(Host, options.IsUiThread, ReconcileSurfacesLocked);
         HtmlPages = new LiveHtmlPageStore(_storeCoordinator, options.Log);
@@ -1816,15 +1821,71 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
             return;
         }
 
-        var request = CaptureRequest(session, kind);
+        var restart = RestartOf(session, kind);
+        // the restart failed and its answer has not closed the pane yet: no plain shell in between
+        if (restart is { Started: true }) return;
+        var request = restart is null ? CaptureRequest(session, kind) : CaptureRestart(session, kind, restart);
         if (request is not null)
         {
-            coordinator.Reserve(request);
+            var pending = coordinator.Reserve(request);
+            if (restart is not null) restart.Opening = pending.Ready;
         }
     }
 
     private static bool IsTypeable(string[] capturedForeground) =>
         CommandRestore.IsReplayable(capturedForeground) && WindowsCommandLine.IsInertForShells(capturedForeground);
+
+    private static PaneRestart? RestartOf(Session session, LiveSurfaceKind kind) => kind switch
+    {
+        LiveSurfaceKind.Main => session.RestartOf(session.PaneIdentity),
+        LiveSurfaceKind.Split when session.SplitPaneIdentity is { } identity => session.RestartOf(identity),
+        _ => null,
+    };
+
+    /// <summary>The opening of a restarted pane: a plain request with the restart's line, directory and
+    /// token, started when the old shell and its programs are gone.</summary>
+    private SurfaceOpenRequest? CaptureRestart(Session session, LiveSurfaceKind kind, PaneRestart restart)
+    {
+        restart.Started = true;
+        if (CaptureRequest(session, kind) is not { } request) return null;
+        return request with
+        {
+            After = cancellationToken => WaitForOldShellAsync(restart, cancellationToken),
+            Options = request.Options with
+            {
+                PaneToken = restart.PaneToken,
+                InitialInput = restart.Line + "\n",
+                Cwd = restart.WorkingDirectory ?? request.Options.Cwd,
+                RestoredOutput = null,
+            },
+        };
+    }
+
+    private async Task WaitForOldShellAsync(PaneRestart restart, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await EndedAsync().WaitAsync(_options.RestartEndLimit, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            restart.StillRunning = true;
+            throw new OperationCanceledException("the old shell's program is still running");
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _options.Log?.Invoke($"session.restart: the old pane did not close: {exception}");
+            throw new OperationCanceledException("the old pane did not close", exception);
+        }
+
+        async Task EndedAsync()
+        {
+            if (restart.OldSurface is ILiveShutdownSurface old)
+                await old.ShutdownAsync(cancellationToken).ConfigureAwait(false);
+            if (restart.OldSurface is XtermPaneSurface surface)
+                await surface.Pane.Pty.DescendantSweep.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     private SurfaceOpenRequest? CaptureRequest(Session session, LiveSurfaceKind kind)
     {

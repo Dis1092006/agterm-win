@@ -71,7 +71,7 @@ public interface IFontSizeReportingSurface
 /// real terminal would show; injected text and binding actions are recorded for assertions.
 /// </summary>
 public sealed class FakeSurface : IHeadlessSurface, IFontSizeReportingSurface, IPaneRoleMutableSurface,
-    IForegroundSurface
+    IForegroundSurface, IShellProcessSurface
 {
     /// <summary>The stable spawn token (the shell's baked AGTERM_PANE_ID) used by the --pane-id
     /// resolution in session.status / session.restore. Null = a shell that exports none.</summary>
@@ -110,6 +110,9 @@ public sealed class FakeSurface : IHeadlessSurface, IFontSizeReportingSurface, I
     public PaneForeground? Foreground { get; set; } = new(["cmd.exe"], IsIdleShell: true, null, null);
 
     public PaneForeground? ReadForeground() => Foreground;
+
+    /// <summary>The pid a restart reports; null = the shell is not running.</summary>
+    public int? ShellProcessId { get; set; } = 1;
 
     /// <summary>The pane's own font size the tree reports; null = unknown.</summary>
     public double? FontSize { get; set; }

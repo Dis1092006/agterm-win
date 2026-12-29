@@ -1374,6 +1374,31 @@ public class CommandsTests
     }
 
     [Fact]
+    public void SessionRestartSendsTheLineAndBothPaneForms()
+    {
+        CanonicalJson.AssertEqual(new ControlRequest
+        {
+            Cmd = WireCommand.SessionRestart, Target = "s1",
+            Args = new ControlArgs { Command = "cld brief.md", Pane = "split", PaneId = "tok", Window = "w1" },
+        }, Request("session", "restart", "--command", "cld brief.md", "--pane", "split", "--pane-id", "tok",
+            "--target", "s1", "--window", "w1"));
+        CanonicalJson.AssertEqual(new ControlRequest
+        {
+            Cmd = WireCommand.SessionRestart, Target = "active", Args = new ControlArgs { PaneId = "tok" },
+        }, Request("session", "restart", "--pane-id", "tok"));
+        // an empty line is not "run the program again": the app refuses it
+        Assert.Equal("", Request("session", "restart", "--pane", "left", "--command", "").Args?.Command);
+    }
+
+    [Fact]
+    public void SessionRestartNeedsAPane()
+    {
+        Assert.Contains("provide --pane-id or --pane", ValidationMessage("session", "restart", "--command", "x"));
+        Assert.Contains("provide --pane-id or --pane", ValidationMessage("session", "restart", "--pane-id", ""));
+        Assert.NotNull(ValidationMessage("session", "restart", "--pane", "middle"));
+    }
+
+    [Fact]
     public void SessionRestoreCarriesShellLineVerbatim()
     {
         // the pinned value is a shell line, so metacharacters must reach the wire untouched.

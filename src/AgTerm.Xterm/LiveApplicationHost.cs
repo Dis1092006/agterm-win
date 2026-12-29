@@ -1214,6 +1214,9 @@ public sealed partial class LiveApplicationHost : IDisposable
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        // a pane may restart itself: the caller dies with the old shell, and the new one must still open
+        if (request.Cmd == Command.SessionRestart)
+            cancellationToken = CancellationToken.None;
         if (request.Cmd == Command.Version)
             return AppVersion();
         if (request.Cmd is Command.Quick or Command.QuickType or Command.QuickText
@@ -2322,6 +2325,7 @@ public sealed partial class LiveApplicationHost : IDisposable
         or Command.SessionStatus
         or Command.SessionTint
         or Command.SessionRestore
+        or Command.SessionRestart
         or Command.SessionSplit
         or Command.SessionSplitClose
         or Command.SessionSwap

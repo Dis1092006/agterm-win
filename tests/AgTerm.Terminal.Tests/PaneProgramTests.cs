@@ -150,6 +150,8 @@ public sealed class PaneProgramTests
 
         Assert.Equal(1, Find(
             Proc(1, 0, Pwsh, "pwsh"), [Proc(2, 1, ctl, "agtermctl session duplicate --companion")]));
+        Assert.Equal(1, Find(
+            Proc(1, 0, Pwsh, "pwsh"), [Proc(2, 1, ctl, "agtermctl session restart --pane left")]));
         Assert.Equal(2, Find(Proc(1, 0, Pwsh, "pwsh"), [Proc(2, 1, ctl, "agtermctl events --follow")]));
     }
 }

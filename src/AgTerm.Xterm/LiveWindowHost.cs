@@ -216,6 +216,11 @@ public sealed class LiveWindowHost
             {
                 await scope.CompleteAsync(cancellationToken).ConfigureAwait(false);
             }
+            if (request.Cmd == Command.SessionRestart && response is not null)
+            {
+                response = await Actions.CompleteRestartAsync(response, action => { lock (_gate) action(); },
+                    _dispatchScopeFactory).ConfigureAwait(false);
+            }
             return response;
         }
         finally

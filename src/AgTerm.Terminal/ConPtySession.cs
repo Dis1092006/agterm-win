@@ -128,6 +128,18 @@ public sealed class ConPtySession : IDisposable
         }
     }
 
+    /// <summary>The pid of the pane's own process, or null when it has ended.</summary>
+    public int? ProcessId
+    {
+        get
+        {
+            lock (_processGate)
+            {
+                return _processClosed || Volatile.Read(ref _consoleClosed) != 0 ? null : ConPtyNative.GetProcessId(_process);
+            }
+        }
+    }
+
     /// <summary>Task that completes with the child's exit code.</summary>
     public Task<int> Exited => _exited.Task;
 
@@ -135,7 +147,7 @@ public sealed class ConPtySession : IDisposable
     public Task OutputCompleted => _outputCompleted.Task;
 
     /// <summary>Completes when the sweep of the pane's processes after the close has ended.</summary>
-    internal Task DescendantSweep => _descendants?.Completed ?? Task.CompletedTask;
+    public Task DescendantSweep => _descendants?.Completed ?? Task.CompletedTask;
 
     /// <summary>The LimitFlags of the pane's job; null without a job.</summary>
     internal uint? PaneJobLimitFlags => _descendants?.LimitFlags;

@@ -328,6 +328,7 @@ public sealed class HeadlessHost : IDisposable
         {
             var response = Actions.PageCompanionRefusal(request) ?? _dispatcher.Dispatch(request).GetAwaiter().GetResult();
             Actions.ReconcileAskAnchor();
+            if (request.Cmd == Command.SessionRestart && response is not null) response = Actions.FinishRestart(response);
             return Task.FromResult(response);
         }
     }
@@ -346,6 +347,8 @@ public sealed class HeadlessHost : IDisposable
         }
 
         await scope.CompleteAsync(cancellationToken).ConfigureAwait(false);
-        return response;
+        return request.Cmd == Command.SessionRestart && response is not null
+            ? await Actions.CompleteRestartAsync(response, RunLocked, dispatchScopeFactory).ConfigureAwait(false)
+            : response;
     }
 }

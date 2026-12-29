@@ -88,6 +88,10 @@ public interface IControlActions : IMessagePaneHost
     /// split, an unresolvable paneID given without an explicit pane).</summary>
     ControlResponse SetSessionRestore(string? target, string? window, ControlSessionRestoreUpdate update);
 
+    /// <summary>Ends the shell of one pane and starts a new one there that runs the given line, or the
+    /// pane's foreground program again.</summary>
+    ControlResponse RestartSession(string? target, string? window, ControlSessionRestartOptions options);
+
     ControlResponse SplitSession(string? target, string? window, string? mode, SplitAxis? axis = null);
 
     /// <summary>Closes a session's split pane for good (shown or hidden), tearing its terminal down;
