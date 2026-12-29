@@ -371,6 +371,29 @@ public sealed class OpenCodeStatusPluginTests : IDisposable
         Assert.Equal([Active], Calls);
     }
 
+    [NodeFact]
+    public void TheOpenCode2PluginPassesItsNodeTests()
+    {
+        var start = new ProcessStartInfo("node")
+        {
+            RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
+        };
+        start.ArgumentList.Add("--test");
+        start.ArgumentList.Add("--test-reporter=tap");
+        start.ArgumentList.Add(Path.GetFullPath(Path.Join(AppContext.BaseDirectory, "..", "..", "..", "..",
+            "tests", "AgTerm.Core.Tests", "Install", "opencode-v2-status.test.mjs")));
+        using var child = Process.Start(start)!;
+        var output = child.StandardOutput.ReadToEndAsync();
+        var error = child.StandardError.ReadToEndAsync();
+        if (!child.WaitForExit(180_000))
+        {
+            child.Kill(entireProcessTree: true);
+            Assert.Fail("The tests did not finish");
+        }
+        child.WaitForExit();
+        Assert.True(child.ExitCode == 0, $"node exited with {child.ExitCode}\n{error.Result}{output.Result}");
+    }
+
     private sealed class NodeFactAttribute : FactAttribute
     {
         private static readonly string? Missing = Check();

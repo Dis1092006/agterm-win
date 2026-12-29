@@ -19,7 +19,7 @@ public static class InstallerActions
             Environment.GetEnvironmentVariable("COPILOT_HOME"));
 
     public static InstallOutcome InstallAgentStatusHooks(string home, string? processPath,
-        Func<string?>? openCodeVersion = null)
+        Func<string?>? openCodeVersion, Func<OpenCodeChoice> chooseOpenCode)
     {
         var directory = Path.GetDirectoryName(processPath);
         if (string.IsNullOrWhiteSpace(directory))
@@ -30,9 +30,13 @@ public static class InstallerActions
         try
         {
             return AgentHooksInstaller.Run(home, AgentStatusBundle.Read(AgentHooksInstaller.WrapperName),
-                AgentStatusBundle.Read(AgentHooksInstaller.PiName), AgentStatusBundle.Read(AgentHooksInstaller.OpenCodeName), tool,
+                AgentStatusBundle.Read(AgentHooksInstaller.PiName), tool,
                 AgentStatusBundle.Read(AgentHooksInstaller.CopilotLifecycleName),
-                openCodeVersion ?? (() => OpenCodeVersionProbe.Run()),
+                new OpenCodeSetup(AgentStatusBundle.Read(AgentHooksInstaller.OpenCodeName),
+                    AgentStatusBundle.Read(AgentHooksInstaller.OpenCode2Name),
+                    openCodeVersion ?? (() => OpenCodeVersionProbe.Run()), chooseOpenCode,
+                    Environment.GetEnvironmentVariable("OPENCODE_CONFIG_DIR"),
+                    Environment.GetEnvironmentVariable("XDG_CONFIG_HOME")),
                 Environment.GetEnvironmentVariable("COPILOT_HOME"));
         }
         catch (IOException ex)

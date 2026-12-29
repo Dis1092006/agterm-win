@@ -150,7 +150,7 @@ Status delivery failures are recorded locally in `~\.config\agterm\agent-status\
 
 ### "OpenCode status does not show"
 
-Run **Menu (⌄) ▸ Help ▸ Install Agent Status Hooks** and read the OpenCode line of the result, then restart OpenCode so it loads `~\.config\opencode\plugins\agterm-status.js`. The plugin is for OpenCode 1.x. The installer runs `opencode --version` with the environment agterm-win was started with: for version 2 it skips OpenCode, and when it cannot read the version it installs the plugin and says so. `~\.config\opencode` must already exist; start OpenCode once to create it. A file with that name that agterm-win did not write is left untouched: move it away and install again.
+Run **Menu (⌄) ▸ Help ▸ Install Agent Status Hooks** and read the OpenCode line of the result, then restart OpenCode so it loads the plugin: `~\.config\opencode\plugins\agterm-status.js` for OpenCode 1.x, `~\.config\opencode\plugins\agterm-v2\tui.js` for 2.x. The installer runs `opencode --version` with the environment agterm-win was started with, and asks for the version when it cannot read it. After an upgrade of OpenCode from 1.x to 2.x run the installer again. The configuration directory must already exist; start OpenCode once to create it. For 2.x it can be another one: `OPENCODE_CONFIG_DIR`, or `opencode` in `XDG_CONFIG_HOME`. A file with that name that agterm-win did not write is left untouched: move it away and install again.
 
 With two permission prompts open, the glyph stays blocked until both are answered. Delivery failures go to the same `agent-status.log` as the Copilot hooks above.
 

@@ -11,7 +11,7 @@ This is not a fork. agterm is a native macOS app in Swift; this repository re-im
 ![agterm-win with three workspaces in the sidebar: Claude Code in a split session, Copilot CLI waiting for an answer, and status marks on running and finished sessions](docs/images/screenshot.png)
 
 - **A sidebar of workspaces and sessions.** A workspace groups sessions, for example one per project, and can have its own theme and icon. A companion session sits under the session it belongs to. Flag a session to find it again.
-- **Agent status in the sidebar.** It shows when Claude Code, Copilot CLI, Pi or OpenCode 1.x is working, waiting for you or done. Claude Code, Copilot CLI and Codex also get an icon before the session name. The attention list collects every session with a status, the ones waiting for you first. The dashboard shows the latest sessions of the window side by side, up to nine panes.
+- **Agent status in the sidebar.** It shows when Claude Code, Copilot CLI, Pi or OpenCode is working, waiting for you or done. Claude Code, Copilot CLI and Codex also get an icon before the session name. The attention list collects every session with a status, the ones waiting for you first. The dashboard shows the latest sessions of the window side by side, up to nine panes.
 - **Agent sessions survive a restart.** Claude Code, Copilot CLI and Codex come back with the same conversation after agterm-win restarts, once you turn on two settings (see [Agent sessions after a restart](#agent-sessions-after-a-restart)). The output of shell panes comes back too.
 - **Panes and overlays.** Split a session in two, cover it with a scratch terminal for a moment, or put a terminal or a web page over it. Alt+\` opens a quick terminal over the window. A `global-hotkey` line in `keymap.conf` opens it from any app.
 - **Control from scripts and agents.** `agtermctl` creates sessions, splits panes, types into them, reads their screen, posts notifications and asks you a question in a dialog. The agent skill teaches Claude Code, Codex and Copilot CLI to use it.
@@ -36,7 +36,7 @@ The first start shows a welcome dialog that offers the three installers below. T
 
 - Install Command Line Tool: adds `agtermctl` to your user PATH. New panes in agterm-win and shells started from the Start menu see it. A shell started from one that was already open keeps the old PATH.
 - Install Agent Skill: lets Claude Code, Codex and Copilot CLI drive the terminal (see [Agent skill](#agent-skill)).
-- Install Agent Status Hooks: the sidebar shows when Claude Code, Copilot CLI, Pi or OpenCode 1.x is working, waiting or done.
+- Install Agent Status Hooks: the sidebar shows when Claude Code, Copilot CLI, Pi or OpenCode is working, waiting or done.
 
 To get agent sessions back after a restart, open Settings > General and turn on "Restore running commands on restart" and "Resume agent sessions after restart". The hint under the second setting shows which agents got the hooks and which ones will not resume. Agents with the hooks that start after that come back with the same session. For an agent you set up later, turn the setting off and on again, or restart agterm-win. [Agent sessions after a restart](#agent-sessions-after-a-restart) has the details for Codex.
 
@@ -59,7 +59,7 @@ The folder name stays the same in every version, so the PATH entry and the agent
 First turn off Settings > General > "Resume agent sessions after restart": it removes the resume hooks it added to Claude Code, Codex and Copilot CLI. Then quit the app and delete the `agterm-win` folder. These stay behind until you remove them:
 
 - The `agterm-win` folder entry in your user `Path`, if you ran Install Command Line Tool. Remove it in Settings > System > About > Advanced system settings > Environment Variables.
-- The agent status hooks: the agterm-win entries in `~\.claude\settings.json`, `agterm-win-status.json` in the `hooks` folder of Copilot CLI (`~\.copilot\hooks`), `agterm-status.ts` in `~\.pi\agent\extensions`, `agterm-status.js` in `~\.config\opencode\plugins`, and the folder `~\.config\agterm\agent-status` with the hook scripts and their log.
+- The agent status hooks: the agterm-win entries in `~\.claude\settings.json`, `agterm-win-status.json` in the `hooks` folder of Copilot CLI (`~\.copilot\hooks`), `agterm-status.ts` in `~\.pi\agent\extensions`, `agterm-status.js` or `agterm-v2\tui.js` in `~\.config\opencode\plugins`, and the folder `~\.config\agterm\agent-status` with the hook scripts and their log.
 - The agent skill folders `~\.claude\skills\agterm`, `~\.codex\skills\agterm` and `~\.copilot\skills\agterm`.
 - `~\.agterm-win`: your sessions, settings and keymap.
 
