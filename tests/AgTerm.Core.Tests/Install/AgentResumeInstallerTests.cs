@@ -45,6 +45,8 @@ public sealed class AgentResumeInstallerTests : IDisposable
         Directory.CreateDirectory(Path.Join(_home, ".codex"));
     }
 
+    private static readonly string Cmd = Path.Join(Environment.SystemDirectory, "cmd.exe");
+
     private static string[] Args(JsonElement handler) =>
         handler.GetProperty("args").EnumerateArray().Select(arg => arg.GetString()!).ToArray();
 
@@ -75,7 +77,7 @@ public sealed class AgentResumeInstallerTests : IDisposable
                 Assert.False(group.TryGetProperty("matcher", out _));
                 var handler = Assert.Single(group.GetProperty("hooks").EnumerateArray());
                 Assert.Equal("command", handler.GetProperty("type").GetString());
-                Assert.Equal("cmd.exe", handler.GetProperty("command").GetString());
+                Assert.Equal(Cmd, handler.GetProperty("command").GetString());
                 Assert.Equal(new[] { "/d", "/c", "call", Wrapper, "claude", verb }, Args(handler));
                 Assert.Equal(10, handler.GetProperty("timeout").GetInt32());
             }
@@ -90,7 +92,7 @@ public sealed class AgentResumeInstallerTests : IDisposable
             {
                 var handler = Assert.Single(hooks.GetProperty(name).EnumerateArray());
                 Assert.Equal("command", handler.GetProperty("type").GetString());
-                Assert.Equal("cmd.exe", handler.GetProperty("exec").GetString());
+                Assert.Equal(Cmd, handler.GetProperty("exec").GetString());
                 Assert.Equal(new[] { "/d", "/c", "call", Wrapper, "copilot", verb }, Args(handler));
                 Assert.Equal(10, handler.GetProperty("timeoutSec").GetInt32());
             }
@@ -126,6 +128,31 @@ public sealed class AgentResumeInstallerTests : IDisposable
         Assert.Equal(before, files.Select(File.ReadAllBytes).ToArray());
         Assert.Equal(times, files.Select(File.GetLastWriteTimeUtc).ToArray());
         Assert.Empty(Directory.GetFiles(_home, "*.bak*", SearchOption.AllDirectories));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void HooksThatNameCmdWithoutAPathAreReplacedOrRemoved(bool enabled)
+    {
+        CreateAgents();
+        Apply(enabled: true);
+        var files = new[] { ClaudeSettings, CopilotHooks };
+        var current = files.Select(File.ReadAllText).ToArray();
+        foreach (var file in files)
+            File.WriteAllText(file, File.ReadAllText(file)
+                .Replace(JsonSerializer.Serialize(Cmd), "\"cmd.exe\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(JsonSerializer.Serialize(Cmd), File.ReadAllText(ClaudeSettings), StringComparison.Ordinal);
+
+        var report = Apply(enabled);
+
+        Assert.False(report.HasFailure);
+        if (enabled) Assert.Equal(current, files.Select(File.ReadAllText).ToArray());
+        else
+        {
+            Assert.DoesNotContain(AgentResumeInstaller.WrapperName, File.ReadAllText(ClaudeSettings), StringComparison.Ordinal);
+            Assert.False(File.Exists(CopilotHooks));
+        }
     }
 
     [Fact]

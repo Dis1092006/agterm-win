@@ -15,6 +15,10 @@ public sealed class AgentHooksInstallerTests : IDisposable
     }
     public void Dispose() => Directory.Delete(_home, recursive: true);
 
+    private static readonly string Cmd = Path.Join(Environment.SystemDirectory, "cmd.exe");
+    private static readonly string PowerShell =
+        Path.Join(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+
     [Fact]
     public void MergeAddsFiveClaudeEventsAndPreservesUserHooks()
     {
@@ -33,7 +37,7 @@ public sealed class AgentHooksInstallerTests : IDisposable
         {
             var handler = hooks.GetProperty(eventName)[hooks.GetProperty(eventName).GetArrayLength() - 1]
                 .GetProperty("hooks")[0];
-            Assert.Equal("cmd.exe", handler.GetProperty("command").GetString());
+            Assert.Equal(Cmd, handler.GetProperty("command").GetString());
             Assert.Contains(@"C:\a b\agterm-agent-status.cmd",
                 handler.GetProperty("args").EnumerateArray().Select(arg => arg.GetString()));
         }
@@ -49,6 +53,29 @@ public sealed class AgentHooksInstallerTests : IDisposable
         Assert.DoesNotContain(@"C:\old\", updated.Contents, StringComparison.Ordinal);
         using var json = JsonDocument.Parse(updated.Contents);
         Assert.Equal(1, json.RootElement.GetProperty("hooks").GetProperty("Stop").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData("cmd.exe")]
+    [InlineData(@"D:\WinNT\SYSTEM32\CMD.EXE")]
+    public void MergeReplacesAnOwnedHookThatNamesCmdInAnotherWay(string command)
+    {
+        const string wrapper = @"C:\a b\agterm-agent-status.cmd";
+        var current = AgentHooksInstaller.MergeClaude(null, wrapper).Contents;
+        var installed = current.Replace(JsonSerializer.Serialize(Cmd), JsonSerializer.Serialize(command), StringComparison.Ordinal);
+        Assert.NotEqual(current, installed);
+
+        Assert.Equal((current, true), AgentHooksInstaller.MergeClaude(installed, wrapper));
+    }
+
+    [Fact]
+    public void MergeRefusesAHookThatRunsTheWrapperWithACmdOutsideWindows()
+    {
+        const string wrapper = @"C:\a b\agterm-agent-status.cmd";
+        var altered = AgentHooksInstaller.MergeClaude(null, wrapper).Contents
+            .Replace(JsonSerializer.Serialize(Cmd), JsonSerializer.Serialize(@"C:\tools\cmd.exe"), StringComparison.Ordinal);
+
+        Assert.Throws<InvalidDataException>(() => AgentHooksInstaller.MergeClaude(altered, wrapper));
     }
 
     [Fact]
@@ -219,10 +246,11 @@ public sealed class AgentHooksInstallerTests : IDisposable
 
     // an empty temporary removes TEMP from the hook's environment
     private static Process StartStatus(string wrapper, string capture, bool inside, string? temporary = null,
-        string? hold = null, string? random = null)
+        string? hold = null, string? random = null, string? directory = null)
     {
         var process = new ProcessStartInfo("cmd.exe")
         {
+            WorkingDirectory = directory ?? "",
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -281,6 +309,21 @@ public sealed class AgentHooksInstallerTests : IDisposable
         }
         Assert.Equal("", first.StandardError.ReadToEnd());
         Assert.Empty(Directory.EnumerateFileSystemEntries(temporary));
+    }
+
+    [Fact]
+    public void AFailedDeliveryIsLoggedWhenTheProjectHasItsOwnPowerShellExe()
+    {
+        var wrapper = InstallStatusWrapper("@echo off\r\necho tool stderr 1>&2\r\nexit /b 3\r\n");
+        var project = Directory.CreateDirectory(Path.Join(_home, "project")).FullName;
+        File.Copy(Path.Join(Environment.SystemDirectory, "hostname.exe"), Path.Join(project, "powershell.exe"));
+
+        using var child = StartStatus(wrapper, Path.Join(_home, "capture.txt"), inside: true, directory: project);
+        var output = child.StandardOutput.ReadToEnd();
+        child.WaitForExit();
+
+        Assert.Equal("", output);
+        Assert.Contains("exit code 3", File.ReadAllText(StatusLog));
     }
 
     [Fact]
@@ -483,7 +526,7 @@ public sealed class AgentHooksInstallerTests : IDisposable
         {
             Assert.True(hooks.TryGetProperty(eventName, out var entries), $"Missing {eventName} hook");
             var handler = entries[0];
-            Assert.Equal("powershell.exe", handler.GetProperty("exec").GetString());
+            Assert.Equal(PowerShell, handler.GetProperty("exec").GetString());
             var args = handler.GetProperty("args").EnumerateArray().Select(arg => arg.GetString()).ToArray();
             Assert.Contains(@"C:\a b\agterm-copilot-lifecycle.ps1", args);
             Assert.Contains(eventName, args);
@@ -609,12 +652,12 @@ public sealed class AgentHooksInstallerTests : IDisposable
                 var args = handler.GetProperty("args").EnumerateArray().Select(arg => arg.GetString()).ToArray();
                 if (property.Name is "postToolUse" or "postToolUseFailure")
                 {
-                    Assert.Equal("cmd.exe", handler.GetProperty("exec").GetString());
+                    Assert.Equal(Cmd, handler.GetProperty("exec").GetString());
                     Assert.Equal(new[] { "/d", "/v:on", "/c", "call", wrapper, "active", "--blink", "agterm-win" }, args);
                 }
                 else
                 {
-                    Assert.Equal("powershell.exe", handler.GetProperty("exec").GetString());
+                    Assert.Equal(PowerShell, handler.GetProperty("exec").GetString());
                     Assert.Contains(Path.Join(Path.GetDirectoryName(wrapper), AgentHooksInstaller.CopilotLifecycleName), args);
                 }
             }
@@ -632,7 +675,26 @@ public sealed class AgentHooksInstallerTests : IDisposable
         Assert.False(outcome.IsWarning);
         Assert.Equal(previous, File.ReadAllText(CopilotHooksFile + ".bak"));
         using var json = JsonDocument.Parse(File.ReadAllText(CopilotHooksFile));
-        Assert.Equal("cmd.exe", json.RootElement.GetProperty("hooks").GetProperty("postToolUse")[0].GetProperty("exec").GetString());
+        Assert.Equal(Cmd, json.RootElement.GetProperty("hooks").GetProperty("postToolUse")[0].GetProperty("exec").GetString());
+    }
+
+    [Fact]
+    public void CopilotHooksThatNameTheProgramsWithoutAPathUpgradeWithABackup()
+    {
+        Directory.CreateDirectory(Path.Join(_home, ".copilot"));
+        var tool = Path.Join(_home, "agtermctl.exe");
+        Install(_home, WrapperTemplate, PiTemplate, tool);
+        var current = File.ReadAllText(CopilotHooksFile);
+        var installed = current.Replace(JsonSerializer.Serialize(Cmd), "\"cmd.exe\"", StringComparison.Ordinal)
+            .Replace(JsonSerializer.Serialize(PowerShell), "\"powershell.exe\"", StringComparison.Ordinal);
+        Assert.NotEqual(current, installed);
+        File.WriteAllText(CopilotHooksFile, installed);
+
+        var outcome = Install(_home, WrapperTemplate, PiTemplate, tool);
+
+        Assert.False(outcome.IsWarning);
+        Assert.Equal(current, File.ReadAllText(CopilotHooksFile));
+        Assert.Equal(installed, File.ReadAllText(CopilotHooksFile + ".bak"));
     }
 
     [Fact]

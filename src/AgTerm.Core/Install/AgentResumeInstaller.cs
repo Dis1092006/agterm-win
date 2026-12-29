@@ -155,12 +155,12 @@ public static partial class AgentResumeInstaller
         (wrapper, verb) => Group(new JsonObject
         {
             ["type"] = "command",
-            ["command"] = "cmd.exe",
+            ["command"] = SystemTool.Cmd,
             ["args"] = new JsonArray("/d", "/c", "call", wrapper, "claude", verb),
             ["timeout"] = 10,
         }),
         group => SingleHandler(group) is { } handler && handler["type"]?.ToString() == "command" &&
-            handler["command"]?.ToString() == "cmd.exe" && handler["args"] is JsonArray args &&
+            SystemTool.IsCmd(handler["command"]?.ToString()) && handler["args"] is JsonArray args &&
             Strings(args) is [ "/d", "/c", "call", var path, "claude", "start" or "end" ] &&
             IsWrapperPath(path),
         group => Handlers(group).Any(handler => Words(handler).Any(word => word.Contains(WrapperName, StringComparison.OrdinalIgnoreCase))),
@@ -299,7 +299,7 @@ public static partial class AgentResumeInstaller
             hooks[verb == "start" ? "sessionStart" : "sessionEnd"] = new JsonArray(new JsonObject
             {
                 ["type"] = "command",
-                ["exec"] = "cmd.exe",
+                ["exec"] = SystemTool.Cmd,
                 ["args"] = new JsonArray("/d", "/c", "call", wrapper, "copilot", verb),
                 ["timeoutSec"] = 10,
             });
@@ -314,7 +314,7 @@ public static partial class AgentResumeInstaller
         catch (JsonException) { return false; }
         return root is JsonObject file && file["hooks"] is JsonObject { Count: > 0 } hooks &&
             hooks.All(property => property.Value is JsonArray entries && entries.All(entry =>
-                entry is JsonObject handler && handler["exec"]?.ToString() == "cmd.exe" && handler["args"] is JsonArray args &&
+                entry is JsonObject handler && SystemTool.IsCmd(handler["exec"]?.ToString()) && handler["args"] is JsonArray args &&
                 Strings(args) is [ "/d", "/c", "call", var path, "copilot", "start" or "end" ] && IsWrapperPath(path)));
     }
 

@@ -39,7 +39,7 @@ call "!tool!" session status "%~1" --target "!AGTERM_SESSION_ID!" !socketArgs! !
 set "statusExit=!errorlevel!"
 if not "!statusExit!"=="0" (
     set "statusLog=%~dp0agent-status.log"
-    powershell.exe -NoLogo -NoProfile -NonInteractive -Command "try { [IO.File]::AppendAllText($env:statusLog, ('[{0:o}] Status delivery failed: exit code {1}' -f [DateTime]::UtcNow, $env:statusExit) + [Environment]::NewLine + [IO.File]::ReadAllText($env:errorFile)) } catch { [Console]::Error.WriteLine('Could not write agent-status.log; status delivery exit code ' + $env:statusExit + '.'); [Console]::Error.Write([IO.File]::ReadAllText($env:errorFile)) }"
+    "!SystemRoot!\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "try { [IO.File]::AppendAllText($env:statusLog, ('[{0:o}] Status delivery failed: exit code {1}' -f [DateTime]::UtcNow, $env:statusExit) + [Environment]::NewLine + [IO.File]::ReadAllText($env:errorFile)) } catch { [Console]::Error.WriteLine('Could not write agent-status.log; status delivery exit code ' + $env:statusExit + '.'); [Console]::Error.Write([IO.File]::ReadAllText($env:errorFile)) }"
 )
 rd /s /q "!errorDir!" >nul 2>&1
 exit /b 0

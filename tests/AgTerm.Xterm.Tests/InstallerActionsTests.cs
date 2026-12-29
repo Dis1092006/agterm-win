@@ -101,7 +101,7 @@ public sealed class InstallerActionsTests : IDisposable
 
         Assert.False(outcome.IsWarning);
         var extension = File.ReadAllText(Path.Join(_root, ".pi", "agent", "extensions", AgentHooksInstaller.PiName));
-        Assert.Contains("pi.exec(\"cmd.exe\"", extension, StringComparison.Ordinal);
+        Assert.Contains("pi.exec(`${process.env.SystemRoot || \"C:\\\\Windows\"}\\\\System32\\\\cmd.exe`", extension, StringComparison.Ordinal);
         Assert.Contains("agterm-agent-status.cmd", extension, StringComparison.Ordinal);
         Assert.Contains("timeout: 5_000", extension, StringComparison.Ordinal);
         Assert.DoesNotContain("__AGTERM_STATUS_WRAPPER__", extension, StringComparison.Ordinal);
