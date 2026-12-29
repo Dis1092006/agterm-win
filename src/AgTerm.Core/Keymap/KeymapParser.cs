@@ -321,17 +321,30 @@ public static class KeymapParser
         return survivors;
     }
 
-    /// <summary>Strip a trailing inline comment: a # is a comment when preceded by whitespace AND
+    /// <summary>Strip a trailing inline comment: a # is a comment when preceded by unescaped whitespace AND
     /// outside a quoted span (single OR double — a shell line like git commit -m 'fix #42' keeps
-    /// its #). Start-of-line counts as preceded-by-whitespace.</summary>
+    /// its #). Start-of-line counts as preceded-by-whitespace. Outside single quotes a backslash escapes the
+    /// next character, so "Fix \"#42\"" and ticket\ #42 keep their # (upstream #1163). A command line's
+    /// quoted name stays literal, as ParseCommandLine reads it.</summary>
     private static string StripComment(string line)
     {
         var inSingleQuotes = false;
         var inDoubleQuotes = false;
         var previousWasSpace = true;
+        var escaped = false;
+        var literalEnd = RawCommandNameEnd(line);
         var result = new StringBuilder(line.Length);
-        foreach (var ch in line)
+        for (var index = 0; index < line.Length; index++)
         {
+            var ch = line[index];
+            var escapes = literalEnd < 0 || index >= literalEnd;
+            if (escaped || (ch == '\\' && escapes && !inSingleQuotes))
+            {
+                escaped = !escaped;
+                result.Append(ch);
+                previousWasSpace = false;
+                continue;
+            }
             if (ch == '"' && !inSingleQuotes)
             {
                 inDoubleQuotes = !inDoubleQuotes;
@@ -352,6 +365,30 @@ public static class KeymapParser
             previousWasSpace = char.IsWhiteSpace(ch);
         }
         return result.ToString();
+    }
+
+    /// <summary>The index in <paramref name="text"/> past a command name that starts at
+    /// <paramref name="start"/>: its opening quote through the first next one, no escapes. -1 when there is
+    /// none.</summary>
+    private static int CommandNameEnd(string text, int start)
+    {
+        if (start >= text.Length || text[start] != '"') return -1;
+        var close = text.IndexOf('"', start + 1);
+        return close < 0 ? -1 : close + 1;
+    }
+
+    /// <summary><see cref="CommandNameEnd"/> for an unparsed line, -1 unless the line's verb is command.</summary>
+    private static int RawCommandNameEnd(string line)
+    {
+        const string verb = "command";
+        var start = 0;
+        while (start < line.Length && char.IsWhiteSpace(line[start])) start++;
+        var verbEnd = start;
+        while (verbEnd < line.Length && !char.IsWhiteSpace(line[verbEnd])) verbEnd++;
+        if (!line.AsSpan(start, verbEnd - start).SequenceEqual(verb)) return -1;
+        var nameStart = verbEnd;
+        while (nameStart < line.Length && char.IsWhiteSpace(line[nameStart])) nameStart++;
+        return CommandNameEnd(line, nameStart);
     }
 
     /// <summary>Parse the remainder of a map line: &lt;chord&gt; [--repeat] &lt;action&gt;. On failure appends a
@@ -434,14 +471,14 @@ public static class KeymapParser
     private static void ParseCommandLine(string rest, int line, List<ParsedCommandLine> commandLines,
         List<KeymapDiagnostic> diagnostics)
     {
-        var closeQuote = rest.Length > 1 ? rest.IndexOf('"', 1) : -1;
-        if (rest.Length == 0 || rest[0] != '"' || closeQuote < 0)
+        var nameEnd = CommandNameEnd(rest, 0);
+        if (nameEnd < 0)
         {
             diagnostics.Add(new KeymapDiagnostic(line, "command requires a quoted name"));
             return;
         }
-        var name = rest[1..closeQuote];
-        var afterName = rest[(closeQuote + 1)..].Trim();
+        var name = rest[1..(nameEnd - 1)];
+        var afterName = rest[nameEnd..].Trim();
 
         // the token right after the closing quote is the chord iff it parses AND starts with a modifier or a
         // function key; otherwise the whole remainder is the shell line (palette-only). That way a custom
