@@ -42,6 +42,8 @@ All three must pass with 0 warnings before you send a PR. `Directory.Build.props
 
 The live tests in `tests/AgTerm.Xterm.Tests` start real ConPTY shells and a real WebView2. They run as part of `dotnet test`.
 
+Each test process has its own temp directory, `%TEMP%\agterm-run-<pid>`. `Path.GetTempPath()` returns it in a test. The process deletes it at exit. What is left there, for example after a crash, goes away when the next test process starts.
+
 Build output follows the SDK's [artifacts output layout](https://learn.microsoft.com/dotnet/core/sdk/artifacts-output) (`UseArtifactsOutput` in `Directory.Build.props`). Everything lands under `artifacts\`: `artifacts\bin\<Project>\debug\`, `artifacts\obj\<Project>\`, and publish output under `artifacts\publish\`.
 
 ### A second instance for manual checks
