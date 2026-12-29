@@ -3,6 +3,8 @@ using AgTerm.Terminal.Keyboard;
 
 namespace AgTerm.Terminal.Tests.Keyboard;
 
+// These tests load and unload layouts for the whole Windows session, so no test that reads the layout list may run beside them.
+[Collection("Windows keyboard layouts")]
 [SupportedOSPlatform("windows")]
 public class WindowsKeyboardLayoutsTests(Xunit.Abstractions.ITestOutputHelper output)
 {

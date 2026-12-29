@@ -5,6 +5,7 @@ using AgTerm.Terminal.Keyboard;
 
 namespace AgTerm.Terminal.Tests.Keyboard;
 
+[Collection("Windows keyboard layouts")]
 [SupportedOSPlatform("windows")]
 public class WindowsLayoutLockSystemTests
 {
