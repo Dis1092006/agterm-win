@@ -15,7 +15,7 @@ internal static class PaneConsole
 
     /// <summary>Describes the program in the foreground of the pane whose first process is
     /// <paramref name="root"/>, or null when that process has ended or has no console.</summary>
-    internal static PaneForeground? ReadForeground(int root, IntPtr rootHandle)
+    internal static PaneForeground? ReadForeground(int root, IntPtr rootHandle, ConsoleProcessList processes)
     {
         if (!IsRunning(rootHandle)) return null;
         if (ConPtyNative.QueryConsoleHost(rootHandle) is not long host || (host & 3) != 1) return null;
@@ -25,11 +25,12 @@ internal static class PaneConsole
         try
         {
             List<PaneProgram.Process> others = [];
-            foreach (var pid in ConPtyNative.ListProcesses())
+            foreach (var pid in processes.Of(host, ListByConsole))
             {
                 if (pid == root) continue;
                 var handle = OpenForRead(pid);
                 if (handle == IntPtr.Zero) continue;
+                // the list can be older than this process
                 if (ConPtyNative.QueryConsoleHost(handle) != host || !IsRunning(handle))
                 {
                     ConPtyNative.CloseHandle(handle);
@@ -46,6 +47,19 @@ internal static class PaneConsole
         {
             foreach (var handle in handles) ConPtyNative.CloseHandle(handle);
         }
+    }
+
+    private static ILookup<long, int> ListByConsole()
+    {
+        List<(long Host, int Pid)> attached = [];
+        foreach (var pid in ConPtyNative.ListProcesses())
+        {
+            var handle = OpenForRead(pid);
+            if (handle == IntPtr.Zero) continue;
+            if (ConPtyNative.QueryConsoleHost(handle) is long host and not 0) attached.Add((host, pid));
+            ConPtyNative.CloseHandle(handle);
+        }
+        return attached.ToLookup(process => process.Host, process => process.Pid);
     }
 
     private static PaneProgram.Process Read(int pid, IntPtr handle)

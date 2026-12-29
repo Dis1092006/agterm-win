@@ -551,7 +551,18 @@ public class ControlProtocolTests
     public void TreeSessionNodeOmitsForegroundWhenNil()
     {
         // a pane at its prompt has no foreground command — the keys must be omitted, not null.
-        Assert.DoesNotContain("foreground", Encoded(Node()));
+        Assert.DoesNotContain("foreground", Encoded(Node()), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TreeSessionNodeRoundTripsWithForegroundShell()
+    {
+        var session = Node(split: true) with { ForegroundShell = "pwsh", SplitForegroundShell = "cmd" };
+        Assert.Contains("\"foregroundShell\":\"pwsh\"", Encoded(session));
+        Assert.Contains("\"splitForegroundShell\":\"cmd\"", Encoded(session));
+        var node = FirstSession(RoundTrip(TreeResponse(session)));
+        Assert.Equal("pwsh", node.ForegroundShell);
+        Assert.Equal("cmd", node.SplitForegroundShell);
     }
 
     [Fact]

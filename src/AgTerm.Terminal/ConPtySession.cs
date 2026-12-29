@@ -106,7 +106,7 @@ public sealed class ConPtySession : IDisposable
 
     /// <summary>The program in the foreground of this pane, or null when the pane's own process has
     /// ended.</summary>
-    public PaneForeground? ReadForeground()
+    public PaneForeground? ReadForeground(ConsoleProcessList? processes = null)
     {
         int root;
         IntPtr handle;
@@ -120,7 +120,7 @@ public sealed class ConPtySession : IDisposable
         if (handle == IntPtr.Zero) return null;
         try
         {
-            return PaneConsole.ReadForeground(root, handle);
+            return PaneConsole.ReadForeground(root, handle, processes ?? new ConsoleProcessList());
         }
         finally
         {

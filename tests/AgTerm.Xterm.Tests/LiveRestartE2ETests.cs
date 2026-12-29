@@ -67,6 +67,9 @@ public sealed class LiveRestartE2ETests : IDisposable
         return JsonDocument.Parse(json).RootElement.GetProperty("result").GetProperty("restart").Clone();
     }
 
+    private JsonElement Node() => JsonDocument.Parse(Ctl("tree", "--json")).RootElement
+        .GetProperty("result").GetProperty("tree").GetProperty("workspaces")[0].GetProperty("sessions")[0].Clone();
+
     private string? Token(string pane)
     {
         string? token = null;
@@ -103,13 +106,14 @@ public sealed class LiveRestartE2ETests : IDisposable
     public void WithoutALineTheRunningProgramRunsAgain()
     {
         WaitForText(">", "left");
+        Assert.Equal("cmd", Node().GetProperty("foregroundShell").GetString());
+        Assert.False(Node().TryGetProperty("foreground", out _));
         Ctl("session", "type", "ping -n 300 127.0.0.1\r");
         WaitForText("TTL", "left");
+        Assert.Equal("300", Node().GetProperty("foreground")[2].GetString());
+        Assert.False(Node().TryGetProperty("foregroundShell", out _));
 
-        // the reader names the program a moment after it starts
-        JsonElement receipt = default;
-        Assert.True(SpinWait.SpinUntil(() => Ctl("tree", "--json").Contains("300", StringComparison.Ordinal), 10000));
-        receipt = Restart("--pane", "left");
+        var receipt = Restart("--pane", "left");
 
         var argv = receipt.GetProperty("replayedArgv").EnumerateArray().Select(item => item.GetString()).ToArray();
         Assert.Equal(["-n", "300", "127.0.0.1"], argv[1..]);

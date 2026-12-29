@@ -295,13 +295,16 @@ public sealed partial class AppStore
     /// <summary>The auto-generated name for the next new workspace (workspace 1, workspace 2, …).</summary>
     public string DefaultWorkspaceName => $"workspace {Workspaces.Count + 1}";
 
+    private static string[]? ProgramArgv(PaneForeground? pane) =>
+        pane is { IsIdleShell: false, Argv: { } argv } ? [.. argv] : null;
+
     /// <summary>
     /// Projects this store's workspace/session model into the control-channel tree payload.
     /// Foreground command lookup is supplied by the host because live process inspection is
     /// platform-specific.
     /// </summary>
-    public ControlTree ControlTree(Func<Session, string[]?>? foreground = null,
-                                   Func<Session, string[]?>? splitForeground = null,
+    public ControlTree ControlTree(Func<Session, PaneForeground?>? foreground = null,
+                                   Func<Session, PaneForeground?>? splitForeground = null,
                                    Func<Session, double?>? fontSize = null,
                                    Func<Session, double?>? splitFontSize = null,
                                    Func<Session, double?>? scratchFontSize = null,
@@ -339,6 +342,8 @@ public sealed partial class AppStore
                         PendingMessages = surface.PaneRole() is { } mailRole ? PendingMessages(session.PaneToken(mailRole)) : null,
                     })
                     .ToArray();
+                var left = foreground?.Invoke(session);
+                var right = splitForeground?.Invoke(session);
                 return new ControlSessionNode
                 {
                     Id = session.Id.ToString("D").ToUpperInvariant(),
@@ -378,8 +383,10 @@ public sealed partial class AppStore
                     Context = session.Context,
                     CommandWait = session.InitialCommand is not null && session.CommandWait ? true : null,
                     SplitCommandWait = session.SplitInitialCommand is not null && session.SplitCommandWait ? true : null,
-                    Foreground = foreground?.Invoke(session),
-                    SplitForeground = splitForeground?.Invoke(session),
+                    Foreground = ProgramArgv(left),
+                    SplitForeground = ProgramArgv(right),
+                    ForegroundShell = left?.ShellName,
+                    SplitForegroundShell = right?.ShellName,
                     // the PERSISTED overrides, never the transient pending payloads, so a read after
                     // one fired still reports what stays pinned.
                     RestoreCommand = session.RestoreCommand,

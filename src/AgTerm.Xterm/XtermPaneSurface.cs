@@ -103,7 +103,7 @@ public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurfa
         ? Pane.Exited.Result
         : null;
 
-    public PaneForeground? ReadForeground() => Pane.Pty.ReadForeground();
+    public PaneForeground? ReadForeground(ConsoleProcessList? processes = null) => Pane.Pty.ReadForeground(processes);
 
     public int? ShellProcessId => Pane.Pty.ProcessId;
 

@@ -132,6 +132,15 @@ public sealed record ControlSessionNode
     [JsonPropertyName("splitForeground")]
     public string[]? SplitForeground { get; init; }
 
+    /// <summary>The name of the shell that holds the main pane; null when a program holds it. When
+    /// <see cref="Foreground"/> is null too, the pane could not be read.</summary>
+    [JsonPropertyName("foregroundShell")]
+    public string? ForegroundShell { get; init; }
+
+    /// <summary>The same for the split (right) pane.</summary>
+    [JsonPropertyName("splitForegroundShell")]
+    public string? SplitForegroundShell { get; init; }
+
     /// <summary>The main pane's persisted restore override. Tri-state: null = auto-capture,
     /// "" = pinned to nothing, a command = that shell line runs on next launch.</summary>
     [JsonPropertyName("restoreCommand")]

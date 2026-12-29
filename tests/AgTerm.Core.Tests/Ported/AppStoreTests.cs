@@ -2241,13 +2241,38 @@ public class AppStoreTests
         store.SelectSession(active!.Id);
 
         var tree = store.ControlTree(
-            foreground: session => session.Id == active.Id ? new[] { "ssh", "host" } : null,
-            splitForeground: session => session.Id == other!.Id ? new[] { "tail", "-f", "app.log" } : null);
+            foreground: session => session.Id == active.Id ? Program("ssh", "host") : null,
+            splitForeground: session => session.Id == other!.Id ? Program("tail", "-f", "app.log") : null);
 
         Assert.Equal(new[] { "ssh", "host" }, tree.Workspaces[0].Sessions[0].Foreground);
         Assert.Null(tree.Workspaces[0].Sessions[0].SplitForeground);
         Assert.Null(tree.Workspaces[0].Sessions[1].Foreground);
         Assert.Equal(new[] { "tail", "-f", "app.log" }, tree.Workspaces[0].Sessions[1].SplitForeground);
+    }
+
+    private static PaneForeground Program(params string[] argv) => new(argv, IsIdleShell: false, null, null);
+
+    [Fact]
+    public void ControlTreeSplitsPaneForegroundIntoCommandAndForegroundShell()
+    {
+        var store = MakeStore();
+        var ws = store.AddWorkspace("work");
+        var mixed = store.AddSession(ws.Id, "/mixed")!;
+        var unreadable = store.AddSession(ws.Id, "/unreadable")!;
+        var shell = new PaneForeground([@"C:\Windows\system32\cmd.exe", "/Q"], IsIdleShell: true, @"C:\Program Files\PowerShell\7\pwsh.exe", null);
+
+        var nodes = store.ControlTree(
+            foreground: session => session.Id == mixed.Id ? shell : new PaneForeground(null, IsIdleShell: false, null, null),
+            splitForeground: session => session.Id == mixed.Id ? Program("vim", "a.txt") : null).Workspaces[0].Sessions;
+
+        var node = nodes.Single(n => n.Id == mixed.Id.ToString().ToUpperInvariant());
+        Assert.Null(node.Foreground);
+        Assert.Equal("pwsh", node.ForegroundShell);
+        Assert.Equal(["vim", "a.txt"], node.SplitForeground!);
+        Assert.Null(node.SplitForegroundShell);
+        node = nodes.Single(n => n.Id == unreadable.Id.ToString().ToUpperInvariant());
+        Assert.Null(node.Foreground);
+        Assert.Null(node.ForegroundShell);
     }
 
     // MARK: - Sidebar multi-selection (the transient selection model)
