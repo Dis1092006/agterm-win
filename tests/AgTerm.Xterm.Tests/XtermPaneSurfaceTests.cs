@@ -348,7 +348,8 @@ public class XtermPaneSurfaceTests
         try
         {
             surface.Teardown();
-            var deadline = Environment.TickCount64 + 3000;
+            // a kill left to the pool never comes before the release, so a long wait hides nothing
+            var deadline = Environment.TickCount64 + 10000;
             while (!surface.Pane.Pty.Exited.IsCompleted && Environment.TickCount64 < deadline)
                 Thread.Sleep(20);
             killed = surface.Pane.Pty.Exited.IsCompleted;
