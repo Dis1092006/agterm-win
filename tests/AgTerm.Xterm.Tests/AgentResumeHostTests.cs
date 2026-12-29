@@ -40,6 +40,18 @@ public sealed class AgentResumeHostTests : IDisposable
         Assert.Contains(AgentResumeInstaller.WrapperMarker, AgentStatusBundle.Read(AgentResumeInstaller.WrapperName));
 
     [Fact]
+    public async Task The_start_removes_what_killed_hooks_left_in_the_temp_directory()
+    {
+        var left = Directory.CreateDirectory(Path.Join(Path.GetTempPath(), "agterm-resume-1-2-1")).FullName;
+        Directory.SetLastWriteTimeUtc(left, DateTime.UtcNow.AddHours(-2));
+
+        using var application = CreateApplication();
+        await application.HookTempCleanupStartup;
+
+        Assert.False(Directory.Exists(left));
+    }
+
+    [Fact]
     public async Task Turning_the_setting_on_and_off_installs_and_removes_the_hooks()
     {
         CreateTool();
