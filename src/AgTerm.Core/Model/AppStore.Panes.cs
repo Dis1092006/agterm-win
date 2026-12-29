@@ -200,6 +200,8 @@ public sealed partial class AppStore
         // persisted pin and any payload still armed for this launch (a fresh split must be a plain shell).
         session.SplitRestoreCommand = null;
         session.PendingSplitRestoreCommand = null;
+        session.SplitForegroundCommand = null;
+        session.PendingSplitForegroundCommand = null;
         session.SplitInitialCommand = null;
         session.SplitCommandWait = false;
         session.PaneBackgrounds = session.PaneBackgrounds with { Right = null };
@@ -269,6 +271,7 @@ public sealed partial class AppStore
         session.OscTitle = session.SplitTitle;
         session.Agent = session.SplitAgent;
         session.ForegroundCommand = session.SplitForegroundCommand;
+        session.PendingForegroundCommand = session.PendingSplitForegroundCommand;
         // the restore-command override follows the survivor into the main slot the same way, BOTH
         // halves: the persisted pin and any payload still armed for this launch.
         session.RestoreCommand = session.SplitRestoreCommand;
@@ -278,6 +281,7 @@ public sealed partial class AppStore
         session.SplitAgent = null;
         session.InitialSplitCwd = null;
         session.SplitForegroundCommand = null;
+        session.PendingSplitForegroundCommand = null;
         session.SplitRestoreCommand = null;
         session.PendingSplitRestoreCommand = null;
         // reset search only if the torn-down primary owned the bar (or the weak ref already
@@ -366,6 +370,8 @@ public sealed partial class AppStore
         (session.Agent, session.SplitAgent) = (session.SplitAgent, session.Agent);
         (session.ForegroundCommand, session.SplitForegroundCommand) =
             (session.SplitForegroundCommand, session.ForegroundCommand);
+        (session.PendingForegroundCommand, session.PendingSplitForegroundCommand) =
+            (session.PendingSplitForegroundCommand, session.PendingForegroundCommand);
         (session.RestoreCommand, session.SplitRestoreCommand) =
             (session.SplitRestoreCommand, session.RestoreCommand);
         (session.PendingRestoreCommand, session.PendingSplitRestoreCommand) =

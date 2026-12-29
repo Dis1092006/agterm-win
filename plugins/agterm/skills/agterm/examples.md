@@ -20,13 +20,15 @@ agtermctl tree --json | jq -r '.result.tree.workspaces[].sessions[]
 A shell name does not prove that the shell waits at its prompt: a script or a cmdlet that runs inside
 PowerShell shows as `pwsh` too. Do not type into a pane because of it.
 
-## Reset the restore-on-restart commands
+## Capture or reset the restore-on-restart commands
 
-agterm-win does not capture a pane's foreground command at quit. `restore clear` drops any captured command
-that the window state files still hold from an older snapshot. It does not clear `session restore` pins
-or the command of a `session new --command` session:
+With `restoreRunningCommand` on, agterm-win saves each pane's running program when it quits and runs it again
+at the next launch. `restore capture` does it now, for an exit that is not a clean quit. `restore clear` drops
+the captured commands until the next capture. It does not clear `session restore` pins or the command of a
+`session new --command` session:
 
 ```bash
+agtermctl restore capture   # prints: captured 3 panes
 agtermctl restore clear
 ```
 

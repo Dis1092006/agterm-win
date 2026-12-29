@@ -808,6 +808,7 @@ public sealed partial class LiveApplicationHost : IDisposable
                 },
                 window,
                 PipeName);
+            attached.Actions.RestoresRunningCommands = RestoresRunningCommands;
             lock (_gate)
             {
                 if (_disposed || !_openWindows.ContainsKey(windowId))
@@ -824,6 +825,8 @@ public sealed partial class LiveApplicationHost : IDisposable
             throw;
         }
     }
+
+    private bool RestoresRunningCommands() => Settings.State.Snapshot.Settings.RestoreRunningCommand == true;
 
     public void ReportAcceptedPane(Guid windowId, string? paneId)
     {
@@ -2252,6 +2255,8 @@ public sealed partial class LiveApplicationHost : IDisposable
             ResetSessionFontSizes(cancellationToken);
             return new ControlResponse { Ok = true, Result = new ControlResult { Count = 0 } };
         }
+        if (request.Cmd is Command.RestoreCapture or Command.RestoreClear)
+            return await DispatchRestoreCommandsAsync(windows, request, cancellationToken).ConfigureAwait(false);
         ControlResponse? firstResponse = null;
         foreach (var window in windows)
         {
@@ -2271,6 +2276,37 @@ public sealed partial class LiveApplicationHost : IDisposable
         };
     }
 
+    /// <summary>restore.capture and restore.clear reach every window even when one of them cannot save,
+    /// and answer once for all of them.</summary>
+    private async Task<ControlResponse> DispatchRestoreCommandsAsync(
+        LiveWindowHost[] windows, ControlRequest request, CancellationToken cancellationToken)
+    {
+        var captured = 0;
+        var saved = true;
+        ControlResponse? refusal = null;
+        var answered = false;
+        foreach (var window in windows)
+        {
+            window.Actions.RestoresRunningCommands = RestoresRunningCommands;
+            var response = await window.DispatchAsync(request, cancellationToken).ConfigureAwait(false);
+            // a window that is closing captures its panes by itself
+            if (response is null or { Error: LiveWindowHost.WindowNotOpenError })
+            {
+                refusal ??= response;
+                continue;
+            }
+            if (request.Cmd == Command.RestoreCapture && response.Result?.Count is null) return response;
+            answered = true;
+            captured += response.Result?.Count ?? 0;
+            saved &= response.Ok;
+        }
+        if (!answered)
+            return refusal ?? new ControlResponse { Ok = false, Error = "no such window: active" };
+        if (request.Cmd == Command.RestoreClear) return HeadlessControlActions.ClearAnswer(saved);
+        var answer = HeadlessControlActions.CaptureAnswer(captured, saved);
+        return answer.Ok ? answer : answer with { Result = null };
+    }
+
     private async Task ReloadSettingsAsync()
     {
         try { await Settings.ReloadAsync().ConfigureAwait(false); }
@@ -2285,7 +2321,8 @@ public sealed partial class LiveApplicationHost : IDisposable
         Command.KeymapReload
         or Command.ConfigReload
         or Command.ThemeSet
-        or Command.RestoreClear;
+        or Command.RestoreClear
+        or Command.RestoreCapture;
 
     internal static bool IsWindowCommand(Command command) => command is
         Command.WindowNew

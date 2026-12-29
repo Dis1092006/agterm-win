@@ -244,14 +244,14 @@ public sealed class LiveSurfaceReconciliationTests : IDisposable
                 session.Surface?.Teardown();
                 session.Surface = null;
                 session.InitialCommand = "initial-tool --stale";
-                session.ForegroundCommand = new[] { "captured-tool", "--stale" };
+                session.PendingForegroundCommand = new[] { "captured-tool", "--stale" };
                 session.PendingRestoreCommand = "restore-tool --resume main";
             }
             else
             {
                 session.HasSplit = true;
                 session.SplitSurface = null;
-                session.SplitForegroundCommand = new[] { "captured-split", "--stale" };
+                session.PendingSplitForegroundCommand = new[] { "captured-split", "--stale" };
                 session.PendingSplitRestoreCommand = "restore-tool --resume split";
             }
         });
@@ -276,8 +276,8 @@ public sealed class LiveSurfaceReconciliationTests : IDisposable
         {
             var session = store.SessionWithId(sessionId)!;
             return kind == LiveSurfaceKind.Main
-                ? (session.PendingRestoreCommand, session.ForegroundCommand)
-                : (session.PendingSplitRestoreCommand, session.SplitForegroundCommand);
+                ? (session.PendingRestoreCommand, session.PendingForegroundCommand)
+                : (session.PendingSplitRestoreCommand, session.PendingSplitForegroundCommand);
         });
         Assert.Null(consumed.Item1);
         Assert.Null(consumed.Item2);
@@ -318,14 +318,14 @@ public sealed class LiveSurfaceReconciliationTests : IDisposable
                 session.Surface?.Teardown();
                 session.Surface = null;
                 if (asOverride) session.PendingRestoreCommand = line;
-                else session.ForegroundCommand = seed;
+                else session.PendingForegroundCommand = seed;
             }
             else
             {
                 session.HasSplit = true;
                 session.SplitSurface = null;
                 if (asOverride) session.PendingSplitRestoreCommand = line;
-                else session.SplitForegroundCommand = seed;
+                else session.PendingSplitForegroundCommand = seed;
             }
         });
 
@@ -339,8 +339,8 @@ public sealed class LiveSurfaceReconciliationTests : IDisposable
         {
             var session = store.SessionWithId(sessionId)!;
             return kind == LiveSurfaceKind.Main
-                ? (session.PendingRestoreCommand, session.ForegroundCommand)
-                : (session.PendingSplitRestoreCommand, session.SplitForegroundCommand);
+                ? (session.PendingRestoreCommand, session.PendingForegroundCommand)
+                : (session.PendingSplitRestoreCommand, session.PendingSplitForegroundCommand);
         });
         Assert.Null(consumed.Item1);
         Assert.Null(consumed.Item2);
@@ -361,7 +361,7 @@ public sealed class LiveSurfaceReconciliationTests : IDisposable
             var session = store.SessionWithId(sessionId)!;
             session.Surface?.Teardown();
             session.Surface = null;
-            session.ForegroundCommand = new[] { "captured-tool", "--resume" };
+            session.PendingForegroundCommand = new[] { "captured-tool", "--resume" };
         });
 
         await SpinUntilAsync(() => { lock (requests) return requests.Any(r => r.Kind == LiveSurfaceKind.Main); }, TimeSpan.FromSeconds(5));
@@ -390,7 +390,7 @@ public sealed class LiveSurfaceReconciliationTests : IDisposable
             session.Surface?.Teardown();
             session.Surface = null;
             session.InitialCommand = "initial-tool --stale";
-            session.ForegroundCommand = new[] { "captured-tool", "--stale" };
+            session.PendingForegroundCommand = new[] { "captured-tool", "--stale" };
             session.PendingRestoreCommand = restoreOverride;
         });
 

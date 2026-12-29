@@ -1186,6 +1186,7 @@ public class ControlProtocolTests
     public void RestoreClearRoundTrips()
     {
         RoundTrip(new ControlRequest { Cmd = Command.RestoreClear });
+        RoundTrip(new ControlRequest { Cmd = Command.RestoreCapture });
     }
 
     [Fact]

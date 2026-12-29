@@ -216,18 +216,40 @@ public class SessionTests
     }
 
     [Fact]
+    public void TakePendingForegroundCommandConsumesTheArmedCapture()
+    {
+        var s = NewSession();
+        s.ForegroundCommand = ["saved"];
+        s.PendingForegroundCommand = ["left"];
+        s.PendingSplitForegroundCommand = ["right"];
+
+        Assert.Equal(["left"], s.TakePendingForegroundCommand(StatusPane.Left));
+        Assert.Null(s.TakePendingForegroundCommand(StatusPane.Left));
+        Assert.Equal(["right"], s.TakePendingForegroundCommand(StatusPane.Right));
+        Assert.Null(s.TakePendingForegroundCommand(StatusPane.Right));
+        Assert.Null(s.TakePendingForegroundCommand(StatusPane.Scratch));
+        Assert.Equal(["saved"], s.ForegroundCommand);
+    }
+
+    [Fact]
     public void ClearPendingRestoreOverridesLeavesPersistedFieldsAlone()
     {
         var s = NewSession();
         s.RestoreCommand = "persisted";
         s.PendingRestoreCommand = "pending";
         s.PendingSplitRestoreCommand = "pending-split";
+        s.ForegroundCommand = ["saved"];
+        s.PendingForegroundCommand = ["armed"];
+        s.PendingSplitForegroundCommand = ["armed-split"];
 
         s.ClearPendingRestoreOverrides();
 
         Assert.Null(s.PendingRestoreCommand);
         Assert.Null(s.PendingSplitRestoreCommand);
         Assert.Equal("persisted", s.RestoreCommand);
+        Assert.Null(s.PendingForegroundCommand);
+        Assert.Null(s.PendingSplitForegroundCommand);
+        Assert.Equal(["saved"], s.ForegroundCommand);
     }
 
     // -- overlay flags -------------------------------------------------------

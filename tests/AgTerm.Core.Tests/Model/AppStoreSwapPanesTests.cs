@@ -187,6 +187,8 @@ public class AppStoreSwapPanesTests
         _session.SplitRestoreCommand = "make right";
         _session.PendingRestoreCommand = "pending left";
         _session.PendingSplitRestoreCommand = "pending right";
+        _session.PendingForegroundCommand = ["armed left"];
+        _session.PendingSplitForegroundCommand = ["armed right"];
 
         _store.SwapPanes(_session.Id);
 
@@ -198,6 +200,8 @@ public class AppStoreSwapPanesTests
         Assert.Equal("make left", _session.SplitRestoreCommand);
         Assert.Equal("pending right", _session.PendingRestoreCommand);
         Assert.Equal("pending left", _session.PendingSplitRestoreCommand);
+        Assert.Equal(["armed right"], _session.PendingForegroundCommand);
+        Assert.Equal(["armed left"], _session.PendingSplitForegroundCommand);
     }
 
     [Fact]
