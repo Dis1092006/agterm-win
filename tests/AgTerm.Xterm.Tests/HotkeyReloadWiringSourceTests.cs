@@ -17,9 +17,13 @@ public sealed class HotkeyReloadWiringSourceTests
     [Fact]
     public void Every_booted_page_gets_the_hotkey_handlers()
     {
-        var boot = Method(Window(), "private async Task<XtermPage> BootPageAsync()");
+        var source = Window();
+        var boot = Method(source, "private async Task<XtermPage> BootPageAsync()");
         foreach (var name in HotkeyEvents)
+        {
             Assert.Contains($"page.{name} +=", boot, StringComparison.Ordinal);
+            Assert.Single(Regex.Matches(source, $@"\.{name} \+="));
+        }
     }
 
     [Fact]
