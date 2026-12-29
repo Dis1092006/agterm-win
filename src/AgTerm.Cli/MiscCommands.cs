@@ -299,7 +299,9 @@ internal static class RestoreCommands
     private static System.CommandLine.Command BuildCapture(CommandBindings bindings)
     {
         var cmd = new System.CommandLine.Command("capture",
-            "Capture every pane's running command now, so a forced exit restores it.");
+            "Capture every pane's running command now, so a forced exit restores it. "
+            + "`restore clear` drops every captured command, and restore-denylist.conf in the config directory keeps a "
+            + "named program from running again at all.");
         var options = new BasicOptions.Binder();
         options.AddTo(cmd);
         bindings.Register(cmd, result => new Capture { Basic = options.Read(result) });

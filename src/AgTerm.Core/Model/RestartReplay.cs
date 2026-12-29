@@ -15,11 +15,13 @@ public static class RestartReplay
     /// <summary>Exactly one of the two is set.</summary>
     public readonly record struct Outcome(Launch? Launch, string? Refusal);
 
-    public static Outcome Resolve(PaneForeground? foreground, Func<string, bool> directoryExists)
+    public static Outcome Resolve(PaneForeground? foreground, RestoreDenylist denylist,
+                                  Func<string, bool> directoryExists)
     {
         if (foreground?.Argv is not { Count: > 0 } argv) return Refuse("the pane's foreground program cannot be read");
         if (foreground.ShellName is { } shell)
             return Refuse($"no replayable foreground program: {shell} holds the pane");
+        if (denylist.EntryFor(argv[0]) is { } listed) return Refuse($"{listed} is on the restore denylist");
         if (!CommandRestore.IsReplayable(argv)) return Refuse(UnreplayableReason);
         if (Encoding.UTF8.GetByteCount(CommandRestore.QuotedLine(argv)) > ControlSessionRestartOptions.MaxCommandBytes)
         {

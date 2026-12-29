@@ -3,14 +3,14 @@ using AgTerm.Core.Protocol;
 
 namespace AgTerm.Core.Tests.Ported;
 
-/// <summary>Port of RestartReplayTests.swift. The port has no session daemon and no restore denylist,
-/// so the cases about them are left out.</summary>
+/// <summary>Port of RestartReplayTests.swift. The port has no session daemon, so the
+/// cases about it are left out.</summary>
 public class RestartReplayTests
 {
     private const string Tool = @"C:\bin\tool.exe";
 
     private static RestartReplay.Outcome Resolve(PaneForeground? foreground, params string[] directories) =>
-        RestartReplay.Resolve(foreground, directories.Contains);
+        RestartReplay.Resolve(foreground, RestoreDenylist.Parse("tmux"), directories.Contains);
 
     private static PaneForeground Program(string[] argv, string? directory = @"C:\work") => new(argv, false, Tool, directory);
 
@@ -44,6 +44,8 @@ public class RestartReplayTests
         Refused("no replayable foreground program: pwsh holds the pane",
             new PaneForeground([@"C:\ps\pwsh.exe", "-NoLogo"], true, @"C:\ps\pwsh.exe", null));
         Refused("no replayable foreground program: cmd holds the pane", new PaneForeground(["cmd"], true, null, null));
+        Refused("tmux is on the restore denylist", Program([@"C:\tools\TMUX.exe", "attach"]));
+        Refused("tmux is on the restore denylist", Program(["tmux", "a\nb"]));
         Refused("the foreground program's arguments cannot be replayed", Program(["tool", "a\nb"]));
         Refused("the foreground program's command line is too long to replay (max 4096 bytes)", Program(over));
         Refused("the foreground program's working directory is unavailable", Program(["tool"], null));

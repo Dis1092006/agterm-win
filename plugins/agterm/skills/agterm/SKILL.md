@@ -673,7 +673,8 @@ appearance automatically; `theme set --dark none` stops tracking. The app defaul
 capture fills, so an exit that never reaches a clean quit (a killed process, a crash, a hard reset) still
 restores; prints how many panes were captured. It needs the "Restore running commands on restart" setting
 and refuses without it. `restore clear` — clear every session's saved foreground command so the next
-restart restores plain shells; a clean quit captures again.
+restart restores plain shells; a clean quit captures again. A program listed in `restore-denylist.conf` in the
+config directory (one name per line, read at launch) is never run again by a restore.
 
 ## Troubleshooting and reporting
 

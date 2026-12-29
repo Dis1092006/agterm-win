@@ -90,6 +90,8 @@ public sealed class HeadlessRestartTests : IDisposable
         Refused("session.restart does not address the scratch pane", "x", null, "33333333-3333-3333-3333-333333333333");
         _host.Actions.ShellReplayLine = _ => null;
         Refused("the foreground program's arguments cannot be replayed" + wayOut, null, StatusPane.Left);
+        _host.Actions.RestoreDenylist = RestoreDenylist.Parse("tool");
+        Refused("tool is on the restore denylist" + wayOut, null, StatusPane.Left);
         _left.Foreground = null;
         Refused("the pane's foreground program cannot be read" + wayOut, null, StatusPane.Left);
         _left.ShellProcessId = null;

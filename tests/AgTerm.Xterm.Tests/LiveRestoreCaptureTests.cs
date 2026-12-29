@@ -37,6 +37,71 @@ public sealed class LiveRestoreCaptureTests : IDisposable
         Assert.Null(Saved(id));
     }
 
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("tool pinned", "tool pinned\n")]
+    public async Task AProgramOnTheDenylistComesBackAsAPlainShellUnlessItIsPinned(string? pin, string? typed)
+    {
+        Guid id;
+        using (var host = await StartAsync("powershell.exe", restores: true))
+        {
+            var session = host.Store.ActiveSession!;
+            id = session.Id;
+            session.InitialCommand = "created with";
+            session.RestoreCommand = pin;
+            Run(host.Store, @"C:\bin\TOOL.exe", "-t");
+            await host.ShutdownAsync();
+        }
+        Assert.Equal([@"C:\bin\TOOL.exe", "-t"], Saved(id));
+
+        _opened.Clear();
+        using var next = await StartAsync("powershell.exe", restores: true, RestoreDenylist.Parse("tool"));
+
+        var options = Assert.Single(_opened).Options;
+        Assert.Equal(typed, options.InitialInput);
+        Assert.DoesNotContain("created", options.Argv);
+    }
+
+    [Fact]
+    public async Task TheDenylistOfTheConfigDirectoryIsReadAtTheLaunchForEachWindow()
+    {
+        var config = Path.Combine(_dir, "config");
+        var file = Path.Combine(config, "restore-denylist.conf");
+        Guid[] ids;
+        using (var application = NewApplication(out ids))
+        {
+            await application.Settings.UpdateCurrentAsync(
+                settings => settings with { RestoreRunningCommand = true, ConfigDirectory = config }, SettingsApplyKind.Edit);
+            using var first = application.AttachWindow(ids[0], Options("powershell.exe", restores: true));
+            using var second = application.AttachWindow(ids[1], Options("powershell.exe", restores: true));
+            application.Start();
+            Run(first.Store, "tmux", "attach");
+            Run(second.Store, "tool");
+            application.BeginQuit();
+            await application.CloseWindowAsync(ids[0]);
+            await application.CloseWindowAsync(ids[1]);
+        }
+        Assert.False(File.Exists(file));
+
+        _opened.Clear();
+        using var next = new LiveApplicationHost(new LiveApplicationHostOptions
+        {
+            StateDir = _dir, HomeDirectory = _dir, PipeName = "agterm-capture-" + Guid.NewGuid().ToString("N"),
+        });
+        Assert.True(File.Exists(file));
+        using var restored = next.AttachWindow(ids[0], Options("powershell.exe", restores: true));
+        using var other = next.AttachWindow(ids[1], Options("powershell.exe", restores: true));
+        next.Start();
+        foreach (var host in new[] { restored, other })
+        {
+            if (await host.StoreCoordinator.ReadAsync(store => store.ActiveSession!.Surface) is PendingTerminalSurface pending)
+                await pending.Ready;
+        }
+
+        Assert.Equal([null, "& 'tool'\n"], _opened.Select(request => request.Options.InitialInput).Order());
+        Assert.NotNull(restored.Actions.RestoreDenylist.EntryFor("tmux"));
+    }
+
     [Fact]
     public async Task WithoutTheSettingTheExitSavesNoCommand()
     {
@@ -206,12 +271,13 @@ public sealed class LiveRestoreCaptureTests : IDisposable
         });
     }
 
-    private LiveControlHostOptions Options(string shell, bool restores = false) => new()
+    private LiveControlHostOptions Options(string shell, bool restores = false, RestoreDenylist? denylist = null) => new()
     {
         StateDir = _dir, ConfigDir = _dir, HomeDirectory = _dir,
         PipeName = "agterm-capture-" + Guid.NewGuid().ToString("N"),
         DefaultShell = shell,
         RestoreRunningCommand = restores,
+        RestoreDenylist = denylist ?? RestoreDenylist.Empty,
         RealizeBudget = TimeSpan.FromSeconds(_slowOpens > 0 ? 0.3 : 15),
         OpenSurface = async (request, cancellationToken) =>
         {
@@ -221,9 +287,9 @@ public sealed class LiveRestoreCaptureTests : IDisposable
         },
     };
 
-    private async Task<LiveControlHost> StartAsync(string shell, bool restores)
+    private async Task<LiveControlHost> StartAsync(string shell, bool restores, RestoreDenylist? denylist = null)
     {
-        var host = new LiveControlHost(Options(shell, restores));
+        var host = new LiveControlHost(Options(shell, restores, denylist));
         host.Start();
         if (await host.StoreCoordinator.ReadAsync(store => store.ActiveSession!.Surface) is PendingTerminalSurface pending)
             await pending.Ready;

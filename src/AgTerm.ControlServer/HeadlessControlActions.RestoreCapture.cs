@@ -1,3 +1,4 @@
+using AgTerm.Core.Model;
 using AgTerm.Core.Protocol;
 
 namespace AgTerm.ControlServer;
@@ -7,6 +8,9 @@ public sealed partial class HeadlessControlActions
     /// <summary>Whether "Restore running commands on restart" is on now. The application host reads the
     /// user's setting; any other host keeps the value it was made with.</summary>
     public Func<bool> RestoresRunningCommands { get; set; }
+
+    /// <summary>The programs that session.restart and a duplicate must not run again.</summary>
+    public RestoreDenylist RestoreDenylist { get; set; } = RestoreDenylist.Empty;
 
     /// <summary>restore.capture for this store. The application host adds the windows together.</summary>
     public ControlResponse CaptureRestoreCommands()

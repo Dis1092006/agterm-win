@@ -61,7 +61,8 @@ public static class DuplicateReplay
     /// <summary>Plans one pane. <paramref name="fallbackDirectory"/> is where an idle shell starts when its
     /// own directory is unknown or gone.</summary>
     public static Outcome Resolve(PaneForeground? foreground, string pane, string fallbackDirectory,
-                                  Func<string, bool> fileExists, Func<string, bool> directoryExists)
+                                  RestoreDenylist denylist, Func<string, bool> fileExists,
+                                  Func<string, bool> directoryExists)
     {
         if (foreground?.Argv is not { Count: > 0 } argv) return Refuse("the pane's foreground program cannot be read");
         var directory = foreground.WorkingDirectory is { } own && directoryExists(own) ? own : null;
@@ -76,6 +77,8 @@ public static class DuplicateReplay
             if (!fileExists(image)) return Refuse("the path the foreground program was started from cannot be found");
             program = image;
         }
+        if ((denylist.EntryFor(argv[0]) ?? denylist.EntryFor(program)) is { } listed)
+            return Refuse($"{listed} is on the restore denylist");
         string[] replayed = [program, .. argv.Skip(1)];
         if (!CommandRestore.IsReplayable(replayed)) return Refuse("the foreground program's arguments cannot be replayed");
         if (Encoding.UTF8.GetByteCount(CommandRestore.QuotedLine(replayed)) > MaxCommandBytes)

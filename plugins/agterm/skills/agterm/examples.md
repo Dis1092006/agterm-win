@@ -24,7 +24,8 @@ PowerShell shows as `pwsh` too. Do not type into a pane because of it.
 
 With `restoreRunningCommand` on, agterm-win saves each pane's running program when it quits and runs it again
 at the next launch. `restore capture` does it now, for an exit that is not a clean quit. `restore clear` drops
-the captured commands until the next capture. It does not clear `session restore` pins or the command of a
+the captured commands until the next capture. To keep one program from ever running again, put its name on a
+line of `restore-denylist.conf` in the config directory; the next launch reads it. `restore clear` does not clear `session restore` pins or the command of a
 `session new --command` session:
 
 ```bash
