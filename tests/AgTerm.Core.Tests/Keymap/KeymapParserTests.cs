@@ -45,6 +45,20 @@ public class KeymapParserTests
         Assert.Equal("git commit -m 'fix #42'", keymap.Commands[1].Command);
     }
 
+    // upstream's backslash escape (#1163) reads the closing quote of "C:\dir\" as escaped, so the comment
+    // stays in the command; reference.md tells the user to write C:\dir\\ or put the comment on its own line
+    [Fact]
+    public void A_backslash_before_a_closing_quote_keeps_the_quote_open()
+    {
+        var (keymap, diagnostics) = Parse("""command "Open" explorer "C:\dir\" # open the folder""");
+        Assert.Empty(diagnostics);
+        Assert.Equal("""explorer "C:\dir\" # open the folder""", Assert.Single(keymap.Commands).Command);
+
+        (keymap, diagnostics) = Parse("""command "Open" explorer "C:\dir\\" # open the folder""");
+        Assert.Empty(diagnostics);
+        Assert.Equal("""explorer "C:\dir\\" """.TrimEnd(), Assert.Single(keymap.Commands).Command);
+    }
+
     [Fact]
     public void HashWithoutPrecedingWhitespaceIsKept()
     {

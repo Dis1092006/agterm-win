@@ -262,6 +262,40 @@ public class KeymapTests
         Assert.Equal("echo 'a\"b'", Assert.Single(keymap.Commands).Command);
     }
 
+    // upstream 03affdeb (#1163)
+    [Fact]
+    public void HashAfterEscapedQuoteInsideDoubleQuotesIsKept()
+    {
+        var (keymap, diagnostics) = ParseKeymap("""command "Commit" cmd+shift+c git commit -m "Fix \"Open #42\"" """.TrimEnd());
+        Assert.Empty(diagnostics);
+        Assert.Equal("""git commit -m "Fix \"Open #42\"" """.TrimEnd(), Assert.Single(keymap.Commands).Command);
+    }
+
+    // upstream 03affdeb (#1163)
+    [Fact]
+    public void BackslashInsideACommandNameStaysLiteral()
+    {
+        var (keymap, diagnostics) = ParseKeymap("""command "Insert \" echo "Fix #42" """.TrimEnd());
+        Assert.Empty(diagnostics);
+        var command = Assert.Single(keymap.Commands);
+        Assert.Equal("""Insert \""", command.Name);
+        Assert.Equal("""echo "Fix #42" """.TrimEnd(), command.Command);
+    }
+
+    // upstream 03affdeb (#1163)
+    [Theory]
+    [InlineData("""command "X" cmd+shift+x echo "a\"b" # c""", """echo "a\"b" """)]
+    [InlineData("""command "X" cmd+shift+x echo "a\\" # c""", """echo "a\\" """)]
+    [InlineData("""command "X" cmd+shift+x echo 'a\' # c""", """echo 'a\'""")]
+    [InlineData("""command "X" cmd+shift+x echo don\'t # c""", """echo don\'t""")]
+    [InlineData("""command "X" cmd+shift+x echo ticket\ #42 # note""", """echo ticket\ #42""")]
+    public void BackslashEscapesFollowTheShellRules(string line, string command)
+    {
+        var (keymap, diagnostics) = ParseKeymap(line);
+        Assert.Empty(diagnostics);
+        Assert.Equal(command.TrimEnd(), Assert.Single(keymap.Commands).Command);
+    }
+
     [Fact]
     public void ParseUnknownVerbDiagnostic()
     {
