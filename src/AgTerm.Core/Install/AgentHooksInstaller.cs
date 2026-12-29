@@ -62,7 +62,7 @@ public static partial class AgentHooksInstaller
             var entry = new JsonObject
             {
                 ["type"] = "command",
-                ["exec"] = direct ? "cmd.exe" : "powershell.exe",
+                ["exec"] = direct ? SystemTool.Cmd : SystemTool.PowerShell,
                 ["args"] = direct ? StatusArgs(wrapperPath, "active", "--blink") :
                     new JsonArray("-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                         "-File", Path.Join(Path.GetDirectoryName(wrapperPath), CopilotLifecycleName), eventName, "agterm-win"),
@@ -85,8 +85,8 @@ public static partial class AgentHooksInstaller
         return hooks.All(property => property.Value is JsonArray entries && entries.All(entry =>
             entry is JsonObject handler && handler["type"]?.ToString() == "command" &&
             handler["args"] is JsonArray args &&
-            ((handler["exec"]?.ToString() == "cmd.exe" && IsOwnedArgs(args)) ||
-             (handler["exec"]?.ToString() == "powershell.exe" && IsOwnedCopilotArgs(args)))));
+            ((SystemTool.IsCmd(handler["exec"]?.ToString()) && IsOwnedArgs(args)) ||
+             (SystemTool.IsPowerShell(handler["exec"]?.ToString()) && IsOwnedCopilotArgs(args)))));
     }
 
     private static bool IsOwnedCopilotArgs(JsonArray args)
@@ -129,7 +129,7 @@ public static partial class AgentHooksInstaller
             var args = StatusArgs(wrapperPath, state, flag);
             var entry = new JsonObject
             {
-                ["hooks"] = new JsonArray(new JsonObject { ["type"] = "command", ["command"] = "cmd.exe", ["args"] = args }),
+                ["hooks"] = new JsonArray(new JsonObject { ["type"] = "command", ["command"] = SystemTool.Cmd, ["args"] = args }),
             };
             if (matcher is not null) entry["matcher"] = matcher;
             var owned = entries.Select((node, index) => (node, index)).Where(item => IsOwned(item.node)).ToArray();
@@ -163,7 +163,7 @@ public static partial class AgentHooksInstaller
         if (entry is not JsonObject group || group["hooks"] is not JsonArray handlers || handlers.Count != 1 ||
             handlers[0] is not JsonObject handler || handler["args"] is not JsonArray args)
             return false;
-        return handler["type"]?.ToString() == "command" && handler["command"]?.ToString() == "cmd.exe" &&
+        return handler["type"]?.ToString() == "command" && SystemTool.IsCmd(handler["command"]?.ToString()) &&
             IsOwnedArgs(args);
     }
 

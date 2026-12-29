@@ -7,7 +7,7 @@ export default function (pi: ExtensionAPI) {
   async function report(state: string, option?: string): Promise<void> {
     if (!process.env.AGTERM_SESSION_ID) return;
     try {
-      await pi.exec("cmd.exe", [
+      await pi.exec(`${process.env.SystemRoot || "C:\\Windows"}\\System32\\cmd.exe`, [
         "/d", "/v:on", "/c", "call", wrapper,
         state, ...(option ? [option] : []), "agterm-win",
       ], { timeout: 5_000 });
