@@ -12,6 +12,8 @@ public sealed class SidebarTintMenuSourceTests
         Assert.Contains("new SidebarTintMenuState(current, parts)", tintMenu, StringComparison.Ordinal);
         Assert.Contains("state.Apply(choice);", tintMenu, StringComparison.Ordinal);
         Assert.Contains("_tintSubmenuToReopen = tint;", tintMenu, StringComparison.Ordinal);
+        Assert.Contains("ShowEntries(colorItems, state.Colors);", tintMenu, StringComparison.Ordinal);
+        Assert.Contains("ShowEntries(placementItems, state.Placements);", tintMenu, StringComparison.Ordinal);
         // a second click in the open submenu takes the choice the current tints give, not the one at open time
         Assert.Contains("Choose(state.Colors[at].Choice)", tintMenu, StringComparison.Ordinal);
         Assert.Contains("Choose(state.Placements[at].Choice)", tintMenu, StringComparison.Ordinal);
@@ -27,7 +29,10 @@ public sealed class SidebarTintMenuSourceTests
             StringComparison.Ordinal);
         Assert.Contains("_tintSubmenuToReopen = null;", closing, StringComparison.Ordinal);
         Assert.Contains("args.Cancel = true;", closing, StringComparison.Ordinal);
-        Assert.Contains("PatternInterface.ExpandCollapse", source, StringComparison.Ordinal);
+        Assert.Contains("DispatcherQueue.TryEnqueue(() => Expand(tint));", closing, StringComparison.Ordinal);
+        var expand = MethodBody(source, "private static void Expand(MenuFlyoutSubItem submenu)");
+        Assert.Contains("PatternInterface.ExpandCollapse", expand, StringComparison.Ordinal);
+        Assert.Contains("expandable.Expand();", expand, StringComparison.Ordinal);
     }
 
     private static string MethodBody(string source, string signature)
