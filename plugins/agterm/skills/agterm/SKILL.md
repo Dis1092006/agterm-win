@@ -669,9 +669,11 @@ terminal theme app-wide, per slot: a NAME sets the light/single theme (a dark th
 appearance automatically; `theme set --dark none` stops tracking. The app default is the bundled
 **agterm** theme; omit the name for the built-in terminal colors (listed as "default terminal"); an unknown name errors.
 
-**restore** — `restore clear` — clear every session's saved foreground command so the next restart
-restores plain shells. agterm-win does not capture foreground commands, so this only clears ones
-loaded from an older snapshot.
+**restore** — `restore capture` — capture every pane's running command now, into the slot the quit-time
+capture fills, so an exit that never reaches a clean quit (a killed process, a crash, a hard reset) still
+restores; prints how many panes were captured. It needs the "Restore running commands on restart" setting
+and refuses without it. `restore clear` — clear every session's saved foreground command so the next
+restart restores plain shells; a clean quit captures again.
 
 ## Troubleshooting and reporting
 

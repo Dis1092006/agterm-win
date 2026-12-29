@@ -135,10 +135,16 @@ public class AppStoreRestoreSeedTests
         var rebuilt = store.SessionFrom(snap);
         Assert.Null(rebuilt.ForegroundCommand);
         Assert.Null(rebuilt.SplitForegroundCommand);
+        Assert.Null(rebuilt.PendingForegroundCommand);
+        Assert.Null(rebuilt.PendingSplitForegroundCommand);
 
+        // the launch arms the replay only: the saved slots stay empty, so a second launch cannot run it again
         var boot = store.SessionFrom(snap, launchRestore: true);
-        Assert.Equal(new[] { "tee", "/tmp/m" }, boot.ForegroundCommand);
-        Assert.Equal(new[] { "tail", "-f" }, boot.SplitForegroundCommand);
+        Assert.Null(boot.ForegroundCommand);
+        Assert.Null(boot.SplitForegroundCommand);
+        Assert.Equal(new[] { "tee", "/tmp/m" }, boot.PendingForegroundCommand);
+        Assert.Equal(new[] { "tail", "-f" }, boot.PendingSplitForegroundCommand);
+        Assert.Null(store.SessionFrom(snap with { IsSplit = false }, launchRestore: true).PendingSplitForegroundCommand);
     }
 
     [Fact]

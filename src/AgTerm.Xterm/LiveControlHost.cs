@@ -1832,8 +1832,12 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
         }
     }
 
-    private static bool IsTypeable(string[] capturedForeground) =>
-        CommandRestore.IsReplayable(capturedForeground) && WindowsCommandLine.IsInertForShells(capturedForeground);
+    /// <summary>The input that runs a captured program in the new shell; null when this shell would
+    /// change an argument.</summary>
+    private string? ReplayInput(string[] captured) =>
+        CommandRestore.IsReplayable(captured)
+        && ShellReplayLine.For(ShellResolver.Resolve(_options.DefaultShell), captured) is { } line
+            ? line + "\n" : null;
 
     private static PaneRestart? RestartOf(Session session, LiveSurfaceKind kind) => kind switch
     {
@@ -1913,8 +1917,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
             case LiveSurfaceKind.Main:
             {
                 var pendingOverride = session.TakePendingRestoreOverride(StatusPane.Left);
-                var capturedForeground = session.ForegroundCommand;
-                session.ForegroundCommand = null;
+                var capturedForeground = session.TakePendingForegroundCommand(StatusPane.Left);
 
                 if (pendingOverride is not null)
                 {
@@ -1927,9 +1930,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
                 else if (capturedForeground is { Length: > 0 })
                 {
                     argv = shellArgv;
-                    initialInput = restoreRunningCommand && IsTypeable(capturedForeground)
-                        ? WindowsCommandLine.FromArgv(capturedForeground) + "\n"
-                        : null;
+                    initialInput = restoreRunningCommand ? ReplayInput(capturedForeground) : null;
                 }
                 else if (session.InitialCommand is { } initialCommand &&
                          (!session.WasRestored || restoreRunningCommand))
@@ -1951,8 +1952,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
             case LiveSurfaceKind.Split:
             {
                 var pendingOverride = session.TakePendingRestoreOverride(StatusPane.Right);
-                var capturedForeground = session.SplitForegroundCommand;
-                session.SplitForegroundCommand = null;
+                var capturedForeground = session.TakePendingForegroundCommand(StatusPane.Right);
 
                 argv = shellArgv;
                 if (pendingOverride is not null)
@@ -1964,9 +1964,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
                 }
                 else if (capturedForeground is { Length: > 0 })
                 {
-                    initialInput = restoreRunningCommand && IsTypeable(capturedForeground)
-                        ? WindowsCommandLine.FromArgv(capturedForeground) + "\n"
-                        : null;
+                    initialInput = restoreRunningCommand ? ReplayInput(capturedForeground) : null;
                 }
                 else if (session.SplitInitialCommand is { } splitCommand &&
                          (!session.WasRestored || restoreRunningCommand))
@@ -2627,6 +2625,10 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
 
             foreach (var surface in Host.Store.PreparePendingClosesForShutdown())
                 AddSurface(surface);
+
+            // while the shells still run; the save below writes it
+            if (Host.Actions.RestoresRunningCommands()) Host.Store.CaptureForegroundCommands(keepPending: true);
+            else Host.Store.ClearForegroundCommands();
 
             foreach (var session in Host.Store.Workspaces.SelectMany(w => w.Sessions))
             {

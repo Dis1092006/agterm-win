@@ -29,6 +29,7 @@ public sealed partial class AppStore
             session.InitialCommand = null;
             session.CommandWait = false;
             session.ForegroundCommand = null;
+            session.PendingForegroundCommand = null;
             session.PendingRestoreCommand = null;
             session.OscTitle = null;
             session.Agent = null;
@@ -39,6 +40,7 @@ public sealed partial class AppStore
             session.SplitInitialCommand = null;
             session.SplitCommandWait = false;
             session.SplitForegroundCommand = null;
+            session.PendingSplitForegroundCommand = null;
             session.PendingSplitRestoreCommand = null;
             session.SplitTitle = null;
             session.SplitAgent = null;

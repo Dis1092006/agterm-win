@@ -409,6 +409,7 @@ public class AppStoreCompanionsTests
         parent.CurrentCwd = "/moved";
         parent.PendingRestoreCommand = "htop";
         parent.ForegroundCommand = ["htop"];
+        parent.PendingForegroundCommand = ["htop"];
         parent.OscTitle = "lazygit";
         store.SetAgentIndicator(new AgentIndicator { Status = AgentStatus.Blocked }, parent.Id);
         var identity = parent.PaneIdentity;
@@ -424,6 +425,7 @@ public class AppStoreCompanionsTests
         Assert.False(parent.CommandWait);
         Assert.Null(parent.PendingRestoreCommand);
         Assert.Null(parent.ForegroundCommand);
+        Assert.Null(parent.PendingForegroundCommand);
         Assert.Null(parent.OscTitle);
         Assert.Equal(AgentStatus.Idle, parent.AgentIndicator.Status);
         Assert.Equal(1, parent.PrimaryRespawns);

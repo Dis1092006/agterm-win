@@ -214,8 +214,8 @@ public sealed partial class Session
     /// gates the InitialCommand re-run. Transient.</summary>
     public bool WasRestored { get; set; }
 
-    /// <summary>The main pane's foreground argv captured at the last clean quit, for
-    /// restore-running-command. Persisted; null when the pane was at its prompt.</summary>
+    /// <summary>The main pane's foreground argv for the next launch, captured at quit or by
+    /// restore.capture. Persisted; null when the pane was at its prompt.</summary>
     public string[]? ForegroundCommand { get; set; }
 
     /// <summary>The split pane's captured foreground argv, the split analogue of ForegroundCommand.</summary>
@@ -253,6 +253,14 @@ public sealed partial class Session
     /// <summary>The split pane's transient override payload; seeded only when the restored snapshot's
     /// split was SHOWN.</summary>
     public string? PendingSplitRestoreCommand { get; set; }
+
+    /// <summary>The main pane's captured command armed for THIS launch, consumed by
+    /// TakePendingForegroundCommand. Never persisted: the saved capture is off the disk before it runs,
+    /// so it runs once.</summary>
+    public string[]? PendingForegroundCommand { get; set; }
+
+    /// <summary>The split pane's captured command armed for this launch.</summary>
+    public string[]? PendingSplitForegroundCommand { get; set; }
 
     /// <summary>Makes the next shell of the pane start with its pin, as after an app launch. For a pane
     /// whose process is gone while the app keeps running.</summary>
@@ -672,13 +680,31 @@ public sealed partial class Session
         }
     }
 
-    /// <summary>Drops both unconsumed override payloads, leaving the persisted fields alone —
+    /// <summary>Takes the pane's captured command armed for this launch, so a second shell of the same
+    /// pane does not run it again. Scratch always returns null.</summary>
+    public string[]? TakePendingForegroundCommand(StatusPane pane)
+    {
+        string[]? pending = null;
+        if (pane == StatusPane.Left) (pending, PendingForegroundCommand) = (PendingForegroundCommand, null);
+        else if (pane == StatusPane.Right)
+            (pending, PendingSplitForegroundCommand) = (PendingSplitForegroundCommand, null);
+        return pending;
+    }
+
+    /// <summary>Drops the unconsumed override and capture payloads, leaving the persisted fields alone —
     /// called where a live Session leaves the tree but may come back as the SAME object (the
     /// soft-close grace window).</summary>
     public void ClearPendingRestoreOverrides()
     {
         PendingRestoreCommand = null;
         PendingSplitRestoreCommand = null;
+        ClearPendingForegroundCommands();
+    }
+
+    internal void ClearPendingForegroundCommands()
+    {
+        PendingForegroundCommand = null;
+        PendingSplitForegroundCommand = null;
     }
 
     /// <summary>

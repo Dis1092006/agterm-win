@@ -3015,6 +3015,19 @@ public class ControlDispatcherTests
     }
 
     [Fact]
+    public async Task RestoreCaptureRoutesThroughActions()
+    {
+        var actions = new MockControlActions();
+        var captured = new ControlResponse { Ok = true, Result = new ControlResult { Text = "captured 2 panes", Count = 2 } };
+        actions.NextRestoreCaptureResponse = captured;
+
+        var response = await new ControlDispatcher(actions).Dispatch(new ControlRequest { Cmd = Command.RestoreCapture });
+
+        ExpectResponse(captured, response);
+        Assert.Equal([new MockControlActions.Call.RestoreCapture()], actions.Calls);
+    }
+
+    [Fact]
     public async Task QuickRoutesRawModeAndKeepsActionResponse()
     {
         var actions = new MockControlActions();

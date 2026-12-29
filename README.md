@@ -84,7 +84,7 @@ To change the code, run the tests or run a second instance for experiments, see 
 
 ## Settings
 
-Open Menu (⌄) ▸ Settings in the title bar, or press Alt+, or Ctrl+,. The window has six tabs: General, Appearance, Interface, Notifications, Agent Status and Key Mapping. A change is saved to `~\.agterm-win\settings.json` at once and applies to every open window and pane without restarting the shells. "Restore running commands on restart" is the exception: it takes effect after the app restarts.
+Open Menu (⌄) ▸ Settings in the title bar, or press Alt+, or Ctrl+,. The window has six tabs: General, Appearance, Interface, Notifications, Agent Status and Key Mapping. A change is saved to `~\.agterm-win\settings.json` at once and applies to every open window and pane without restarting the shells. "Restore running commands on restart" is the exception: it takes effect after the app restarts. With it on, agterm-win saves the running program of each pane when it closes, and the next start runs it again.
 
 You can also edit `settings.json` by hand and run `agtermctl config reload`. The Settings window keeps edits made in the file. When the file and the window change the same setting, the window keeps its change unsaved and shows an error with Reload from file and Retry. A file that cannot be read is never replaced with defaults.
 

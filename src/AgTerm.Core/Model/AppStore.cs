@@ -1282,7 +1282,7 @@ public sealed partial class AppStore
     /// <summary>Save that REPORTS whether the write landed instead of swallowing the failure, for a
     /// caller whose acknowledgement must not outrun the disk (SetRestoreCommand). A failed save is
     /// rolled back by that caller so memory keeps matching disk.</summary>
-    internal bool SaveChecked()
+    public bool SaveChecked()
     {
         _saveDebouncer.Cancel();
         try
@@ -1408,8 +1408,8 @@ public sealed partial class AppStore
         {
             session.PendingRestoreCommand = snapshot.RestoreCommand;
             if (session.IsSplit) session.PendingSplitRestoreCommand = session.SplitRestoreCommand;
-            session.ForegroundCommand = snapshot.ForegroundCommand;
-            if (session.IsSplit) session.SplitForegroundCommand = snapshot.SplitForegroundCommand;
+            session.PendingForegroundCommand = snapshot.ForegroundCommand;
+            if (session.IsSplit) session.PendingSplitForegroundCommand = snapshot.SplitForegroundCommand;
         }
         WatchPaneFocus(session);
         return session;

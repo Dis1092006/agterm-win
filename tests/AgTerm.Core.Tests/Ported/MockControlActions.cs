@@ -137,6 +137,7 @@ public sealed class MockControlActions : IControlActions
         public sealed record WindowFullscreen(string? Target) : Call;
         public sealed record WindowMinimize(string? Target, ControlToggleMode Mode) : Call;
         public sealed record RestoreClear : Call;
+        public sealed record RestoreCapture : Call;
         public sealed record PickOpen(PendingPick Pick, string? Window, bool Follow) : Call;
         public sealed record PickResult(string Target, string? Window) : Call;
         public sealed record PickCancel(string Target, string? Window) : Call;
@@ -222,6 +223,7 @@ public sealed class MockControlActions : IControlActions
     public ControlResponse NextWindowFullscreenResponse = new() { Ok = true };
     public ControlResponse NextWindowMinimizeResponse = new() { Ok = true };
     public ControlResponse NextRestoreClearResponse = new() { Ok = true };
+    public ControlResponse NextRestoreCaptureResponse = new() { Ok = true };
     public ControlResponse NextPickOpenResponse = new() { Ok = true };
     public ControlResponse NextPickResultResponse = new() { Ok = true };
     public ControlResponse NextPickCancelResponse = new() { Ok = true };
@@ -863,6 +865,12 @@ public sealed class MockControlActions : IControlActions
     {
         Calls.Add(new Call.RestoreClear());
         return NextRestoreClearResponse;
+    }
+
+    public ControlResponse CaptureRestoreCommands()
+    {
+        Calls.Add(new Call.RestoreCapture());
+        return NextRestoreCaptureResponse;
     }
 
     public ControlResponse OpenPick(PendingPick pick, string? window, bool follow)

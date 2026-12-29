@@ -61,7 +61,7 @@ public sealed partial class ControlDispatcher
                 or Command.ConfigReload or Command.Notify
                 or Command.ThemeSet or Command.ThemeList or Command.IconList or Command.Sidebar or Command.SidebarMode
                 or Command.SidebarFlaggedLayout
-                or Command.SidebarExpand or Command.SidebarCollapse or Command.RestoreClear
+                or Command.SidebarExpand or Command.SidebarCollapse or Command.RestoreClear or Command.RestoreCapture
                 or Command.Version or Command.SidebarWidth:
                 return await DispatchAppCommand(request);
             case Command.QuickType or Command.QuickText:
@@ -1230,6 +1230,8 @@ public sealed partial class ControlDispatcher
                 return _actions.CollapseSidebar(request.Args?.Window);
             case Command.RestoreClear:
                 return _actions.ClearRestoreCommands();
+            case Command.RestoreCapture:
+                return _actions.CaptureRestoreCommands();
             case Command.Version:
                 return _actions.AppVersion();
             case Command.SidebarWidth:

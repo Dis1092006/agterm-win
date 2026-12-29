@@ -204,6 +204,8 @@ public interface IControlActions : IMessagePaneHost
     /// <summary>Minimizes the window, restores it, or toggles between the two.</summary>
     ControlResponse WindowMinimize(string? target, ControlToggleMode mode);
     ControlResponse ClearRestoreCommands();
+    /// <summary>Saves what each pane runs now as the command it starts with at the next launch.</summary>
+    ControlResponse CaptureRestoreCommands();
     ControlResponse OpenPick(PendingPick pick, string? window, bool follow);
     ControlResponse PickResult(string target, string? window);
     ControlResponse CancelPick(string target, string? window);

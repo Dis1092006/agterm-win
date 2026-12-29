@@ -712,7 +712,7 @@ All are read-only projections of GUI state.
   restore, including the session's own `session new --command`, which a pinned line (or
   `--none`) suppresses — so a restored `--command` session runs the pinned line instead, as typed input
   rather than the exec path, and its `--wait` close-on-exit behavior no longer applies.
-  It is gated on `restoreRunningCommand` in settings.json, read when a window opens (a pinned command while
+  It is gated on `restoreRunningCommand` in settings.json (a pinned command while
   the setting is off succeeds with a note in `result.text` that it will not run; `--none`/`--clear` get no
   note, since their outcome is delivered either way). It is typed
   verbatim as one line into the pane's shell (pwsh or cmd), so `cd x && claude --resume y` works as
@@ -735,8 +735,7 @@ All are read-only projections of GUI state.
   force-quit does not lose a hook's write; if that write fails the command answers with an ERROR rather
   than `ok` (the previous override is still in effect and still fires, so re-issue the same request to
   retry). Not to be confused with the app-global `restore clear`, which
-  clears every session's persisted captured foreground command (agterm-win captures none itself, so only
-  ones loaded from an older snapshot); this is per-session and clears only the override.
+  clears every session's captured foreground command; this is per-session and clears only the override.
 - `session background image <path> [--opacity F] [--fit contain|cover|stretch|none] [--position P] [--repeat] [--target] [--window W]`
   — set an image watermark behind the terminal. Wire: `session.background` (all four forms).
   `--opacity` is 0.0–1.0 (default 1.0);
@@ -1995,10 +1994,22 @@ runs in its own pane; turning the setting off removes that line, and a value the
 
 ## restore
 
+When agterm-win quits while settings.json `restoreRunningCommand` is `true`, it saves the program that runs
+in each pane, and the next launch types that command into the pane's new shell. A pane at its prompt restores
+as a plain shell. A command is replayed once; the next quit captures again. A command that the shell would
+change by its quoting rules is not typed.
+
+`agtermctl restore capture` — do that capture now and persist, so an exit that never reaches a clean quit
+(a killed process, a crash, a hard reset) still restores. Wire: `restore.capture`. App-global (no `--window`),
+covers every open window. Prints `captured N panes` (`captured 1 pane`); the count is in `result.count`. A
+pane at its prompt is not counted and its slot is emptied. Typed in a pane, the command captures itself for
+that pane, so run it from a script, a keymap command or another terminal when that matters. While the setting
+is off it fails with `restore.capture requires rerun mode; configured restore mode is none`. When a window
+cannot be saved, it fails with `captured N panes but at least one window's save failed; failed windows keep
+their argv in memory until they save successfully`.
+
 `agtermctl restore clear` — clear every session's saved CAPTURED foreground command and persist.
-Wire: `restore.clear`. agterm-win never captures a
-foreground command itself, so the only captured commands are ones loaded from an older snapshot. It does
-NOT clear
+Wire: `restore.clear`. A later quit or `restore capture` fills them again. It does NOT clear
 a `session.new --command` session's own command (`initialCommand`, the durable creation identity), which
 still re-runs on restore when settings.json `restoreRunningCommand` is `true`. App-global (no
 `--window`), prints `ok`.
