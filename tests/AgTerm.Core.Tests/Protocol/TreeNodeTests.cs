@@ -19,7 +19,7 @@ public class TreeNodeTests
                 Hud = new ControlHudNode { Message = "m", Spinner = "bar", Position = "center", HideAfter = 0 },
         Ask = new ControlSessionAsk { Id = "A", Pane = "left" },
         Scratch = true, Flagged = true, Context = "PR #517", CommandWait = true, SplitCommandWait = true,
-        Foreground = new[] { "ssh", "host" }, SplitForeground = new[] { "top" },
+        Foreground = new[] { "ssh", "host" }, SplitForeground = new[] { "top" }, ForegroundShell = "pwsh", SplitForegroundShell = "cmd",
         RestoreCommand = "make", SplitRestoreCommand = "",
         Status = "blocked", StatusPane = "left", StatusBlink = true,
         StatusColor = "#ff0000", StatusShape = "star", StatusChangedAt = 1_700_000_000.25,

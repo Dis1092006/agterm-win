@@ -453,6 +453,29 @@ public sealed class HeadlessHostTests : IDisposable
     }
 
     [Fact]
+    public void TreeReportsTheProgramOrTheShellOfEachPane()
+    {
+        var id = NewSplitSession(out var left, out var right);
+        left.Foreground = new PaneForeground(["ping", "-t", "localhost"], IsIdleShell: false, null, null);
+        right.Foreground = new PaneForeground(["bash"], IsIdleShell: true, @"C:\Git\usr\bin\bash.exe", null);
+        ControlSessionNode Node() => Send(new ControlRequest { Cmd = Command.Tree }).Result!.Tree!
+            .Workspaces.SelectMany(w => w.Sessions).Single(s => s.Id == id);
+
+        var node = Node();
+        Assert.Equal(["ping", "-t", "localhost"], node.Foreground!);
+        Assert.Null(node.ForegroundShell);
+        Assert.Null(node.SplitForeground);
+        Assert.Equal("bash", node.SplitForegroundShell);
+
+        left.Foreground = null;
+        right.Realized = false;
+        node = Node();
+        Assert.Null(node.Foreground);
+        Assert.Null(node.ForegroundShell);
+        Assert.Null(node.SplitForegroundShell);
+    }
+
+    [Fact]
     public void SessionTypeFollowsAPaneIdOverThePaneAndNamesThePaneInTheResult()
     {
         var id = NewSplitSession(out var left, out var right);

@@ -181,8 +181,15 @@ last changed its status; omitted until a status has been set),
 seconds on the same clock; persisted, omitted when no selection has been recorded, which includes a
 session restored from a build that did not record it, so absence is not proof of never being used.
 Read it with `active`: an active session is selected right now),
-`foreground`/`splitForeground` (upstream reports each pane's foreground process here; agterm-win never
-reads a pane's foreground process, so the running app always omits both),
+`foreground`/`splitForeground` (the live argv of the program that runs in each pane, for example
+`["ssh","host"]`; omitted when a shell holds the pane or its processes cannot be read. Windows has no
+foreground process, so this is the oldest child under the pane's shell, and a background program counts too.
+`agtermctl tree` typed in a pane is that pane's own program),
+`foregroundShell`/`splitForegroundShell` (the name of the shell that holds the pane, without the directory
+and `.exe`: `pwsh`, `cmd`, `bash`; set only when `foreground` is omitted because a shell holds the pane.
+When both are omitted for a pane that exists, it could not be read or has no terminal yet; read `hasSplit`
+before the split pair. It does not prove that the shell waits at its prompt: a script or a cmdlet that runs
+inside PowerShell shows as `pwsh` too, so never type into a pane because of it),
 `restoreCommand`/`splitRestoreCommand` (each pane's persisted restore-command override — the read side of
 `session restore`: omitted = no override, `""` = pinned to nothing (a plain shell), a
 command string = the shell line that runs on the next launch; reported from persisted state, so a read

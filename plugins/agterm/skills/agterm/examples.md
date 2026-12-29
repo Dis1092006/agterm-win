@@ -10,8 +10,15 @@ agtermctl tree --json        # workspaces -> sessions, active/split/overlay/scra
 agtermctl window list --json # windows, with open/active flags
 ```
 
-agterm-win does not report what a pane is running: the tree's `foreground` / `splitForeground` fields are
-never set.
+What each session runs: the program's command line, or the name of the shell when none runs.
+
+```bash
+agtermctl tree --json | jq -r '.result.tree.workspaces[].sessions[]
+  | "\(.name): \((.foreground // [.foregroundShell // "unknown"]) | join(" "))"'
+```
+
+A shell name does not prove that the shell waits at its prompt: a script or a cmdlet that runs inside
+PowerShell shows as `pwsh` too. Do not type into a pane because of it.
 
 ## Reset the restore-on-restart commands
 

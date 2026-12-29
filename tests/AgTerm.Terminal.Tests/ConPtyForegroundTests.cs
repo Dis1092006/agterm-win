@@ -137,6 +137,24 @@ public sealed class ConPtyForegroundTests : IDisposable
     }
 
     [Fact]
+    public void Panes_that_share_one_process_list_each_find_their_own_program()
+    {
+        var program = Start(Cmd, "/Q", "/D");
+        var idle = Start(Cmd, "/Q", "/D");
+        program.WriteText("tool.exe -n 30 127.0.0.1\r\n");
+        WaitFor(program, f => Runs(f, "tool.exe"));
+        var processes = new ConsoleProcessList();
+
+        Assert.True(idle.ReadForeground(processes)!.IsIdleShell);
+        Assert.True(Runs(program.ReadForeground(processes)!, "tool.exe"));
+
+        // the list is read once: a program that starts later is not in it
+        idle.WriteText("tool.exe -n 30 127.0.0.1\r\n");
+        WaitFor(idle, f => Runs(f, "tool.exe"));
+        Assert.True(idle.ReadForeground(processes)!.IsIdleShell);
+    }
+
+    [Fact]
     public void A_closed_pane_cannot_be_read()
     {
         var session = Start(Cmd, "/Q", "/D");

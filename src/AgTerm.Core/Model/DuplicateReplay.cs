@@ -6,13 +6,29 @@ namespace AgTerm.Core.Model;
 /// read. For an idle shell <paramref name="WorkingDirectory"/> is null when the shell does not keep its
 /// process directory in step with <c>cd</c>.</summary>
 public sealed record PaneForeground(
-    IReadOnlyList<string>? Argv, bool IsIdleShell, string? ExecutablePath, string? WorkingDirectory);
+    IReadOnlyList<string>? Argv, bool IsIdleShell, string? ExecutablePath, string? WorkingDirectory)
+{
+    /// <summary>The name of the shell that holds the pane, without the directory and ".exe"; null when a
+    /// program holds it.</summary>
+    public string? ShellName =>
+        IsIdleShell ? Path.GetFileNameWithoutExtension(ExecutablePath ?? Argv?.FirstOrDefault()) : null;
+}
+
+/// <summary>The processes of the machine by the console they are attached to. The first pane that needs
+/// the list reads it, and the other panes of the same request use it again.</summary>
+public sealed class ConsoleProcessList
+{
+    private ILookup<long, int>? _byConsole;
+
+    public IEnumerable<int> Of(long console, Func<ILookup<long, int>> read) => (_byConsole ??= read())[console];
+}
 
 /// <summary>A surface that can name the program in its foreground.</summary>
 public interface IForegroundSurface
 {
-    /// <summary>Null when the pane's processes cannot be read.</summary>
-    PaneForeground? ReadForeground();
+    /// <summary>Null when the pane's processes cannot be read. A caller that reads several panes passes
+    /// one <paramref name="processes"/> to all of them.</summary>
+    PaneForeground? ReadForeground(ConsoleProcessList? processes = null);
 }
 
 /// <summary>Decides how a pane's foreground program can run a second time in a new pane, or why it

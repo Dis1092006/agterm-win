@@ -202,16 +202,17 @@ whatever is `active`, and `session new` focuses — so a just-created session is
 prompt concatenates with yours, and the program starts on the merged line. (`--no-select` skips the
 focus, but the newline and shared-buffer hazards of `type`-as-launcher remain — `--command` is still the
 rule.) After `--command`, confirm with `session text --target <new-id>` that your program is running,
-not a bare shell prompt. agterm-win does not report a pane's foreground process in `tree`.
+not a bare shell prompt, or read `foreground` of its `tree` node.
 
 ## Command summary
 
 Run `agtermctl <area> <cmd> --help` for exact flags. Full detail in **reference.md**; recipes in
 **examples.md**.
 
-**tree** — print the workspace/session tree (`--json` for structured). The wire format has
-`foreground`/`splitForeground` (the live argv of each pane's foreground process), but agterm-win does
-not capture the foreground process, so both are always omitted. Each session node carries
+**tree** — print the workspace/session tree (`--json` for structured). Each session node carries
+`foreground`/`splitForeground` (the live argv of the program in each pane) or, when a shell holds the pane,
+`foregroundShell`/`splitForegroundShell` (its name, such as `pwsh`; not a proof that it waits at its
+prompt). Both omitted = the pane could not be read. It also carries
 `parent` (a companion's parent id, omitted for a top-level session), `collapsed` (true only for a parent
 whose companions are folded), `content` (`"page"` for a page companion, omitted for a terminal session),
 `restoreCommand`/`splitRestoreCommand` (each pane's

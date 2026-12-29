@@ -138,7 +138,7 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 - `statusChangedAt` in `tree`, set on every accepted set #465, #617. Port: done in the A6 PR.
 - The blocked status of a split pane is not overwritten by its neighbor #523. Port: done in the A6 PR.
 - New integrations: OpenCode #289, OpenCode 2 #696, Copilot (recipe) #464. Claude hooks set `blocked` when a permission prompt opens #721. Port: partly. OpenCode 1.x is done; OpenCode 2 is not. Copilot CLI is done in a Windows form in agterm-win #2: *Install Agent Status Hooks…* writes Copilot CLI hooks. #721 is done in port PR 22 (`6a4eb66`). See PLATFORM-NOTES "Help menu".
-- `foregroundShell`, `splitForegroundShell` in `tree` #525. Port: not done.
+- `foregroundShell`, `splitForegroundShell` in `tree` #525. Port: done (upstream `743ce59f`), together with `foreground` and `splitForeground`. See PLATFORM-NOTES "Upstream features adopted beyond the pin".
 
 ## 10. Other control API changes
 
