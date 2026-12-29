@@ -8,9 +8,23 @@ public sealed class InstallerActionsTests : IDisposable
 {
     private readonly string _root = Path.Join(Path.GetTempPath(), $"agterm-installer-actions-{Guid.NewGuid():N}");
 
-    public InstallerActionsTests() => Directory.CreateDirectory(_root);
+    // the OpenCode of the machine that runs the tests may be configured outside the home directory
+    private readonly (string Name, string? Value)[] _openCodeVariables =
+        [.. new[] { "OPENCODE_CONFIG_DIR", "XDG_CONFIG_HOME" }.Select(name => (name, Environment.GetEnvironmentVariable(name)))];
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public InstallerActionsTests()
+    {
+        Directory.CreateDirectory(_root);
+        foreach (var (name, _) in _openCodeVariables) Environment.SetEnvironmentVariable(name, null);
+    }
+
+    public void Dispose()
+    {
+        foreach (var (name, value) in _openCodeVariables) Environment.SetEnvironmentVariable(name, value);
+        Directory.Delete(_root, recursive: true);
+    }
+
+    private static OpenCodeChoice NotAsked() => throw new InvalidOperationException("The OpenCode version was asked");
 
     [Fact]
     public void The_command_line_tool_is_the_agtermctl_next_to_the_app()
@@ -61,7 +75,7 @@ public sealed class InstallerActionsTests : IDisposable
     [Fact]
     public void The_agent_status_installer_reports_missing_bundle_instead_of_claiming_success()
     {
-        var outcome = InstallerActions.InstallAgentStatusHooks(_root, Path.Join(_root, "agterm-win.exe"));
+        var outcome = InstallerActions.InstallAgentStatusHooks(_root, Path.Join(_root, "agterm-win.exe"), null, NotAsked);
         Assert.True(outcome.IsWarning);
         Assert.Equal("Install Failed", outcome.Title);
         Assert.False(Directory.Exists(Path.Join(_root, ".claude")));
@@ -70,7 +84,7 @@ public sealed class InstallerActionsTests : IDisposable
     [Fact]
     public void The_agent_status_installer_handles_an_unknown_process_path()
     {
-        var outcome = InstallerActions.InstallAgentStatusHooks(_root, null);
+        var outcome = InstallerActions.InstallAgentStatusHooks(_root, null, null, NotAsked);
         Assert.Equal("Install Failed", outcome.Title);
         Assert.True(outcome.IsWarning);
     }
@@ -80,7 +94,7 @@ public sealed class InstallerActionsTests : IDisposable
     {
         File.WriteAllText(Path.Join(_root, CliInstall.ToolFileName), "");
 
-        var outcome = InstallerActions.InstallAgentStatusHooks(_root, Path.Join(_root, "agterm-win.exe"));
+        var outcome = InstallerActions.InstallAgentStatusHooks(_root, Path.Join(_root, "agterm-win.exe"), null, NotAsked);
 
         Assert.Equal("Agent Status Hooks Installed", outcome.Title);
         Assert.False(outcome.IsWarning);
@@ -97,7 +111,7 @@ public sealed class InstallerActionsTests : IDisposable
         File.WriteAllText(Path.Join(_root, CliInstall.ToolFileName), "");
         Directory.CreateDirectory(Path.Join(_root, ".pi", "agent"));
 
-        var outcome = InstallerActions.InstallAgentStatusHooks(_root, Path.Join(_root, "agterm-win.exe"));
+        var outcome = InstallerActions.InstallAgentStatusHooks(_root, Path.Join(_root, "agterm-win.exe"), null, NotAsked);
 
         Assert.False(outcome.IsWarning);
         var extension = File.ReadAllText(Path.Join(_root, ".pi", "agent", "extensions", AgentHooksInstaller.PiName));
@@ -113,11 +127,25 @@ public sealed class InstallerActionsTests : IDisposable
         File.WriteAllText(Path.Join(_root, CliInstall.ToolFileName), "");
         Directory.CreateDirectory(Path.Join(_root, ".config", "opencode"));
 
-        var outcome = InstallerActions.InstallAgentStatusHooks(_root, Path.Join(_root, "agterm-win.exe"), () => "1.20.3");
+        var outcome = InstallerActions.InstallAgentStatusHooks(_root, Path.Join(_root, "agterm-win.exe"), () => "1.20.3", NotAsked);
 
         Assert.False(outcome.IsWarning, outcome.Message);
         Assert.Contains("export const AgtermStatusPlugin", File.ReadAllText(
             Path.Join(_root, ".config", "opencode", "plugins", AgentHooksInstaller.OpenCodeName)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_agent_status_installer_embeds_the_OpenCode_2_plugin_and_asks_for_an_unknown_version()
+    {
+        File.WriteAllText(Path.Join(_root, CliInstall.ToolFileName), "");
+        Directory.CreateDirectory(Path.Join(_root, ".config", "opencode"));
+
+        var outcome = InstallerActions.InstallAgentStatusHooks(_root, Path.Join(_root, "agterm-win.exe"), () => null,
+            () => OpenCodeChoice.Version2);
+
+        Assert.False(outcome.IsWarning, outcome.Message);
+        Assert.Contains("id: \"agterm.status\"", File.ReadAllText(
+            Path.Join(_root, ".config", "opencode", "plugins", "agterm-v2", "tui.js")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -133,7 +161,7 @@ public sealed class InstallerActionsTests : IDisposable
             Environment.SetEnvironmentVariable("COPILOT_HOME", copilotHome);
 
             var skill = InstallerActions.InstallAgentSkill(_root);
-            var hooks = InstallerActions.InstallAgentStatusHooks(_root, Path.Join(_root, "agterm-win.exe"));
+            var hooks = InstallerActions.InstallAgentStatusHooks(_root, Path.Join(_root, "agterm-win.exe"), null, NotAsked);
 
             Assert.False(skill.IsWarning, skill.Message);
             Assert.False(hooks.IsWarning, hooks.Message);

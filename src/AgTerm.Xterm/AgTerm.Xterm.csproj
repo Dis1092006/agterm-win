@@ -63,6 +63,7 @@
     <None Remove="AgentStatus\**" />
     <EmbeddedResource Include="AgentStatus\*"
                       LogicalName="agent-status/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="AgentStatus\agterm-v2\tui.js" LogicalName="agent-status/agterm-v2/tui.js" />
   </ItemGroup>
 
   <ItemGroup>

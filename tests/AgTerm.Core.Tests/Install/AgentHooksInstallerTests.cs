@@ -417,19 +417,27 @@ public sealed class AgentHooksInstallerTests : IDisposable
     private const string PiTemplate = "// agterm-win-pi-status-extension\n";
 
     private const string OpenCodeTemplate = "// agterm-win-opencode-status-plugin\n";
+    private const string OpenCode2Template = "// agterm-win-opencode-v2-status-plugin\n";
 
     private static InstallOutcome Install(string home, string wrapper, string pi, string tool, string? copilotHome = null,
-        Func<string?>? openCodeVersion = null) =>
-        AgentHooksInstaller.Run(home, wrapper, pi, OpenCodeTemplate, tool, File.ReadAllText(Path.GetFullPath(
+        Func<string?>? openCodeVersion = null, Func<OpenCodeChoice>? choose = null, string? configDir = null, string? xdg = null) =>
+        AgentHooksInstaller.Run(home, wrapper, pi, tool, File.ReadAllText(Path.GetFullPath(
             Path.Join(AppContext.BaseDirectory, "..", "..", "..", "..", "src", "AgTerm.Xterm", "AgentStatus",
-                AgentHooksInstaller.CopilotLifecycleName))), openCodeVersion ?? (() => null), copilotHome);
+                AgentHooksInstaller.CopilotLifecycleName))),
+            new OpenCodeSetup(OpenCodeTemplate, OpenCode2Template, openCodeVersion ?? (() => null),
+                choose ?? (() => throw new InvalidOperationException("The version was asked")), configDir, xdg), copilotHome);
 
     private string OpenCodePlugin => Path.Join(_home, ".config", "opencode", "plugins", AgentHooksInstaller.OpenCodeName);
 
-    private InstallOutcome InstallWithOpenCode(string? version, bool configured = true)
+    private static string OpenCode2PluginIn(string directory) => Path.Join(directory, "plugins", "agterm-v2", "tui.js");
+    private string OpenCode2Plugin => OpenCode2PluginIn(Path.Join(_home, ".config", "opencode"));
+
+    private InstallOutcome InstallWithOpenCode(string? version, OpenCodeChoice? choice = null, bool configured = true,
+        string? configDir = null, string? xdg = null)
     {
         if (configured) Directory.CreateDirectory(Path.Join(_home, ".config", "opencode"));
-        return Install(_home, WrapperTemplate, PiTemplate, Path.Join(_home, "agtermctl.exe"), openCodeVersion: () => version);
+        return Install(_home, WrapperTemplate, PiTemplate, Path.Join(_home, "agtermctl.exe"), openCodeVersion: () => version,
+            choose: choice is { } answer ? () => answer : null, configDir: configDir, xdg: xdg);
     }
 
     [Fact]
@@ -474,24 +482,129 @@ public sealed class AgentHooksInstallerTests : IDisposable
     }
 
     [Fact]
-    public void OpenCode2GetsNoPlugin()
+    public void OpenCode2GetsItsOwnPluginInPlaceOfTheOneForVersion1()
     {
-        var outcome = InstallWithOpenCode("opencode v2.0.12\n");
+        InstallWithOpenCode("1.20.3");
+        for (var run = 0; run < 2; run++)
+        {
+            var outcome = InstallWithOpenCode("opencode v2.0.12\n");
 
-        Assert.False(outcome.IsWarning, outcome.Message);
-        Assert.Contains("OpenCode: skipped (version 2 is not supported yet)", outcome.Message);
-        Assert.False(File.Exists(OpenCodePlugin));
+            Assert.False(outcome.IsWarning, outcome.Message);
+            Assert.Contains($"OpenCode: {OpenCode2Plugin} (restart OpenCode)", outcome.Message);
+            Assert.Equal(OpenCode2Template, File.ReadAllText(OpenCode2Plugin));
+            Assert.False(File.Exists(OpenCodePlugin));
+            File.WriteAllText(OpenCodePlugin, OpenCodeTemplate);
+        }
     }
 
     [Fact]
-    public void AnUnknownOpenCodeVersionGetsThePluginAndANote()
+    public void AVersion1PluginOfTheUserStaysNextToTheOneForVersion2WithAWarning()
     {
-        var outcome = InstallWithOpenCode(null);
+        Directory.CreateDirectory(Path.GetDirectoryName(OpenCodePlugin)!);
+        File.WriteAllText(OpenCodePlugin, "// mine\n");
+
+        var outcome = InstallWithOpenCode("2.0.12");
+
+        Assert.True(outcome.IsWarning);
+        Assert.Contains($"OpenCode: {OpenCode2Plugin} (restart OpenCode)", outcome.Message);
+        Assert.Contains($"OpenCode: '{OpenCodePlugin}' is not an agterm-win file; left untouched.", outcome.Message);
+        Assert.Equal("// mine\n", File.ReadAllText(OpenCodePlugin));
+    }
+
+    [Fact]
+    public void AVersion1PluginThatCannotBeRemovedStaysWithAWarning()
+    {
+        InstallWithOpenCode("1.20.3");
+        InstallOutcome outcome;
+        using (File.Open(OpenCodePlugin, FileMode.Open, FileAccess.Read, FileShare.Read)) outcome = InstallWithOpenCode("2.0.12");
+
+        Assert.True(outcome.IsWarning);
+        Assert.Contains($"OpenCode: {OpenCode2Plugin} (restart OpenCode)", outcome.Message);
+        Assert.Contains($"OpenCode: the plugin for version 1 could not be removed: ", outcome.Message);
+        Assert.True(File.Exists(OpenCodePlugin));
+    }
+
+    [Fact]
+    public void AVersion2PluginOfTheUserStaysUntouchedAndTheOneForVersion1IsKept()
+    {
+        InstallWithOpenCode("1.20.3");
+        Directory.CreateDirectory(Path.GetDirectoryName(OpenCode2Plugin)!);
+        File.WriteAllText(OpenCode2Plugin, "// mine\n");
+
+        var outcome = InstallWithOpenCode("2.0.12");
+
+        Assert.True(outcome.IsWarning);
+        Assert.Contains($"OpenCode: '{OpenCode2Plugin}' is not an agterm-win file; left untouched.", outcome.Message);
+        Assert.Equal("// mine\n", File.ReadAllText(OpenCode2Plugin));
+        Assert.True(File.Exists(OpenCodePlugin));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OpenCode2IsInstalledInTheDirectoryItsVariablesName(bool configDir)
+    {
+        var root = Path.Join(_home, "elsewhere");
+        var directory = configDir ? root : Path.Join(root, "opencode");
+        Directory.CreateDirectory(directory);
+
+        var outcome = InstallWithOpenCode("2.0.12", configured: false,
+            configDir: configDir ? root : null, xdg: configDir ? Path.Join(_home, "unused") : root);
 
         Assert.False(outcome.IsWarning, outcome.Message);
-        Assert.Contains($"OpenCode: {OpenCodePlugin} (restart OpenCode; its version is unknown, and the plugin works only in 1.x)",
-            outcome.Message);
+        Assert.True(File.Exists(OpenCode2PluginIn(directory)));
+        Assert.False(File.Exists(OpenCode2Plugin));
+    }
+
+    [Fact]
+    public void OpenCode1IgnoresTheDirectoryVariables()
+    {
+        var elsewhere = Directory.CreateDirectory(Path.Join(_home, "elsewhere")).FullName;
+
+        InstallWithOpenCode("1.20.3", configDir: elsewhere, xdg: elsewhere);
+
         Assert.True(File.Exists(OpenCodePlugin));
+        Assert.Empty(Directory.GetFileSystemEntries(elsewhere));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("relative")]
+    public void OpenCode2IsSkippedWithAWarningWhenItsDirectoryCannotBeTold(string configDir)
+    {
+        var outcome = InstallWithOpenCode("2.0.12", configDir: configDir);
+
+        Assert.True(outcome.IsWarning);
+        Assert.Contains("OpenCode: skipped (OPENCODE_CONFIG_DIR or XDG_CONFIG_HOME is not a full path)", outcome.Message);
+        Assert.False(File.Exists(OpenCode2Plugin));
+    }
+
+    [Fact]
+    public void ADirectoryVariableThatNamesNothingMeansOpenCode2IsNotInstalled()
+    {
+        var missing = Path.Join(_home, "missing");
+        var outcome = InstallWithOpenCode("2.0.12", configDir: missing);
+
+        Assert.False(outcome.IsWarning, outcome.Message);
+        Assert.Contains($"OpenCode: not installed (no configuration directory at {missing})", outcome.Message);
+        Assert.False(Directory.Exists(missing));
+    }
+
+    [Fact]
+    public void AnUnknownVersionIsAskedAndTheAnswerDecides()
+    {
+        var skipped = InstallWithOpenCode(null, OpenCodeChoice.Skip);
+        Assert.False(skipped.IsWarning, skipped.Message);
+        Assert.Contains("OpenCode: skipped", skipped.Message);
+        Assert.False(Directory.Exists(Path.Join(_home, ".config", "opencode", "plugins")));
+
+        InstallWithOpenCode("3.0.0", OpenCodeChoice.Version1);
+        Assert.True(File.Exists(OpenCodePlugin));
+        Assert.False(File.Exists(OpenCode2Plugin));
+
+        InstallWithOpenCode(null, OpenCodeChoice.Version2);
+        Assert.True(File.Exists(OpenCode2Plugin));
+        Assert.False(File.Exists(OpenCodePlugin));
     }
 
     [Theory]

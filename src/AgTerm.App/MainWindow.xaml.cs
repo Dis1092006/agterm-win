@@ -4303,7 +4303,8 @@ public sealed partial class MainWindow : Window
             InstallerCommands.InstallAgentSkillId =>
                 InstallerActions.InstallAgentSkill(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)),
             InstallerCommands.InstallAgentStatusHooksId =>
-                InstallerActions.InstallAgentStatusHooks(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.ProcessPath),
+                InstallerActions.InstallAgentStatusHooks(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.ProcessPath,
+                    openCodeVersion: null, ChooseOpenCodeVersion),
             _ => throw new ArgumentOutOfRangeException(nameof(installerId), installerId, null),
         });
         await _contentDialogs.RunAsync(async () =>
@@ -4324,6 +4325,50 @@ public sealed partial class MainWindow : Window
             await ShowDialogAsync(dialog);
             return true;
         });
+    }
+
+    /// <summary>Called by the installer on its own thread, which waits here for the answer.</summary>
+    private OpenCodeChoice ChooseOpenCodeVersion()
+    {
+        var answer = new TaskCompletionSource<OpenCodeChoice>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var asked = DispatcherQueue.TryEnqueue(async () =>
+        {
+            try
+            {
+                answer.TrySetResult(await _contentDialogs.RunAsync(AskOpenCodeVersionAsync));
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceError($"The OpenCode version dialog failed: {ex}");
+                answer.TrySetResult(OpenCodeChoice.Skip);
+            }
+        });
+        return asked ? answer.Task.GetAwaiter().GetResult() : OpenCodeChoice.Skip;
+    }
+
+    private async Task<OpenCodeChoice> AskOpenCodeVersionAsync()
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = "Choose OpenCode Version",
+            Content = new TextBlock
+            {
+                Text = "Could not determine the OpenCode version (opencode --version). " +
+                    "Choose the version you use, or skip OpenCode and install the other hooks.",
+                TextWrapping = TextWrapping.Wrap,
+            },
+            PrimaryButtonText = "OpenCode v1",
+            SecondaryButtonText = "OpenCode v2",
+            CloseButtonText = "Skip OpenCode",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        return await ShowDialogAsync(dialog) switch
+        {
+            ContentDialogResult.Primary => OpenCodeChoice.Version1,
+            ContentDialogResult.Secondary => OpenCodeChoice.Version2,
+            _ => OpenCodeChoice.Skip,
+        };
     }
 
     // upstream's recent-sessions popover as a menu: the MRU other sessions, rebuilt each time it opens

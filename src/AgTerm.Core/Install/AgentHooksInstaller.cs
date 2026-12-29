@@ -14,6 +14,8 @@ public static partial class AgentHooksInstaller
     public const string PiMarker = "// agterm-win-pi-status-extension";
     public const string OpenCodeName = "agterm-status.js";
     public const string OpenCodeMarker = "// agterm-win-opencode-status-plugin";
+    public const string OpenCode2Name = "agterm-v2/tui.js";
+    public const string OpenCode2Marker = "// agterm-win-opencode-v2-status-plugin";
     public const string CopilotLifecycleName = "agterm-copilot-lifecycle.ps1";
     public const string CopilotLifecycleMarker = "# agterm-win-copilot-status-hook";
 
@@ -185,14 +187,13 @@ public static partial class AgentHooksInstaller
     [GeneratedRegex(@"\A(?:opencode )?v?([12])\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?\z")]
     private static partial Regex OpenCodeVersionOutput();
 
-    /// <param name="openCodeVersion">The output of <c>opencode --version</c>, null when it cannot be read.
-    /// Called only when OpenCode has a configuration directory.</param>
-    public static InstallOutcome Run(string home, string wrapperTemplate, string piTemplate, string openCodePlugin,
-        string toolPath, string lifecycleTemplate, Func<string?> openCodeVersion, string? copilotHome = null)
+    public static InstallOutcome Run(string home, string wrapperTemplate, string piTemplate,
+        string toolPath, string lifecycleTemplate, OpenCodeSetup openCodeSetup, string? copilotHome = null)
     {
         if (!File.Exists(toolPath) || !wrapperTemplate.Contains(WrapperMarker, StringComparison.Ordinal) ||
             !piTemplate.Contains(PiMarker, StringComparison.Ordinal) ||
-            !openCodePlugin.Contains(OpenCodeMarker, StringComparison.Ordinal) ||
+            !openCodeSetup.Version1Plugin.Contains(OpenCodeMarker, StringComparison.Ordinal) ||
+            !openCodeSetup.Version2Plugin.Contains(OpenCode2Marker, StringComparison.Ordinal) ||
             !lifecycleTemplate.Contains(CopilotLifecycleMarker, StringComparison.Ordinal))
             return new InstallOutcome("Install Failed", "The agent-status scripts or agtermctl are not bundled in this build.", true);
         if (new[] { home, toolPath }.Any(path => path.IndexOfAny(['%', '!', '^', '&', '"', '\r', '\n']) >= 0))
@@ -281,31 +282,84 @@ public static partial class AgentHooksInstaller
         }
         else absent.Add("Pi: not installed (no .pi\\agent directory)");
 
-        var openCode = Path.Join(home, ".config", "opencode");
-        if (Directory.Exists(openCode))
-        {
-            var major = OpenCodeMajorVersion(openCodeVersion());
-            if (major == 2) absent.Add("OpenCode: skipped (version 2 is not supported yet)");
-            else
-            {
-                var destination = Path.Join(openCode, "plugins", OpenCodeName);
-                try
-                {
-                    WriteOwned(destination, openCodePlugin, OpenCodeMarker);
-                    installed.Add($"OpenCode: {destination} (restart OpenCode" +
-                        (major is null ? "; its version is unknown, and the plugin works only in 1.x)" : ")"));
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-                {
-                    skipped.Add($"OpenCode: {ex.Message}");
-                }
-            }
-        }
-        else absent.Add("OpenCode: not installed (no .config\\opencode directory)");
+        InstallOpenCode(home, openCodeSetup, installed, skipped, absent);
 
         var warning = skipped.Count > 0;
         return new InstallOutcome(warning ? "Agent Status Hooks Installed — with a warning" : "Agent Status Hooks Installed",
             string.Join("\n", installed.Concat(skipped).Concat(absent)), warning);
+    }
+
+    private static void InstallOpenCode(string home, OpenCodeSetup setup, List<string> installed, List<string> skipped,
+        List<string> absent)
+    {
+        var directory1 = Path.Join(home, ".config", "opencode");
+        var directory2 = OpenCode2Directory(directory1, setup);
+        const string unknownDirectory = "OpenCode: skipped (OPENCODE_CONFIG_DIR or XDG_CONFIG_HOME is not a full path)";
+        if (!Directory.Exists(directory1) && !Directory.Exists(directory2))
+        {
+            if (directory2 is null) skipped.Add(unknownDirectory);
+            else absent.Add("OpenCode: not installed (no .config\\opencode directory)");
+            return;
+        }
+
+        var choice = OpenCodeMajorVersion(setup.Version()) switch
+        {
+            1 => OpenCodeChoice.Version1,
+            2 => OpenCodeChoice.Version2,
+            _ => setup.Choose(),
+        };
+        if (choice == OpenCodeChoice.Skip)
+        {
+            absent.Add("OpenCode: skipped");
+            return;
+        }
+        var directory = choice == OpenCodeChoice.Version1 ? directory1 : directory2;
+        if (directory is null)
+        {
+            skipped.Add(unknownDirectory);
+            return;
+        }
+        if (!Directory.Exists(directory))
+        {
+            absent.Add($"OpenCode: not installed (no configuration directory at {directory})");
+            return;
+        }
+
+        var plugin1 = Path.Join(directory, "plugins", OpenCodeName);
+        try
+        {
+            if (choice == OpenCodeChoice.Version1)
+            {
+                WriteOwned(plugin1, setup.Version1Plugin, OpenCodeMarker);
+                installed.Add($"OpenCode: {plugin1} (restart OpenCode)");
+                return;
+            }
+            var plugin2 = Path.GetFullPath(Path.Join(directory, "plugins", OpenCode2Name));
+            WriteOwned(plugin2, setup.Version2Plugin, OpenCode2Marker);
+            installed.Add($"OpenCode: {plugin2} (restart OpenCode)");
+            EnsureOwnedIfPresent(plugin1, OpenCodeMarker);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            skipped.Add($"OpenCode: {ex.Message}");
+            return;
+        }
+        try
+        {
+            if (File.Exists(plugin1)) File.Delete(plugin1);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            skipped.Add($"OpenCode: the plugin for version 1 could not be removed: {ex.Message}");
+        }
+    }
+
+    // the directory OpenCode 2 reads, null when it depends on the directory OpenCode is started in
+    private static string? OpenCode2Directory(string fallback, OpenCodeSetup setup)
+    {
+        if (setup.ConfigDir is { } configured) return Path.IsPathFullyQualified(configured) ? configured : null;
+        if (string.IsNullOrEmpty(setup.XdgConfigHome)) return fallback;
+        return Path.IsPathFullyQualified(setup.XdgConfigHome) ? Path.Join(setup.XdgConfigHome, "opencode") : null;
     }
 
     internal static void WriteOwned(string path, string contents, string marker)

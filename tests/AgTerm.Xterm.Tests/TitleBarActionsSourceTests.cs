@@ -171,6 +171,24 @@ public sealed class TitleBarActionsSourceTests
     }
 
     [Fact]
+    public void The_OpenCode_version_dialog_maps_each_button_to_its_version_and_skips_by_default()
+    {
+        var window = Source("MainWindow.xaml.cs");
+        Assert.Contains("_contentDialogs.RunAsync(AskOpenCodeVersionAsync)",
+            MethodBody(window, "private OpenCodeChoice ChooseOpenCodeVersion("), StringComparison.Ordinal);
+
+        var dialog = MethodBody(window, "private async Task<OpenCodeChoice> AskOpenCodeVersionAsync(");
+        foreach (var line in new[]
+        {
+            "PrimaryButtonText = \"OpenCode v1\"", "ContentDialogResult.Primary => OpenCodeChoice.Version1",
+            "SecondaryButtonText = \"OpenCode v2\"", "ContentDialogResult.Secondary => OpenCodeChoice.Version2",
+            "CloseButtonText = \"Skip OpenCode\"", "_ => OpenCodeChoice.Skip",
+            "DefaultButton = ContentDialogButton.Close",
+        })
+            Assert.Contains(line, dialog, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void App_menu_suppresses_auto_follow_while_it_is_open()
     {
         var window = Source("MainWindow.xaml.cs");
