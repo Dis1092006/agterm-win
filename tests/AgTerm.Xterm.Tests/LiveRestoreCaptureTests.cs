@@ -12,6 +12,7 @@ public sealed class LiveRestoreCaptureTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("agterm-live-capture-").FullName;
     private readonly List<SurfaceOpenRequest> _opened = [];
+    private int _slowOpens;
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
@@ -89,6 +90,86 @@ public sealed class LiveRestoreCaptureTests : IDisposable
         Assert.Contains("three", File.ReadAllText(WindowFile(ids[1])));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACommandSurvivesTheEndOfTheAppAndRunsInTheWindowsOfTheNextLaunch(bool quit)
+    {
+        string pipe;
+        Guid[] ids;
+        using (var application = NewApplication(out ids))
+        {
+            pipe = application.PipeName;
+            await application.Settings.UpdateCurrentAsync(
+                settings => settings with { RestoreRunningCommand = true }, SettingsApplyKind.Edit);
+            await application.CloseWindowAsync(ids[1]);
+            var host = application.AttachWindow(ids[0], Options("powershell.exe", restores: true));
+            application.Start();
+            Run(host.Store, "tool", "-t");
+            if (quit) application.BeginQuit();
+            await application.CloseWindowAsync(ids[0]);
+        }
+        Assert.Contains("foregroundCommand", File.ReadAllText(WindowFile(ids[0])));
+
+        _opened.Clear();
+        using var next = new LiveApplicationHost(new LiveApplicationHostOptions
+        {
+            StateDir = _dir, HomeDirectory = _dir, PipeName = pipe,
+        });
+        Assert.Equal([ids[0]], next.LaunchWindowIds);
+        using var restored = next.AttachWindow(ids[0], Options("powershell.exe", restores: true));
+        next.Start();
+        if (await restored.StoreCoordinator.ReadAsync(store => store.ActiveSession!.Surface) is PendingTerminalSurface pending)
+            await pending.Ready;
+
+        Assert.Equal("& 'tool' '-t'\n", Assert.Single(_opened).Options.InitialInput);
+    }
+
+    [Theory]
+    [InlineData(null, "& 'tool' '-t'\n")]
+    [InlineData("pinned", "pinned\n")]
+    public async Task APaneThatCouldNotOpenInTimeStillGetsItsCommandAndOutput(string? pin, string typed)
+    {
+        Guid id;
+        using (var host = await StartAsync("powershell.exe", restores: true))
+        {
+            var session = host.Store.ActiveSession!;
+            id = session.Id;
+            session.RestoreCommand = pin;
+            Run(host.Store, "tool", "-t");
+            await host.ShutdownAsync();
+        }
+        ScrollbackStorage.Write(id, StatusPane.Left, "old output", _dir);
+
+        _opened.Clear();
+        _slowOpens = 1;
+        using var next = await StartAsync("powershell.exe", restores: true);
+        await next.ReloadSurfacesAsync();
+        if (await next.StoreCoordinator.ReadAsync(store => store.ActiveSession!.Surface) is PendingTerminalSurface pending)
+            await pending.Ready;
+
+        Assert.Equal(2, _opened.Count);
+        Assert.Equal((typed, "old output"), (_opened[1].Options.InitialInput, _opened[1].Options.RestoredOutput));
+    }
+
+    [Fact]
+    public async Task AnExitBeforeThePaneOpenedKeepsItsCommandForTheNextLaunch()
+    {
+        Guid id;
+        using (var host = await StartAsync("powershell.exe", restores: true))
+        {
+            id = host.Store.ActiveSession!.Id;
+            Run(host.Store, "tool", "-t");
+            await host.ShutdownAsync();
+        }
+
+        _slowOpens = 1;
+        using var next = await StartAsync("powershell.exe", restores: true);
+        await next.ShutdownAsync();
+
+        Assert.Equal(["tool", "-t"], Saved(id));
+    }
+
     private string WindowFile(Guid id) => Path.Combine(_dir, "windows", $"{id:D}.json");
 
     private LiveApplicationHost NewApplication(out Guid[] ids)
@@ -131,10 +212,12 @@ public sealed class LiveRestoreCaptureTests : IDisposable
         PipeName = "agterm-capture-" + Guid.NewGuid().ToString("N"),
         DefaultShell = shell,
         RestoreRunningCommand = restores,
-        OpenSurface = (request, _) =>
+        RealizeBudget = TimeSpan.FromSeconds(_slowOpens > 0 ? 0.3 : 15),
+        OpenSurface = async (request, cancellationToken) =>
         {
             lock (_opened) _opened.Add(request);
-            return Task.FromResult<IHeadlessSurface>(new Pane());
+            if (Interlocked.Decrement(ref _slowOpens) >= 0) await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new Pane();
         },
     };
 

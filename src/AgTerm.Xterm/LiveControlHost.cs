@@ -451,6 +451,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
             // a replacement pane carries a new token, so the old mailbox has no reader
             store.DisposeMailbox(surface);
             surface?.Teardown();
+            (surface as PendingTerminalSurface)?.ReturnLaunchState();
         }
 
         if (!Keeps(session.Surface))
@@ -1911,6 +1912,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
             _options.ShellIntegrationDirectory);
         var restoreRunningCommand = _options.RestoreRunningCommand;
         string? restoredOutput = null;
+        Action? unopened = null;
 
         switch (kind)
         {
@@ -1946,6 +1948,8 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
                 sessionId = session.Id;
                 paneToken = session.TakeInitialPaneToken(StatusPane.Left);
                 restoredOutput = TakeRestoredOutput(session.Id, StatusPane.Left);
+                unopened = () => ReturnLaunchState(
+                    session, StatusPane.Left, pendingOverride, capturedForeground, restoredOutput);
                 break;
             }
 
@@ -1976,6 +1980,8 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
                 sessionId = session.Id;
                 paneToken = session.TakeInitialPaneToken(StatusPane.Right);
                 restoredOutput = TakeRestoredOutput(session.Id, StatusPane.Right);
+                unopened = () => ReturnLaunchState(
+                    session, StatusPane.Right, pendingOverride, capturedForeground, restoredOutput);
                 break;
             }
 
@@ -2044,7 +2050,20 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
                 LayoutConversionPair = CurrentLayoutConversionPair,
                 LockedLayout = CurrentLockedLayout,
                 ChildEnvironment = SessionEnvironment(session.Id, kind),
-            });
+            })
+        {
+            Unopened = unopened,
+        };
+    }
+
+    /// <summary>The pane did not open (the terminal page started too slowly, or the app closed first): its
+    /// next opening, in this launch or in the next one, still gets its command and its saved output.</summary>
+    private void ReturnLaunchState(
+        Session session, StatusPane pane, string? restoreOverride, string[]? foregroundCommand, string? restoredOutput)
+    {
+        session.ReturnPendingCommands(pane, restoreOverride, foregroundCommand);
+        if (restoredOutput is not null)
+            ScrollbackStorage.Write(session.Id, pane, restoredOutput, Host.Store.StateDirectory);
     }
 
     // Read under the store lock at capture time; the closure only adds the spawn token.

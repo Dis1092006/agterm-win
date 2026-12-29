@@ -11,6 +11,7 @@ public sealed class PendingTerminalSurface(string? paneToken = null) : IHeadless
     private readonly TaskCompletionSource<IHeadlessSurface?> _ready =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _torndown;
+    private Action? _unopened;
 
     public string? PaneToken => paneToken;
 
@@ -50,6 +51,11 @@ public sealed class PendingTerminalSurface(string? paneToken = null) : IHeadless
         // token. CancellationToken.Register fails after its source is disposed.
         _ready.TrySetResult(null);
     }
+
+    /// <summary>Gives back what the request took from the session. Runs once, under the host lock.</summary>
+    internal Action? Unopened { init => _unopened = value; }
+
+    internal void ReturnLaunchState() => Interlocked.Exchange(ref _unopened, null)?.Invoke();
 
     internal void Settle(IHeadlessSurface? surface)
     {

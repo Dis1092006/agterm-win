@@ -691,6 +691,22 @@ public sealed partial class Session
         return pending;
     }
 
+    /// <summary>Gives back what was taken for a pane whose shell never started, so its next opening gets
+    /// it. A value set in the meantime wins.</summary>
+    public void ReturnPendingCommands(StatusPane pane, string? restoreOverride, string[]? foregroundCommand)
+    {
+        if (pane == StatusPane.Left)
+        {
+            PendingRestoreCommand ??= restoreOverride;
+            PendingForegroundCommand ??= foregroundCommand;
+        }
+        else if (pane == StatusPane.Right)
+        {
+            PendingSplitRestoreCommand ??= restoreOverride;
+            PendingSplitForegroundCommand ??= foregroundCommand;
+        }
+    }
+
     /// <summary>Drops the unconsumed override and capture payloads, leaving the persisted fields alone —
     /// called where a live Session leaves the tree but may come back as the SAME object (the
     /// soft-close grace window).</summary>
