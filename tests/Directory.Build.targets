@@ -1,0 +1,8 @@
+<Project>
+
+  <!-- A .targets file: a Directory.Build.props here would move the artifacts directory to tests\. -->
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)TestInfrastructure\TestTempDirectory.cs" Link="TestTempDirectory.cs" />
+  </ItemGroup>
+
+</Project>
