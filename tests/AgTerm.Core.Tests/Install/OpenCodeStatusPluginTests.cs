@@ -360,8 +360,11 @@ public sealed class OpenCodeStatusPluginTests : IDisposable
             process.kill(pid, 0);
             mock.timers.tick(10_000);
             await Promise.all(reports);
+            // Windows ends a killed process a moment later. A child that was not killed sleeps for 60 seconds.
             let alive = true;
-            try { process.kill(pid, 0); } catch { alive = false; }
+            for (let i = 0; i < 1000 && alive; i++) {
+              try { process.kill(pid, 0); await realSleep(10); } catch { alive = false; }
+            }
             if (alive) { process.kill(pid); throw new Error("the child of the hung report is still running"); }
             """, wrapper: wrapper, planted: true);
 

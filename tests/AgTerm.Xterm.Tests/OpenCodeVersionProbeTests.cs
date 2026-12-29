@@ -51,6 +51,8 @@ public sealed class OpenCodeVersionProbeTests : IDisposable
         Assert.Null(OpenCodeVersionProbe.Run(hang, TimeSpan.FromSeconds(8)));
 
         var pid = int.Parse(File.ReadAllText(pidFile));
-        Assert.DoesNotContain(Process.GetProcesses(), process => process.Id == pid);
+        // Windows ends a killed process a moment later. A child that was not killed sleeps for 60 seconds.
+        using var child = Process.GetProcesses().FirstOrDefault(process => process.Id == pid);
+        Assert.True(child is null || child.WaitForExit(TimeSpan.FromSeconds(10)), "The child is still running.");
     }
 }
