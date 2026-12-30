@@ -156,6 +156,15 @@ public sealed record SessionSnapshot
     [JsonConverter(typeof(UppercaseGuidConverter))]
     public required Guid Id { get; init; }
 
+    /// <summary>The identities of the two pane slots; a restored pane without one gets a new one.</summary>
+    [JsonPropertyName("paneIdentity")]
+    [JsonConverter(typeof(LossyUuidConverter))]
+    public Guid? PaneIdentity { get; init; }
+
+    [JsonPropertyName("splitPaneIdentity")]
+    [JsonConverter(typeof(LossyUuidConverter))]
+    public Guid? SplitPaneIdentity { get; init; }
+
     [JsonPropertyName("customName")]
     [JsonConverter(typeof(LossyStringConverter))]
     public string? CustomName { get; init; }
@@ -168,7 +177,12 @@ public sealed record SessionSnapshot
     [JsonConverter(typeof(LossyBoolConverter))]
     public bool? IsSplit { get; init; }
 
-    /// <summary>The shown split's divider direction (horizontal = top/bottom); null or a value this
+    /// <summary>Whether a split exists, shown or hidden; null follows IsSplit.</summary>
+    [JsonPropertyName("hasSplit")]
+    [JsonConverter(typeof(LossyBoolConverter))]
+    public bool? HasSplit { get; init; }
+
+    /// <summary>The split's divider direction (horizontal = top/bottom); null or a value this
     /// build does not know restores the legacy left/right arrangement.</summary>
     [JsonPropertyName("splitAxis")]
     [JsonConverter(typeof(LossySplitAxisConverter))]

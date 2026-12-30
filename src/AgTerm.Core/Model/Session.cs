@@ -409,6 +409,13 @@ public sealed partial class Session
     /// <summary>The split pane's identity while the session has a split (shown or hidden).</summary>
     public Guid? SplitPaneIdentity => HasSplit ? _splitPaneIdentity ??= Guid.NewGuid() : null;
 
+    /// <summary>Takes the saved identities; a pane saved without one keeps its new one.</summary>
+    internal void RestorePaneIdentities(Guid? pane, Guid? split)
+    {
+        PaneIdentity = pane ?? PaneIdentity;
+        _splitPaneIdentity = split;
+    }
+
     /// <summary>The surviving split shell becomes the left pane, and keeps its identity.</summary>
     internal void PromoteSplitPaneIdentity()
     {
@@ -755,10 +762,13 @@ public sealed partial class Session
     public SessionSnapshot ToSnapshot() => new()
     {
         Id = Id,
+        PaneIdentity = PaneIdentity,
+        SplitPaneIdentity = SplitPaneIdentity,
         CustomName = CustomName,
         Cwd = CurrentCwd ?? InitialCwd,
         IsSplit = IsSplit,
-        SplitAxis = IsSplit ? SplitAxis : null,
+        HasSplit = HasSplit ? true : null,
+        SplitAxis = HasSplit ? SplitAxis : null,
         FontSize = FontSize,
         SplitCwd = SplitCwd ?? InitialSplitCwd,
         SplitRatio = SplitRatio,
