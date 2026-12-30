@@ -1067,6 +1067,8 @@ public sealed partial class MainWindow : Window
             {
                 DispatcherQueue.TryEnqueue(() => MountSurface(surface));
             }
+            if (request.SessionId is { } sessionId)
+                DispatcherQueue.TryEnqueue(() => CloseFailureBannerOnStart(new LiveTerminalKey(sessionId, request.Kind)));
         };
         host.PaneFocusRequested += paneId =>
         {
@@ -1609,6 +1611,7 @@ public sealed partial class MainWindow : Window
     private void ApplyChrome(SidebarSnapshot snapshot)
     {
         _latestSidebarSnapshot = snapshot;
+        DropFailuresOfClosedSessions(snapshot);
         ApplyPendingClose(snapshot.PendingClose);
         ApplyTitleBarState(snapshot.TitleBar);
         ApplySidebarChrome(snapshot);
@@ -4854,6 +4857,36 @@ public sealed partial class MainWindow : Window
 
         if (!DispatcherQueue.TryEnqueue(() => ShowFailure(notice, fatal)))
             System.Diagnostics.Trace.TraceError($"Failure notice could not be shown: {notice.Title}: {notice.Message}");
+    }
+
+    // On a slow start a terminal times out and starts on a later try; its failure is then no longer true.
+    private void CloseFailureBannerOnStart(LiveTerminalKey terminal)
+    {
+        if (_failureNotices.Started(terminal, out var remaining))
+            ShowRemainingFailure(remaining);
+    }
+
+    // a closed session's failure is no longer true, and must not come back when a newer one clears
+    private void DropFailuresOfClosedSessions(SidebarSnapshot snapshot)
+    {
+        if (_failureNotices.KeepSessions(snapshot.SurfaceStatuses.Keys.ToHashSet(), out var remaining))
+            ShowRemainingFailure(remaining);
+    }
+
+    private void ShowRemainingFailure(LiveFailureNotice? remaining)
+    {
+        if (remaining is null)
+        {
+            FailureBanner.IsOpen = false;
+            return;
+        }
+        FailureBanner.Title = remaining.Title;
+        FailureBanner.Message = remaining.Message;
+    }
+
+    private void OnFailureBannerCloseButtonClick(InfoBar sender, object args)
+    {
+        _failureNotices.Dismissed();
     }
 
     private void ShowFailure(LiveFailureNotice notice) => ShowFailure(notice, fatal: false);
