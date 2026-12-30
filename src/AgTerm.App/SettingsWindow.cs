@@ -31,6 +31,7 @@ internal sealed partial class SettingsWindow : Window
     private readonly UISettings uiSettings = new();
     private readonly Grid root = new() { Background = new SolidColorBrush(Colors.Transparent) };
     private readonly AppWindow appWindow;
+    private readonly TitleBarTheming titleBarTheming;
     private readonly Func<Task<IReadOnlyList<KeybindingGroup>>> shortcuts;
     private readonly Func<Task> reloadKeymap;
     private readonly Func<Task> reloadHooks;
@@ -116,6 +117,9 @@ internal sealed partial class SettingsWindow : Window
         };
         var handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         appWindow = AppWindow.GetFromWindowId(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(handle));
+        titleBarTheming = new TitleBarTheming(
+            dark => appWindow.TitleBar.PreferredTheme = dark ? TitleBarTheme.Dark : TitleBarTheme.Light,
+            retry => DispatcherDelay.RunLater(DispatcherQueue, () => closed, retry));
         // AppWindow takes physical pixels
         SizeToDisplay(GetDpiForWindow(handle) / 96.0);
         ApplyThemeChrome();
@@ -281,7 +285,7 @@ internal sealed partial class SettingsWindow : Window
         var presentation = LiveThemeSettings.Resolve(coordinator.State.Snapshot.Settings,
             ThemeCatalog.Default, SystemDark());
         root.RequestedTheme = presentation.UseDarkChrome ? ElementTheme.Dark : ElementTheme.Light;
-        appWindow.TitleBar.PreferredTheme = presentation.UseDarkChrome ? TitleBarTheme.Dark : TitleBarTheme.Light;
+        titleBarTheming.Set(presentation.UseDarkChrome);
     }
 
     private void OnSystemAppearanceChanged(UISettings sender, object args)

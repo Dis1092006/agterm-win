@@ -135,10 +135,27 @@ public sealed class ThemeChromeSourceTests
             Assert.Contains($"SetChromeBrush(\"{key}\", {color});", apply, StringComparison.Ordinal);
         }
         Assert.Contains("Sidebar.ApplyChrome(palette);", apply, StringComparison.Ordinal);
-        Assert.Contains("_appWindow.TitleBar.PreferredTheme = palette.UseDarkChrome ? TitleBarTheme.Dark : TitleBarTheme.Light;",
-            apply, StringComparison.Ordinal);
-        Assert.Contains("_appWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;", apply, StringComparison.Ordinal);
-        Assert.Contains("_appWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;", apply, StringComparison.Ordinal);
+        Assert.Contains("_titleBarTheming.Set(palette.UseDarkChrome);", apply, StringComparison.Ordinal);
+        Assert.DoesNotContain("TitleBar.", apply, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_title_bar_theme_and_buttons_are_set_only_by_the_title_bar_theming()
+    {
+        var code = Source("MainWindow.xaml.cs").ReplaceLineEndings("\n");
+        Assert.Contains("_titleBarTheming = new TitleBarTheming(ApplyTitleBarTheme,", code, StringComparison.Ordinal);
+        var apply = code[code.IndexOf("private void ApplyTitleBarTheme(bool dark)", StringComparison.Ordinal)..];
+        apply = apply[..apply.IndexOf("\n    }", StringComparison.Ordinal)];
+        foreach (var line in new[]
+                 {
+                     "_appWindow.TitleBar.PreferredTheme = dark ? TitleBarTheme.Dark : TitleBarTheme.Light;",
+                     "_appWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;",
+                     "_appWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;",
+                 })
+        {
+            Assert.Contains(line, apply, StringComparison.Ordinal);
+            Assert.Equal(2, code.Split(line).Length);
+        }
     }
 
     [Fact]
