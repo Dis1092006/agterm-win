@@ -144,8 +144,8 @@ Nothing is removed or renamed.
 - `AppSettings`, new fields: `attentionIncludesActive` #807, `attentionNavigationAcrossWindows` #824 (both ported in B1), `ignoreReduceTransparency` #814, `sessionInfoDisplay` #864 (the field in B2d1, the picker in B2d2), `terminalInputSource` #727. Port: done.
 - `ignoreReduceTransparency` keeps the window's opacity and blur while macOS Reduce Transparency is on; palettes still follow the system #814. Port: done. The Windows switch is Settings > Personalization > Colors > Transparency effects. Blur stays off while that switch is off (PLATFORM-NOTES "Upstream features adopted beyond the pin").
 - `terminalInputSource` locks one keyboard layout while a terminal has the keyboard #727. A layout switch made in a terminal is switched back, and the previous layout returns when focus leaves. It has no control command. Port: done; the value is a Windows KLID.
-- New values of existing settings: `overlayToggle`, `workspaceIcons` and `sessionIcons` in `shownInterfaceElements` (sections 3 and 5); `overlay95`, `overlay75` and `overlay50` in `linkOpenMode` (section 5). Port: partly. `overlayToggle`, `workspaceIcons` and `sessionIcons` are done (B11a, B2b). The `linkOpenMode` values are done too.
-- Snapshot: `flaggedOrder` #833. WorkspaceSnapshot: `tint` #836. SessionSnapshot: `tint` #836, `lastSelectedAt` #818, `parentID` and `collapsed` #840. Port: partly. `lastSelectedAt` (B2a), both `tint` fields (B2c1), `flaggedOrder` (B5d1), `parentID` and `collapsed` are done.
+- New values of existing settings: `overlayToggle`, `workspaceIcons` and `sessionIcons` in `shownInterfaceElements` (sections 3 and 5); `overlay95`, `overlay75` and `overlay50` in `linkOpenMode` (section 5). Port: done. `overlayToggle`, `workspaceIcons` and `sessionIcons` came with B11a and B2b.
+- Snapshot: `flaggedOrder` #833. WorkspaceSnapshot: `tint` #836. SessionSnapshot: `tint` #836, `lastSelectedAt` #818, `parentID` and `collapsed` #840. Port: done.
 
 ## 12. Behavior changes in commands already implemented
 

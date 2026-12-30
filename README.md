@@ -132,7 +132,7 @@ That fold would put 13 shortcuts on bare Ctrl, which in a Windows terminal belon
 | `toggle_sidebar`          | ⌃⌘S           | Alt+S            | `convert_layout`             | _(none)_      | Pause               |
 |                           |               |                  | `revert_layout`              | _(none)_      | Shift+Pause         |
 
-Keyless actions (`rename_*`, `delete_*`, `duplicate_session`, `new_companion`, `duplicate_companion`, `clear_status`, `select_theme`, `toggle_flagged_view`, `toggle_workspace_filter`, `focus_workspace`, `edit_flagged_sessions`, `edit_focused_workspaces`, `first_session`, `last_session`, `quit`) bind via `map` in `keymap.conf`. `convert_layout` and `revert_layout` exist only in agterm-win.
+Keyless actions (`rename_*`, `delete_*`, `duplicate_session`, `new_companion`, `duplicate_companion`, `clear_status`, `select_theme`, `toggle_flagged_view`, `toggle_workspace_filter`, `previous_workspace`, `next_workspace`, `toggle_workspace_collapse`, `previous_window`, `next_window`, `focus_workspace`, `edit_flagged_sessions`, `edit_focused_workspaces`, `first_session`, `last_session`, `quit`) bind via `map` in `keymap.conf`. `convert_layout` and `revert_layout` exist only in agterm-win.
 
 _Shadowed_: `cmd` and `ctrl` fold onto the same physical key, and the `cmd` chord wins: `⌃⌥↑↓` lose to `⌘⌥↑↓`. `map` them to free chords, for example `map ctrl+shift+down next_attention_session`. Both carry Alt, so the shell is unaffected.
 

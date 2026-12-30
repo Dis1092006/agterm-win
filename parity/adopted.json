@@ -207,7 +207,12 @@
     { "wire": "edit_focused_workspaces", "upstream": "a2552826" },
     { "wire": "toggle_overlay", "upstream": "7f450d17" },
     { "wire": "new_companion", "upstream": "ae558e69" },
-    { "wire": "duplicate_companion", "upstream": "ae558e69" }
+    { "wire": "duplicate_companion", "upstream": "ae558e69" },
+    { "wire": "previous_workspace", "upstream": "3624dd05" },
+    { "wire": "next_workspace", "upstream": "3624dd05" },
+    { "wire": "toggle_workspace_collapse", "upstream": "3624dd05" },
+    { "wire": "previous_window", "upstream": "99c8c50d" },
+    { "wire": "next_window", "upstream": "99c8c50d" }
   ],
   "keymapChords": [
     { "wire": "dashboard", "upstream": "eb29d556" }
