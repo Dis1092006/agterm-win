@@ -13,7 +13,8 @@ public sealed class FailureBannerSourceTests
 
         Assert.Contains("DispatcherQueue.TryEnqueue(() => CloseFailureBannerOnStart(new LiveTerminalKey(sessionId, request.Kind)))",
             realized, StringComparison.Ordinal);
-        Assert.Contains("if (_failureNotices.Started(terminal))", close, StringComparison.Ordinal);
+        Assert.Contains("if (!_failureNotices.Started(terminal, out var remaining))", close, StringComparison.Ordinal);
+        Assert.Contains("FailureBanner.Message = remaining.Message;", close, StringComparison.Ordinal);
         Assert.Contains("FailureBanner.IsOpen = false;", close, StringComparison.Ordinal);
     }
 

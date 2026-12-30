@@ -4861,8 +4861,15 @@ public sealed partial class MainWindow : Window
     // On a slow start a terminal times out and starts on a later try; its failure is then no longer true.
     private void CloseFailureBannerOnStart(LiveTerminalKey terminal)
     {
-        if (_failureNotices.Started(terminal))
+        if (!_failureNotices.Started(terminal, out var remaining))
+            return;
+        if (remaining is null)
+        {
             FailureBanner.IsOpen = false;
+            return;
+        }
+        FailureBanner.Title = remaining.Title;
+        FailureBanner.Message = remaining.Message;
     }
 
     private void OnFailureBannerCloseButtonClick(InfoBar sender, object args)

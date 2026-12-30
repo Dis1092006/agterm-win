@@ -18,8 +18,9 @@ public sealed class FailureNoticeGate
 {
     private bool _fatalShown;
 
-    // the terminals whose failures the banner shows; empty while it shows anything else
-    private readonly HashSet<LiveTerminalKey> _unstarted = [];
+    // failures of terminals not started yet, oldest first; the banner shows the last one. Empty while
+    // the banner shows anything else.
+    private readonly List<LiveFailureNotice> _unstarted = [];
 
     public void Reset()
     {
@@ -41,15 +42,31 @@ public sealed class FailureNoticeGate
 
         _fatalShown = fatal;
         if (notice.Terminal is { } terminal && !fatal)
-            _unstarted.Add(terminal);
+        {
+            _unstarted.RemoveAll(n => n.Terminal == terminal);
+            _unstarted.Add(notice);
+        }
         else
+        {
             _unstarted.Clear();
+        }
         return true;
     }
 
-    /// <summary>A terminal started. True when the banner showed only failures of terminals and this
-    /// was the last of them to start: the caller closes the banner.</summary>
-    public bool Started(LiveTerminalKey terminal) => _unstarted.Remove(terminal) && _unstarted.Count == 0;
+    /// <summary>A terminal started. True when the banner shows this terminal's failure: the caller then
+    /// shows <paramref name="remaining"/>, the newest failure of a terminal still not started, or closes
+    /// the banner when it is null.</summary>
+    public bool Started(LiveTerminalKey terminal, out LiveFailureNotice? remaining)
+    {
+        remaining = null;
+        var index = _unstarted.FindIndex(n => n.Terminal == terminal);
+        if (index < 0) return false;
+        var shown = index == _unstarted.Count - 1;
+        _unstarted.RemoveAt(index);
+        if (!shown) return false;
+        remaining = _unstarted.Count > 0 ? _unstarted[^1] : null;
+        return true;
+    }
 
     /// <summary>The banner closed, by the user or by the window.</summary>
     public void Dismissed() => _unstarted.Clear();

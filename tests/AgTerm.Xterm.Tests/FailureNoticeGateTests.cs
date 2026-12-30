@@ -81,6 +81,9 @@ public sealed class FailureNoticeGateTests
     private static LiveFailureNotice FailedToStart(LiveTerminalKey terminal) =>
         new("Terminal failed to start", "Terminal surface realization timed out after 00:00:15.", terminal);
 
+    private static LiveFailureNotice ShellMissing(LiveTerminalKey terminal) =>
+        new("Terminal failed to start", "shell missing", terminal);
+
     // A slow start: a terminal times out, then starts on a later try, and the banner is no longer true.
     [Fact]
     public void A_terminal_that_starts_after_its_failure_closes_the_banner()
@@ -88,7 +91,8 @@ public sealed class FailureNoticeGateTests
         var gate = new FailureNoticeGate();
         Assert.True(gate.ShouldShow(FailedToStart(First)));
 
-        Assert.True(gate.Started(First));
+        Assert.True(gate.Started(First, out var remaining));
+        Assert.Null(remaining);
     }
 
     [Fact]
@@ -97,20 +101,46 @@ public sealed class FailureNoticeGateTests
         var gate = new FailureNoticeGate();
         gate.ShouldShow(FailedToStart(First));
 
-        Assert.False(gate.Started(Second));
-        Assert.False(gate.Started(new LiveTerminalKey(First.SessionId, LiveSurfaceKind.Split)));
+        Assert.False(gate.Started(Second, out _));
+        Assert.False(gate.Started(new LiveTerminalKey(First.SessionId, LiveSurfaceKind.Split), out _));
     }
 
     [Fact]
-    public void The_banner_closes_once_every_failed_terminal_has_started()
+    public void An_earlier_failure_that_recovers_leaves_the_newer_one_on_the_banner()
+    {
+        var gate = new FailureNoticeGate();
+        gate.ShouldShow(ShellMissing(First));
+        gate.ShouldShow(FailedToStart(Second));
+
+        Assert.False(gate.Started(First, out _));
+        Assert.True(gate.Started(Second, out var remaining));
+        Assert.Null(remaining);
+    }
+
+    // The banner shows only the newest failure; when that terminal recovers, an older one still stands.
+    [Fact]
+    public void The_shown_failure_that_recovers_gives_the_banner_to_the_newest_one_left()
+    {
+        var gate = new FailureNoticeGate();
+        gate.ShouldShow(ShellMissing(First));
+        gate.ShouldShow(FailedToStart(Second));
+
+        Assert.True(gate.Started(Second, out var remaining));
+        Assert.Equal(ShellMissing(First), remaining);
+        Assert.True(gate.Started(First, out remaining));
+        Assert.Null(remaining);
+    }
+
+    [Fact]
+    public void A_terminal_that_fails_again_is_the_newest_failure()
     {
         var gate = new FailureNoticeGate();
         gate.ShouldShow(FailedToStart(First));
-        gate.ShouldShow(FailedToStart(Second));
+        gate.ShouldShow(ShellMissing(Second));
+        gate.ShouldShow(FailedToStart(First));
 
-        Assert.False(gate.Started(First));
-        Assert.True(gate.Started(Second));
-        Assert.False(gate.Started(First));
+        Assert.True(gate.Started(First, out var remaining));
+        Assert.Equal(ShellMissing(Second), remaining);
     }
 
     [Fact]
@@ -120,7 +150,7 @@ public sealed class FailureNoticeGateTests
         gate.ShouldShow(FailedToStart(First));
         gate.ShouldShow(new LiveFailureNotice("Config reload failed", "bad keymap"));
 
-        Assert.False(gate.Started(First));
+        Assert.False(gate.Started(First, out _));
     }
 
     [Fact]
@@ -130,7 +160,7 @@ public sealed class FailureNoticeGateTests
         gate.ShouldShow(RendererDied, fatal: true);
         Assert.False(gate.ShouldShow(FailedToStart(First)));
 
-        Assert.False(gate.Started(First));
+        Assert.False(gate.Started(First, out _));
     }
 
     [Fact]
@@ -141,6 +171,6 @@ public sealed class FailureNoticeGateTests
 
         gate.Dismissed();
 
-        Assert.False(gate.Started(First));
+        Assert.False(gate.Started(First, out _));
     }
 }
