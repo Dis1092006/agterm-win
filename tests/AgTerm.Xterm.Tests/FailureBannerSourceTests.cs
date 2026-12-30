@@ -9,13 +9,27 @@ public sealed class FailureBannerSourceTests
     {
         var source = Source("MainWindow.xaml.cs");
         var realized = Between(source, "host.SurfaceRealized += (request, surface) =>", "host.PaneFocusRequested +=");
-        var close = Between(source, "private void CloseFailureBannerOnStart(LiveTerminalKey terminal)", "\n    }");
+        var started = Between(source, "private void CloseFailureBannerOnStart(LiveTerminalKey terminal)", "\n    }");
+        var show = Between(source, "private void ShowRemainingFailure(LiveFailureNotice? remaining)", "\n    }");
 
         Assert.Contains("DispatcherQueue.TryEnqueue(() => CloseFailureBannerOnStart(new LiveTerminalKey(sessionId, request.Kind)))",
             realized, StringComparison.Ordinal);
-        Assert.Contains("if (!_failureNotices.Started(terminal, out var remaining))", close, StringComparison.Ordinal);
-        Assert.Contains("FailureBanner.Message = remaining.Message;", close, StringComparison.Ordinal);
-        Assert.Contains("FailureBanner.IsOpen = false;", close, StringComparison.Ordinal);
+        Assert.Contains("if (_failureNotices.Started(terminal, out var remaining))", started, StringComparison.Ordinal);
+        Assert.Contains("ShowRemainingFailure(remaining);", started, StringComparison.Ordinal);
+        Assert.Contains("FailureBanner.IsOpen = false;", show, StringComparison.Ordinal);
+        Assert.Contains("FailureBanner.Message = remaining.Message;", show, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Each_sidebar_snapshot_drops_the_failures_of_closed_sessions()
+    {
+        var source = Source("MainWindow.xaml.cs");
+        var drop = Between(source, "private void DropFailuresOfClosedSessions(SidebarSnapshot snapshot)", "\n    }");
+
+        Assert.Contains("DropFailuresOfClosedSessions(snapshot);", Between(source, "private void ApplyChrome(SidebarSnapshot snapshot)", "\n    }"),
+            StringComparison.Ordinal);
+        Assert.Contains("_failureNotices.KeepSessions(snapshot.SurfaceStatuses.Keys.ToHashSet(), out var remaining)", drop, StringComparison.Ordinal);
+        Assert.Contains("ShowRemainingFailure(remaining);", drop, StringComparison.Ordinal);
     }
 
     [Fact]

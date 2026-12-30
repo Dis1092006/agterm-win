@@ -143,6 +143,42 @@ public sealed class FailureNoticeGateTests
         Assert.Equal(ShellMissing(Second), remaining);
     }
 
+    // The user closes a failed session; its failure must not come back when a newer one clears.
+    [Fact]
+    public void A_closed_session_s_failure_is_dropped_and_not_brought_back()
+    {
+        var gate = new FailureNoticeGate();
+        gate.ShouldShow(ShellMissing(First));
+        gate.ShouldShow(FailedToStart(Second));
+
+        Assert.False(gate.KeepSessions([Second.SessionId], out _));
+        Assert.True(gate.Started(Second, out var remaining));
+        Assert.Null(remaining);
+    }
+
+    [Fact]
+    public void Closing_the_session_whose_failure_is_shown_gives_the_banner_to_the_newest_one_left()
+    {
+        var gate = new FailureNoticeGate();
+        gate.ShouldShow(ShellMissing(First));
+        gate.ShouldShow(FailedToStart(Second));
+
+        Assert.True(gate.KeepSessions([First.SessionId], out var remaining));
+        Assert.Equal(ShellMissing(First), remaining);
+        Assert.True(gate.KeepSessions([], out remaining));
+        Assert.Null(remaining);
+    }
+
+    [Fact]
+    public void Open_sessions_leave_the_banner_as_it_is()
+    {
+        var gate = new FailureNoticeGate();
+        gate.ShouldShow(FailedToStart(First));
+
+        Assert.False(gate.KeepSessions([First.SessionId, Second.SessionId], out _));
+        Assert.True(gate.Started(First, out _));
+    }
+
     [Fact]
     public void A_start_leaves_a_later_notice_about_something_else()
     {

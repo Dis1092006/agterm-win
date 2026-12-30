@@ -56,14 +56,25 @@ public sealed class FailureNoticeGate
     /// <summary>A terminal started. True when the banner shows this terminal's failure: the caller then
     /// shows <paramref name="remaining"/>, the newest failure of a terminal still not started, or closes
     /// the banner when it is null.</summary>
-    public bool Started(LiveTerminalKey terminal, out LiveFailureNotice? remaining)
+    public bool Started(LiveTerminalKey terminal, out LiveFailureNotice? remaining) =>
+        Drop(n => n.Terminal == terminal, out remaining);
+
+    /// <summary>The window's sessions now. Failures of the other sessions, closed or moved away, are
+    /// dropped; true and <paramref name="remaining"/> as for <see cref="Started"/> when the banner showed
+    /// one of them.</summary>
+    public bool KeepSessions(IReadOnlyCollection<Guid> sessions, out LiveFailureNotice? remaining)
+    {
+        ArgumentNullException.ThrowIfNull(sessions);
+        return Drop(n => !sessions.Contains(n.Terminal!.Value.SessionId), out remaining);
+    }
+
+    private bool Drop(Predicate<LiveFailureNotice> match, out LiveFailureNotice? remaining)
     {
         remaining = null;
-        var index = _unstarted.FindIndex(n => n.Terminal == terminal);
-        if (index < 0) return false;
-        var shown = index == _unstarted.Count - 1;
-        _unstarted.RemoveAt(index);
-        if (!shown) return false;
+        if (_unstarted.Count == 0) return false;
+        var shown = _unstarted[^1];
+        if (_unstarted.RemoveAll(match) == 0 || (_unstarted.Count > 0 && ReferenceEquals(_unstarted[^1], shown)))
+            return false;
         remaining = _unstarted.Count > 0 ? _unstarted[^1] : null;
         return true;
     }
