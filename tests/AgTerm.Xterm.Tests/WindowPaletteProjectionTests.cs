@@ -1405,8 +1405,8 @@ public sealed class WindowPaletteActionsTests
     [InlineData(BuiltinAction.FocusRightPane, false)]
     [InlineData(BuiltinAction.EditFlaggedSessions, false)]
     [InlineData(BuiltinAction.EditFocusedWorkspaces, false)]
-    [InlineData(BuiltinAction.PreviousWindow, false)]
-    [InlineData(BuiltinAction.NextWindow, false)]
+    [InlineData(BuiltinAction.PreviousWindow, true)]
+    [InlineData(BuiltinAction.NextWindow, true)]
     [InlineData(BuiltinAction.NextWorkspace, true)]
     public void Command_focus_policy_preserves_follow_on_UI_owners(
         BuiltinAction action,
