@@ -340,6 +340,11 @@ public static class WindowPaletteProjection
         BuiltinAction.ToggleFlag => store.ActiveSession?.Flagged == true
             ? "Unflag Session"
             : "Flag Session",
+        BuiltinAction.ToggleWorkspaceCollapse =>
+            store.Workspaces.FirstOrDefault(workspace => workspace.Id == store.CurrentWorkspaceId) is { } current &&
+            !store.IsWorkspaceOpenInSidebar(current)
+                ? "Expand Workspace"
+                : "Collapse Workspace",
         BuiltinAction.FocusLeftPane => store.ActiveSession?.SplitAxis == SplitAxis.TopBottom
             ? "Focus Top Pane"
             : "Focus Left Pane",

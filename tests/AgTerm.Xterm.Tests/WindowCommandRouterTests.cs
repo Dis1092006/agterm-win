@@ -11,6 +11,8 @@ public class WindowCommandRouterTests
         BuiltinAction.NewWindow,
         BuiltinAction.RenameWindow,
         BuiltinAction.DeleteWindow,
+        BuiltinAction.PreviousWindow,
+        BuiltinAction.NextWindow,
         BuiltinAction.NewWorkspace,
         BuiltinAction.RenameWorkspace,
         BuiltinAction.DeleteWorkspace,
@@ -48,6 +50,9 @@ public class WindowCommandRouterTests
         BuiltinAction.ToggleFlag,
         BuiltinAction.FocusWorkspace,
         BuiltinAction.ToggleWorkspaceFilter,
+        BuiltinAction.PreviousWorkspace,
+        BuiltinAction.NextWorkspace,
+        BuiltinAction.ToggleWorkspaceCollapse,
         BuiltinAction.PreviousSession,
         BuiltinAction.NextSession,
         BuiltinAction.PreviousAttentionSession,
@@ -64,19 +69,19 @@ public class WindowCommandRouterTests
     [Fact]
     public void ActionImplementations_covers_all_builtin_actions_with_correct_implemented_state()
     {
-        // --- all 51 distinct enum members ---
+        // --- all 56 distinct enum members ---
         var all = BuiltinActions.All;
-        Assert.Equal(51, all.Count);
-        Assert.Equal(51, all.Distinct().Count());
+        Assert.Equal(56, all.Count);
+        Assert.Equal(56, all.Distinct().Count());
 
-        // --- test data covers exactly those 51 members ---
+        // --- test data covers exactly those 56 members ---
         var expected = ImplementedActions.ToHashSet();
-        Assert.Equal(51, expected.Count);
+        Assert.Equal(56, expected.Count);
         Assert.Equal(expected, all.ToHashSet());
 
-        // --- ActionImplementations has exactly the 51 keys, each once ---
+        // --- ActionImplementations has exactly the 56 keys, each once ---
         var map = WindowCommandRouter.ActionImplementations;
-        Assert.Equal(51, map.Count);
+        Assert.Equal(56, map.Count);
         Assert.Equal(expected, map.Keys.ToHashSet());
 
         // --- each expected Implemented value matches ---

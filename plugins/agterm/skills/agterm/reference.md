@@ -1636,7 +1636,7 @@ later, so right after `keymap reload` the list already shows the new file. `--js
 ```
 
 - `path` is the `keymap.conf` the keymap was loaded from, the file `keymap reload` reads.
-- `actions[]` has every one of the 51 built-in actions, bound or not, in the app's order. `chord` is the Windows
+- `actions[]` has every one of the 56 built-in actions, bound or not, in the app's order. `chord` is the Windows
   spelling of the `keymap.conf` syntax: the modifiers `ctrl`, `alt`, `shift` in that order, then the key.
   `cmd` and `ctrl` both mean Ctrl, so `new_window` shows `ctrl+alt+n`. The string can be pasted into a `map` line.
   `chord` is left out for an action with no single chord. `alternates[]` has the other binds of the action, a
@@ -1807,6 +1807,7 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `toggle_sidebar`, `quick_terminal`,
 `session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `edit_flagged_sessions`, `edit_focused_workspaces` (no default chord), `convert_layout` and `revert_layout` (default chords `pause` and `shift+pause`), `quit` (no default chord), and the navigation actions (`previous_session`, `next_session`,
 `first_session`, `last_session`, `previous_attention_session`, `next_attention_session`,
+`previous_workspace`, `next_workspace`, `toggle_workspace_collapse`, `previous_window`, `next_window` (these five have no default chord),
 `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
 `keymap.conf` in an editor, then `agtermctl keymap reload`.
 

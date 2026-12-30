@@ -90,7 +90,7 @@ These extend the first catalog, sections 3 and 5. The port has program overlays 
 - Markdown page #866: `session overlay open --markdown FILE` (arg `markdownFile`), and Cmd-click on a `.md` or `.markdown` path. The page uses the terminal theme and loads nothing from the network. It runs no script from the file. Port: done. The document and its pictures are served from the page's own host instead of `data:` URLs, and a Ctrl+click opens the page at 95% (PLATFORM-NOTES "Markdown pages").
 - Links in a smaller overlay #812, #813: `linkOpenMode` gets `overlay95`, `overlay75` and `overlay50`, also set with `browser links`. With an overlay mode, Cmd+Shift-click opens a link in the browser, and Shift-click extends a selection. Port: done; Ctrl+Shift+click opens the browser.
 - `--chromeless` for a page served from this machine #750: a `--url` on host `127.0.0.1`, `::1` or `localhost` exactly. `--browse` and `--navigation` are refused with it. Port: done (PLATFORM-NOTES, "Pages without the strip").
-- Esc on a page that does not handle it took a full-screen window out of full screen #754. Cmd+Z in a form field of a page during a session's close grace brought the closed session back #827. Port: not done. Both come with HTML overlays.
+- Esc on a page that does not handle it took a full-screen window out of full screen #754. Cmd+Z in a form field of a page during a session's close grace brought the closed session back #827. Port: done. Esc never left full screen here, and the undo chord needed a fix only for a keymap that puts `undo_close` on Ctrl+Z.
 
 **Windows:** Ctrl+click already reveals a plain drive path in Explorer, a port addition (PLATFORM-NOTES "Terminal links"). Upstream now reveals bare paths too, except images and markdown files, which open as a page. With Ctrl as the Windows Cmd, `toggle_overlay` would get Ctrl+Shift+J; nothing in the port binds that chord now.
 
@@ -144,8 +144,8 @@ Nothing is removed or renamed.
 - `AppSettings`, new fields: `attentionIncludesActive` #807, `attentionNavigationAcrossWindows` #824 (both ported in B1), `ignoreReduceTransparency` #814, `sessionInfoDisplay` #864 (the field in B2d1, the picker in B2d2), `terminalInputSource` #727. Port: done.
 - `ignoreReduceTransparency` keeps the window's opacity and blur while macOS Reduce Transparency is on; palettes still follow the system #814. Port: done. The Windows switch is Settings > Personalization > Colors > Transparency effects. Blur stays off while that switch is off (PLATFORM-NOTES "Upstream features adopted beyond the pin").
 - `terminalInputSource` locks one keyboard layout while a terminal has the keyboard #727. A layout switch made in a terminal is switched back, and the previous layout returns when focus leaves. It has no control command. Port: done; the value is a Windows KLID.
-- New values of existing settings: `overlayToggle`, `workspaceIcons` and `sessionIcons` in `shownInterfaceElements` (sections 3 and 5); `overlay95`, `overlay75` and `overlay50` in `linkOpenMode` (section 5). Port: partly. `overlayToggle`, `workspaceIcons` and `sessionIcons` are done (B11a, B2b). The `linkOpenMode` values are done too.
-- Snapshot: `flaggedOrder` #833. WorkspaceSnapshot: `tint` #836. SessionSnapshot: `tint` #836, `lastSelectedAt` #818, `parentID` and `collapsed` #840. Port: partly. `lastSelectedAt` (B2a), both `tint` fields (B2c1), `flaggedOrder` (B5d1), `parentID` and `collapsed` are done.
+- New values of existing settings: `overlayToggle`, `workspaceIcons` and `sessionIcons` in `shownInterfaceElements` (sections 3 and 5); `overlay95`, `overlay75` and `overlay50` in `linkOpenMode` (section 5). Port: done. `overlayToggle`, `workspaceIcons` and `sessionIcons` came with B11a and B2b.
+- Snapshot: `flaggedOrder` #833. WorkspaceSnapshot: `tint` #836. SessionSnapshot: `tint` #836, `lastSelectedAt` #818, `parentID` and `collapsed` #840. Port: done.
 
 ## 12. Behavior changes in commands already implemented
 

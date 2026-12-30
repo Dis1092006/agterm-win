@@ -98,6 +98,57 @@ public sealed class SidebarControllerTests : IDisposable
         Assert.Empty(Latest.FocusMemberIds);
     }
 
+    // upstream 3624dd05
+    [Fact]
+    public void A_workspace_step_wraps_and_counts_as_user_activity()
+    {
+        var first = Latest.Workspaces[0].Id;
+        Assert.False(Latest.CanStepWorkspaces);
+        Guid second = default;
+        Mutate(store =>
+        {
+            second = store.AddWorkspace("w2").Id;
+            store.AddSession(second, _stateDir, select: false);
+            store.SelectWorkspace(first);
+        });
+        Assert.True(Latest.CanStepWorkspaces);
+        Assert.Null(_host.Store.ControlTree().IdleMs);
+
+        _controller.NavigateWorkspace(WorkspaceNavigation.Next);
+        Assert.Equal(second, Latest.CurrentWorkspaceId);
+        Assert.NotNull(_host.Store.ControlTree().IdleMs);
+        _controller.NavigateWorkspace(WorkspaceNavigation.Next);
+        Assert.Equal(first, Latest.CurrentWorkspaceId);
+        _controller.NavigateWorkspace(WorkspaceNavigation.Previous);
+        Assert.Equal(second, Latest.CurrentWorkspaceId);
+    }
+
+    [Fact]
+    public void Collapsing_the_current_workspace_toggles_its_row_and_no_other()
+    {
+        var current = Latest.CurrentWorkspaceId!.Value;
+        Guid other = default;
+        Mutate(store => other = store.AddWorkspace("w2", revealNewWorkspace: false).Id);
+        bool Expanded(Guid id) => _host.Store.Workspaces.Single(workspace => workspace.Id == id).IsExpanded;
+
+        _controller.ToggleCurrentWorkspaceCollapse();
+        Assert.False(Expanded(current));
+        Assert.True(Expanded(other));
+        _controller.ToggleCurrentWorkspaceCollapse();
+        Assert.True(Expanded(current));
+    }
+
+    [Fact]
+    public void Collapsing_does_nothing_in_a_view_without_workspace_rows()
+    {
+        _controller.SetSidebarMode(SidebarMode.Flagged);
+        Assert.False(Latest.RendersWorkspaceRows);
+
+        _controller.ToggleCurrentWorkspaceCollapse();
+
+        Assert.All(_host.Store.Workspaces, workspace => Assert.True(workspace.IsExpanded));
+    }
+
     [Fact]
     public void Add_active_workspace_to_focus_marks_it_without_turning_the_filter_on()
     {

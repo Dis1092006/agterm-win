@@ -44,6 +44,11 @@ public sealed class HtmlPageKeyFilter
         _isAppChord = isAppChord;
     }
 
+    /// <summary>Whether the page keeps a chord bound to this action: Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y undo and
+    /// redo an edit in the page, so there they do not undo a session close.</summary>
+    public static bool StaysWithPage(BuiltinAction action, PhysicalChord chord) =>
+        action == BuiltinAction.UndoClose && chord.Ctrl && !chord.Alt && chord.Key is "z" or "y";
+
     public HtmlPageKey Down(int virtualKey, bool ctrl, bool alt, bool shift, bool switcherActive)
     {
         var command = Command(virtualKey, ctrl, alt, shift, switcherActive, out var chord);
