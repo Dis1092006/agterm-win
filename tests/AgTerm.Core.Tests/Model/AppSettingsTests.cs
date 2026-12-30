@@ -324,6 +324,7 @@ public class AppSettingsTests : IDisposable
             FollowSystemAppearance = true,
             BackgroundOpacity = 0.9,
             BackgroundBlur = 20,
+            IgnoreReduceTransparency = true,
             NotificationsEnabled = false,
             NotificationBadgeEnabled = false,
             ToolbarMode = "hidden",

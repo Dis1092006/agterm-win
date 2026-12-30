@@ -38,7 +38,7 @@ public sealed class SettingsEditorLayoutTests : IDisposable
     {
         Assert.Equal(["[Terminal]", "fontFamily+fontSize", "cursorStyle+cursorBlink", "theme", "followSystemAppearance",
             "darkTheme",
-            "[Window]", "toolbarMode", "backgroundOpacity", "backgroundBlur", "overlayOpacity", "sidebarBackgroundShift",
+            "[Window]", "toolbarMode", "backgroundOpacity", "backgroundBlur", "ignoreReduceTransparency", "overlayOpacity", "sidebarBackgroundShift",
             "sidebarThemeStyle", "sidebarFontSize", "interfaceFontSize", "inactivePaneMuteStrength"],
             Describe("Appearance"));
         Assert.Equal(["Font", "Cursor"], SettingsEditor.Layout("Appearance")[0].Rows.Take(2).Select(row => row.Label));
