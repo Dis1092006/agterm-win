@@ -30,6 +30,35 @@ public sealed record SidebarTintChoice
         Part is { } part ? SidebarTint.WithPart(current, part, Shown) : SidebarTint.Recolor(current, Color);
 }
 
+/// <summary>The entries of an open Tint submenu (Windows-only). The submenu stays open after a choice, so
+/// its entries are worked out again from the tints the choice leaves, the same way the store applies it.</summary>
+public sealed class SidebarTintMenuState
+{
+    private readonly TintParts _available;
+    private IReadOnlyList<SidebarTint?> _current;
+
+    public SidebarTintMenuState(IReadOnlyList<SidebarTint?> current, TintParts available)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        _available = available;
+        _current = current;
+        Colors = SidebarTintMenu.Colors(_current);
+        Placements = SidebarTintMenu.Placements(_current, _available);
+    }
+
+    public IReadOnlyList<SidebarTintMenuEntry> Colors { get; private set; }
+
+    public IReadOnlyList<SidebarTintMenuEntry> Placements { get; private set; }
+
+    public void Apply(SidebarTintChoice choice)
+    {
+        ArgumentNullException.ThrowIfNull(choice);
+        _current = _current.Select(choice.AppliedTo).ToList();
+        Colors = SidebarTintMenu.Colors(_current);
+        Placements = SidebarTintMenu.Placements(_current, _available);
+    }
+}
+
 /// <summary>One entry of the Tint submenu.</summary>
 public sealed record SidebarTintMenuEntry(string Title, SidebarTintChoice Choice, bool IsChecked, bool IsEnabled);
 
