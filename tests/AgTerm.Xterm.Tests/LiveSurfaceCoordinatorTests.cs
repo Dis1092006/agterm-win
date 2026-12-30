@@ -750,6 +750,7 @@ public sealed class LiveSurfaceCoordinatorTests : IDisposable
         var notice = Assert.Single(notices);
         Assert.Equal("Terminal failed to start", notice.Title);
         Assert.Equal("shell missing", notice.Message);
+        Assert.Equal(new LiveTerminalKey(sessionId, LiveSurfaceKind.Main), notice.Terminal);
     }
 
     [Fact]
@@ -889,6 +890,7 @@ public sealed class LiveSurfaceCoordinatorTests : IDisposable
         var notice = Assert.Single(notices);
         Assert.Equal("Terminal failed to start", notice.Title);
         Assert.Equal("Terminal surface realization timed out after 00:00:00.1500000.", notice.Message);
+        Assert.Equal(new LiveTerminalKey(sessionId, LiveSurfaceKind.Main), notice.Terminal);
         var log = Assert.Single(logs);
         Assert.Contains($"Main:{sessionId}", log);
         Assert.Contains(notice.Message, log);

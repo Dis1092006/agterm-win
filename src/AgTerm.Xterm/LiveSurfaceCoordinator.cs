@@ -568,7 +568,7 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
         catch (Exception ex)
         {
             _log?.Invoke($"LiveSurfaceCoordinator opener failed for {DescribeSlot(slot)}: {ex}");
-            ReportFailure(ex);
+            ReportFailure(request, ex);
             ClearPendingSlot(slot, pending);
             pending.Settle(null);
             Untrack(pending);
@@ -624,7 +624,7 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
                 var failure = new TimeoutException(
                     $"Terminal surface realization timed out after {_realizeBudget:c}.");
                 _log?.Invoke($"LiveSurfaceCoordinator realize failed for {DescribeSlot(slot)}: {failure}");
-                ReportFailure(failure);
+                ReportFailure(request, failure);
             }
             ClearPendingSlot(slot, pending);
             // Ready means this attempt settled. ReservationToken records slot teardown specifically;
@@ -674,7 +674,7 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
         catch (Exception ex)
         {
             _log?.Invoke($"LiveSurfaceCoordinator realize failed for {DescribeSlot(slot)}: {ex}");
-            ReportFailure(ex);
+            ReportFailure(request, ex);
             ClearPendingSlot(slot, pending);
             pending.Settle(null);
             Untrack(pending);
@@ -738,14 +738,15 @@ internal sealed class LiveSurfaceCoordinator : IDisposable
         return await _openSurface(request, cancellationToken).ConfigureAwait(false);
     }
 
-    private void ReportFailure(Exception exception)
+    private void ReportFailure(SurfaceOpenRequest request, Exception exception)
     {
         if (_failureReported is null) return;
         try
         {
             _failureReported(new LiveFailureNotice(
                 "Terminal failed to start",
-                exception.GetBaseException().Message));
+                exception.GetBaseException().Message,
+                request.SessionId is { } sessionId ? new LiveTerminalKey(sessionId, request.Kind) : null));
         }
         catch (Exception callbackException)
         {

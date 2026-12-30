@@ -1064,6 +1064,8 @@ public sealed partial class MainWindow : Window
             {
                 DispatcherQueue.TryEnqueue(() => MountSurface(surface));
             }
+            if (request.SessionId is { } sessionId)
+                DispatcherQueue.TryEnqueue(() => CloseFailureBannerOnStart(new LiveTerminalKey(sessionId, request.Kind)));
         };
         host.PaneFocusRequested += paneId =>
         {
@@ -4826,6 +4828,18 @@ public sealed partial class MainWindow : Window
 
         if (!DispatcherQueue.TryEnqueue(() => ShowFailure(notice, fatal)))
             System.Diagnostics.Trace.TraceError($"Failure notice could not be shown: {notice.Title}: {notice.Message}");
+    }
+
+    // On a slow start a terminal times out and starts on a later try; its failure is then no longer true.
+    private void CloseFailureBannerOnStart(LiveTerminalKey terminal)
+    {
+        if (_failureNotices.Started(terminal))
+            FailureBanner.IsOpen = false;
+    }
+
+    private void OnFailureBannerCloseButtonClick(InfoBar sender, object args)
+    {
+        _failureNotices.Dismissed();
     }
 
     private void ShowFailure(LiveFailureNotice notice) => ShowFailure(notice, fatal: false);

@@ -74,4 +74,73 @@ public sealed class FailureNoticeGateTests
         Assert.True(gate.ShouldShow(SurfaceFailed));
         Assert.True(gate.ShouldShow(RendererDied, fatal: true));
     }
+
+    private static readonly LiveTerminalKey First = new(Guid.NewGuid(), LiveSurfaceKind.Main);
+    private static readonly LiveTerminalKey Second = new(Guid.NewGuid(), LiveSurfaceKind.Main);
+
+    private static LiveFailureNotice FailedToStart(LiveTerminalKey terminal) =>
+        new("Terminal failed to start", "Terminal surface realization timed out after 00:00:15.", terminal);
+
+    // A slow start: a terminal times out, then starts on a later try, and the banner is no longer true.
+    [Fact]
+    public void A_terminal_that_starts_after_its_failure_closes_the_banner()
+    {
+        var gate = new FailureNoticeGate();
+        Assert.True(gate.ShouldShow(FailedToStart(First)));
+
+        Assert.True(gate.Started(First));
+    }
+
+    [Fact]
+    public void Another_terminal_that_starts_leaves_the_banner()
+    {
+        var gate = new FailureNoticeGate();
+        gate.ShouldShow(FailedToStart(First));
+
+        Assert.False(gate.Started(Second));
+        Assert.False(gate.Started(new LiveTerminalKey(First.SessionId, LiveSurfaceKind.Split)));
+    }
+
+    [Fact]
+    public void The_banner_closes_once_every_failed_terminal_has_started()
+    {
+        var gate = new FailureNoticeGate();
+        gate.ShouldShow(FailedToStart(First));
+        gate.ShouldShow(FailedToStart(Second));
+
+        Assert.False(gate.Started(First));
+        Assert.True(gate.Started(Second));
+        Assert.False(gate.Started(First));
+    }
+
+    [Fact]
+    public void A_start_leaves_a_later_notice_about_something_else()
+    {
+        var gate = new FailureNoticeGate();
+        gate.ShouldShow(FailedToStart(First));
+        gate.ShouldShow(new LiveFailureNotice("Config reload failed", "bad keymap"));
+
+        Assert.False(gate.Started(First));
+    }
+
+    [Fact]
+    public void A_start_leaves_a_fatal_notice()
+    {
+        var gate = new FailureNoticeGate();
+        gate.ShouldShow(RendererDied, fatal: true);
+        Assert.False(gate.ShouldShow(FailedToStart(First)));
+
+        Assert.False(gate.Started(First));
+    }
+
+    [Fact]
+    public void A_banner_the_user_closed_is_not_closed_again()
+    {
+        var gate = new FailureNoticeGate();
+        gate.ShouldShow(FailedToStart(First));
+
+        gate.Dismissed();
+
+        Assert.False(gate.Started(First));
+    }
 }
