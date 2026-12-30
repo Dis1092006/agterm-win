@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace AgTerm.Xterm.Tests;
@@ -51,6 +52,25 @@ public sealed class OverlayPanelSourceTests
             Assert.Contains($"{view}.SetPanelBackground(background)", window);
         var handler = window[window.IndexOf("private void OnAdvancedEffectsEnabledChanged", StringComparison.Ordinal)..];
         Assert.Contains("DispatcherQueue.TryEnqueue", handler[..handler.IndexOf("\n    }", StringComparison.Ordinal)]);
+    }
+
+    [Fact]
+    public void Every_window_presentation_follows_the_transparency_effects_switch()
+    {
+        var window = Source("MainWindow.xaml.cs");
+        Assert.Contains("settings.ForTransparencyEffects(_uiSettings.AdvancedEffectsEnabled)", window);
+        // the palette list reads only the theme name; every other resolve is drawn
+        var resolves = Regex.Matches(window, @"LiveThemeSettings\.(?:Resolve|Preview)\(\s*([^,]+),");
+        Assert.Equal(["Shown(_settings)", "_settings", "Shown(settings)", "Shown(_settings)", "Shown(_settings)", "Shown(_settings)", "Shown(_settings)"],
+            resolves.Select(match => match.Groups[1].Value));
+
+        var handler = window[window.IndexOf("private void OnAdvancedEffectsEnabledChanged", StringComparison.Ordinal)..];
+        Assert.Contains("ApplyTransparencyEffectsAsync()", handler[..handler.IndexOf("\n    }", StringComparison.Ordinal)]);
+
+        var quick = Source("QuickTerminalWindow.cs");
+        Assert.Contains("Settings.ForTransparencyEffects(_appearance.AdvancedEffectsEnabled)", quick);
+        Assert.Contains("_appearance.AdvancedEffectsEnabledChanged += OnAppearanceChanged", quick);
+        Assert.Contains("_appearance.AdvancedEffectsEnabledChanged -= OnAppearanceChanged", quick);
     }
 
     private static string Source(string file)

@@ -44,6 +44,8 @@ public sealed record AppSettings
     [JsonPropertyName("followSystemAppearance")] public bool? FollowSystemAppearance { get; init; }
     [JsonPropertyName("backgroundOpacity")] public double? BackgroundOpacity { get; init; }
     [JsonPropertyName("backgroundBlur")] public int? BackgroundBlur { get; init; }
+    /// <summary>Keeps the window's opacity while Windows Transparency effects are off; absent follows Windows.</summary>
+    [JsonPropertyName("ignoreReduceTransparency")] public bool? IgnoreReduceTransparency { get; init; }
     [JsonPropertyName("notificationsEnabled")] public bool? NotificationsEnabled { get; init; }
     [JsonPropertyName("notificationBadgeEnabled")] public bool? NotificationBadgeEnabled { get; init; }
     [JsonPropertyName("toolbarMode")] public string? ToolbarMode { get; init; }
@@ -239,6 +241,14 @@ public sealed record AppSettings
         _ => exitCode == 0,
     };
 
+    /// <summary>The settings a window is drawn with, never the ones to save. While Windows Transparency
+    /// effects are off, Acrylic is a solid color, so blur goes even when the window keeps its opacity.</summary>
+    public AppSettings ForTransparencyEffects(bool enabled) => enabled ? this : this with
+    {
+        BackgroundOpacity = IgnoreReduceTransparency == true ? BackgroundOpacity : null,
+        BackgroundBlur = null,
+    };
+
     /// <summary>Null keeps the theme brush; a number selects the opaque theme base at that opacity.</summary>
     public double? EffectiveOverlayOpacity(bool advancedEffectsEnabled) =>
         !advancedEffectsEnabled ? 1 :
@@ -272,6 +282,7 @@ public sealed record AppSettings
          other.SidebarFontSize, other.AutoHideSidebarInactiveWindows,
          other.SidebarThemeStyle, other.RestoreScrollback, other.OverlayOpacity,
          other.CloseOnShellExit) &&
+        IgnoreReduceTransparency == other.IgnoreReduceTransparency &&
         CopyOnSelect == other.CopyOnSelect && StatusReset == other.StatusReset &&
         SessionInfoDisplay == other.SessionInfoDisplay &&
         FlaggedViewLayout == other.FlaggedViewLayout &&

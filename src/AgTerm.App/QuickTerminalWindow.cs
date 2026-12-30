@@ -81,6 +81,7 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
         };
         application.Quick.Changed += OnQuickChanged;
         _appearance.ColorValuesChanged += OnAppearanceChanged;
+        _appearance.AdvancedEffectsEnabledChanged += OnAppearanceChanged;
         application.ConfigureQuickTerminal(new LiveControlHostOptions
         {
             OpenSurface = OpenSurfaceAsync,
@@ -319,7 +320,7 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
     }
 
     private LiveThemePresentation Presentation(bool preservePaneFontSizes = true) => LiveThemeSettings.Resolve(
-        Settings, ThemeCatalog.Default,
+        Settings.ForTransparencyEffects(_appearance.AdvancedEffectsEnabled), ThemeCatalog.Default,
         _appearance.GetColorValue(UIColorType.Background) is { } color && color.R + color.G + color.B < 384,
         preservePaneFontSizes);
 
@@ -477,6 +478,7 @@ internal sealed class QuickTerminalWindow : Window, IDisposable
         _settingsSubscription?.Dispose();
         _application.KeymapReloaded -= OnKeymapReloaded;
         _appearance.ColorValuesChanged -= OnAppearanceChanged;
+        _appearance.AdvancedEffectsEnabledChanged -= OnAppearanceChanged;
         _application.Quick.Changed -= OnQuickChanged;
         _hotkey.Dispose();
         _application.Quick.Hide();

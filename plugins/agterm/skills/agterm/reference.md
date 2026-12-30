@@ -1829,13 +1829,15 @@ config, so `result.count` is always 0. App-global (no `--window`).
 
 `settings.json` in the state directory (`~\.agterm-win` by default) holds the app settings. Use Settings for available controls, or edit the file and run `agtermctl config reload`.
 Fields this reference names: `fontFamily`, `fontSize`, `theme`,
-`darkTheme`, `followSystemAppearance`, `backgroundOpacity`, `backgroundBlur`, `notificationsEnabled`,
+`darkTheme`, `followSystemAppearance`, `backgroundOpacity`, `backgroundBlur`, `ignoreReduceTransparency`, `notificationsEnabled`,
 `notificationBadgeEnabled`, `notificationSoundName`, `blockedStatusSoundName`, `dockBounce`, the
 `active`/`blocked`/`completed` `StatusColorHex` and `StatusShape` fields, `configDirectory`,
 `restoreRunningCommand`, `resumeAgentSessions`, `newSessionDirectory`, `closeGraceUndoEnabled`, `statusReset`, `htmlOverlayZoom`, `linkOpenMode`, `terminalInputSource` and `layoutConversionPair`. An omitted field keeps its
 default.
 
 `htmlOverlayZoom` is the page zoom of every HTML overlay (0.5 to 3; absent, `null` or out-of-range values read as 1 or the nearest bound). The font chords and `font` over a page step it and save it, and `config reload` applies an edited value to the open pages.
+
+`backgroundOpacity` below 1 makes the window transparent, and `backgroundBlur` above 0 blurs what is behind it. With Windows Settings > Personalization > Colors > Transparency effects off the window is opaque; `"ignoreReduceTransparency": true` keeps the opacity then, without the blur. The panels stay opaque in both cases. The saved values do not change.
 
 `linkOpenMode` is where a Ctrl+clicked web link opens: `browser` (absent or unknown values read as this), `overlay`, `overlay95`, `overlay75` or `overlay50`. `agtermctl browser links` and Settings > "Open links in" set it.
 

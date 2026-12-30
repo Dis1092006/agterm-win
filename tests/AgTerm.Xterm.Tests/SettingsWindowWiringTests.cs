@@ -152,7 +152,9 @@ public sealed class SettingsWindowWiringTests
         Assert.Contains("LiveThemeSettings.Resolve(coordinator.State.Snapshot.Settings", code);
         Assert.Contains("presentation.UseDarkChrome", code);
         Assert.Contains("root.RequestedTheme", code);
-        Assert.Contains("TitleBar.PreferredTheme", code);
+        Assert.Contains("titleBarTheming = new TitleBarTheming(", code);
+        Assert.Contains("titleBarTheming.Set(presentation.UseDarkChrome);", code);
+        Assert.Equal(2, code.Split("TitleBar.PreferredTheme").Length);
         Assert.Contains("uiSettings.ColorValuesChanged += OnSystemAppearanceChanged", code);
         Assert.Contains("uiSettings.ColorValuesChanged -= OnSystemAppearanceChanged", code);
     }
