@@ -97,11 +97,9 @@ Check, in order:
 - **It already fired once this launch.** The override is consumed once per launch: after it runs, a second
   surface for the same pane in the SAME session gets a plain shell. It is still pinned — `tree` reports
   `restoreCommand` — and fires again on the NEXT restart.
-- **The split was hidden at quit.** A hidden split is not restored at all, so its override describes a pane
-  that no longer exists: the pin is DROPPED on that launch (`tree` stops reporting `splitRestoreCommand`)
-  rather than left to fire into a later manual `Alt+D` split. Show the split before quitting, and re-pin
-  after a launch that dropped it. The split pin is also dropped when the split pane's shell exits and the
-  split closes.
+- **The split was hidden at quit.** The split comes back hidden and its override runs there, out of sight.
+  Read the pane with `session text --pane right`, or show the split. The split pin is dropped when the split
+  pane's shell exits and the split closes.
 - **You reopened a closed session or a closed window, not relaunched the app.** The override fires only on
   an app-launch restore — reopening a recently closed session and reopening a closed window do NOT arm it.
   Quit and relaunch agterm-win to see it fire.

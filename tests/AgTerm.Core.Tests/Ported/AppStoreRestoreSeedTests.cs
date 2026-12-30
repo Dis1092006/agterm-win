@@ -46,7 +46,7 @@ public class AppStoreRestoreSeedTests
     [Fact]
     public void BootstrapRestoreDropsAHiddenSplitsOverrideEntirely()
     {
-        // a split hidden at quit is not rebuilt, so makeSplitSurface never runs and its pin describes a
+        // a file without hasSplit follows isSplit, so this session has no split and the pin describes a
         // pane that no longer exists. Nothing may be armed for it, and the PERSISTED pin is dropped too —
         // otherwise `tree` reports a value `session.restore --pane right` cannot clear (no split), and a
         // fresh ⌘D split shown at the next quit would inherit and run it.
@@ -65,7 +65,7 @@ public class AppStoreRestoreSeedTests
     [Fact]
     public void RebuildDropsAHiddenSplitsOverrideOnEveryPath()
     {
-        // the drop is a property of the rebuild, not of bootstrap: Reopen Closed Item and a mid-process
+        // no hasSplit in the file, so no split. The drop is a property of the rebuild, not of bootstrap: Reopen Closed Item and a mid-process
         // window reload rebuild the same split-less session and must not resurrect the orphan either.
         var store = AppStoreFixtures.MakeStore();
         var snap = new SessionSnapshot

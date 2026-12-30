@@ -14,9 +14,8 @@ public sealed partial class AppStore
         {
             session.ForegroundCommand =
                 Read(session.Surface) ?? (keepPending ? session.PendingForegroundCommand : null);
-            session.SplitForegroundCommand = session.IsSplit
-                ? Read(session.SplitSurface) ?? (keepPending ? session.PendingSplitForegroundCommand : null)
-                : null;
+            session.SplitForegroundCommand = (session.IsSplit ? Read(session.SplitSurface) : null)
+                ?? (keepPending ? session.PendingSplitForegroundCommand : null);
             if (session.ForegroundCommand is not null) captured++;
             if (session.SplitForegroundCommand is not null) captured++;
         }

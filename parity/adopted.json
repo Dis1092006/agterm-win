@@ -184,6 +184,9 @@
     { "name": "flaggedOrder", "upstream": "8088e146" }
   ],
   "sessionSnapshot": [
+    { "name": "paneIdentity", "upstream": "ea54f3f5" },
+    { "name": "splitPaneIdentity", "upstream": "ea54f3f5" },
+    { "name": "hasSplit", "upstream": "ea54f3f5" },
     { "name": "context", "upstream": "73b63b71" },
     { "name": "splitAxis", "upstream": "eb29d556" },
     { "name": "splitInitialCommand", "upstream": "db62080d" },

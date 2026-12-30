@@ -1369,9 +1369,9 @@ public sealed partial class AppStore
     /// restore, the only path allowed to arm a persisted restoreCommand override for this launch by
     /// copying it into the transient PendingRestoreCommand the surface factory consumes.
     ///
-    /// A split hidden at the last quit is NOT rebuilt (HasSplit follows IsSplit), so its pinned
-    /// override describes a pane that no longer exists: it is DROPPED here, the same rule
-    /// CloseSplit applies when the pane goes away.
+    /// A split hidden at the last quit comes back hidden, with the focus on the left pane. Split
+    /// fields of a session saved without a split are DROPPED here, the same rule CloseSplit applies
+    /// when the pane goes away.
     ///
     /// Captured foreground commands are armed only by the launch restore, like the override.</summary>
     internal Session SessionFrom(SessionSnapshot snapshot, bool launchRestore = false)
@@ -1394,11 +1394,12 @@ public sealed partial class AppStore
             ParentId = snapshot.ParentId,
             IsExpanded = !(snapshot.Collapsed ?? false),
         };
-        session.HasSplit = session.IsSplit;
-        session.SplitAxis = session.IsSplit ? snapshot.SplitAxis ?? SplitAxis.LeftRight : SplitAxis.LeftRight;
-        session.SplitRestoreCommand = session.IsSplit ? snapshot.SplitRestoreCommand : null;
-        session.SplitInitialCommand = session.IsSplit ? snapshot.SplitInitialCommand : null;
-        session.SplitCommandWait = session.IsSplit && (snapshot.SplitCommandWait ?? false);
+        session.HasSplit = session.IsSplit || (snapshot.HasSplit ?? false);
+        session.RestorePaneIdentities(snapshot.PaneIdentity, session.HasSplit ? snapshot.SplitPaneIdentity : null);
+        session.SplitAxis = session.HasSplit ? snapshot.SplitAxis ?? SplitAxis.LeftRight : SplitAxis.LeftRight;
+        session.SplitRestoreCommand = session.HasSplit ? snapshot.SplitRestoreCommand : null;
+        session.SplitInitialCommand = session.HasSplit ? snapshot.SplitInitialCommand : null;
+        session.SplitCommandWait = session.HasSplit && (snapshot.SplitCommandWait ?? false);
         session.PaneBackgrounds = new PaneBackgrounds
         {
             Left = snapshot.PaneBackgrounds?.Left,
@@ -1407,9 +1408,9 @@ public sealed partial class AppStore
         if (launchRestore)
         {
             session.PendingRestoreCommand = snapshot.RestoreCommand;
-            if (session.IsSplit) session.PendingSplitRestoreCommand = session.SplitRestoreCommand;
+            if (session.HasSplit) session.PendingSplitRestoreCommand = session.SplitRestoreCommand;
             session.PendingForegroundCommand = snapshot.ForegroundCommand;
-            if (session.IsSplit) session.PendingSplitForegroundCommand = snapshot.SplitForegroundCommand;
+            if (session.HasSplit) session.PendingSplitForegroundCommand = snapshot.SplitForegroundCommand;
         }
         WatchPaneFocus(session);
         return session;

@@ -719,8 +719,7 @@ All are read-only projections of GUI state.
   note, since their outcome is delivered either way). It is typed
   verbatim as one line into the pane's shell (pwsh or cmd), so `cd x && claude --resume y` works as
   written. A line that contains control characters is not typed.
-  A split HIDDEN at quit is not restored, so its pin is dropped on that launch rather than left to fire
-  into a later manual split.
+  A split HIDDEN at quit comes back hidden, and its pin runs there.
   It exists for NON-IDEMPOTENT commands — `claude --resume <id> --fork-session` mints a NEW session on every
   restart, so restoring it verbatim never reattaches the session the user was in. A Claude Code
   `SessionStart` hook that rewrites the override to the live session id on every start makes the next
@@ -1555,7 +1554,7 @@ is drawn on screen.
   pane id (`surfaces[].paneID` from `tree --json`) or `left` (alias `primary`, `top`), `right` (`split`,
   `bottom`) or `scratch`, resolved once at send time; a bare session is an error. Aliases of one pane are
   delivered once. `--all` reaches every live pane in every open window except the sender; `--workspace`
-  narrows it. A pane whose terminal is not created yet (a split hidden since launch, a session restored
+  narrows it. A pane whose terminal is not created yet (a session restored
   but not started) is not a live pane. The reply carries `messageID` (shared by every copy), `delivered`
   (canonical `SESSION:PANE-ID` addresses) and `rejected` (`{address, reason}`, reason `mailbox full` or
   `unknown pane`). The CLI prints the id, one stderr line per rejection, and exits 1 when anything was
