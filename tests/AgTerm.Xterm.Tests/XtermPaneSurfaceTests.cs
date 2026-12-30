@@ -104,6 +104,35 @@ public class XtermPaneSurfaceTests
     }
 
     [Fact]
+    public async Task Shutdown_does_not_wait_again_for_a_page_that_owes_the_scrollback()
+    {
+        var surface = await OpenAsync();
+        using var release = new ManualResetEventSlim();
+        using var blocked = new ManualResetEventSlim();
+        var stuck = Task.Run(() => _webView.RunAsync<object?>(_ =>
+        {
+            blocked.Set();
+            release.Wait(TimeSpan.FromSeconds(30));
+            return Task.FromResult<object?>(null);
+        }));
+        try
+        {
+            Assert.True(blocked.Wait(TimeSpan.FromSeconds(20)));
+            var capture = surface.CaptureScrollbackAsync();
+            var shutdown = surface.ShutdownAsync(CancellationToken.None);
+
+            Assert.Same(shutdown, await Task.WhenAny(shutdown, Task.Delay(TimeSpan.FromSeconds(3))));
+            await shutdown;
+            Assert.False(capture.IsCompleted);
+        }
+        finally
+        {
+            release.Set();
+            await stuck;
+        }
+    }
+
+    [Fact]
     public async Task Inject_types_keystrokes_with_Enter_as_CR()
     {
         using var surface = await OpenAsync();

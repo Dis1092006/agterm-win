@@ -42,6 +42,7 @@ public sealed partial class MainWindow : Window
     private readonly AppWindow _appWindow;
     private readonly TitleBarTheming _titleBarTheming;
     private readonly FullscreenController _fullscreen;
+    private readonly TitleBarReveal _titleBarReveal;
     private readonly DispatcherTimer _activationClickReleaseTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private bool _activationClickInProgress;
     private bool _activationShieldCaptured;
@@ -280,10 +281,12 @@ public sealed partial class MainWindow : Window
             action => DispatcherQueue.TryEnqueue(() => action()), ApplyAttention);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        _titleBarReveal = new TitleBarReveal(() => IsMinimized, ShowTitleBar, LayOutTitleBar);
         AppTitleBar.Loaded += (_, _) =>
         {
             ApplyInterfaceElements(_settings);
             ApplyShortcutHints();
+            _titleBarReveal.Loaded();
         };
         AppTitleBar.PaneToggleRequested += (_, _) =>
         {
@@ -752,6 +755,7 @@ public sealed partial class MainWindow : Window
     {
         if (args.DidPositionChange || args.DidSizeChange || args.DidPresenterChange)
             ObserveWindowFrame();
+        _titleBarReveal.WindowChanged();
         if (!args.DidPresenterChange)
             return;
 
@@ -1687,11 +1691,21 @@ public sealed partial class MainWindow : Window
     }
 
     // full screen hides the title bar row; the sidebar keeps following sidebarVisible
-    private void PresentFullscreenChrome(bool isFullscreen)
+    private void PresentFullscreenChrome(bool isFullscreen) => _titleBarReveal.SetFullscreen(isFullscreen);
+
+    private void ShowTitleBar(bool visible)
     {
-        var titleBar = isFullscreen ? Visibility.Collapsed : Visibility.Visible;
+        var titleBar = visible ? Visibility.Visible : Visibility.Collapsed;
         AppTitleBar.Visibility = titleBar;
         TitleBarHairline.Visibility = titleBar;
+    }
+
+    // the parts of the title bar's template are there only after this layout
+    private void LayOutTitleBar()
+    {
+        AppTitleBar.UpdateLayout();
+        ApplyInterfaceElements(_settings);
+        ApplyShortcutHints();
     }
 
     private void ApplyFullscreen(bool enabled)

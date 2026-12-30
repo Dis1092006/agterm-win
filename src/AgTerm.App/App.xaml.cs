@@ -89,6 +89,21 @@ public partial class App : Application, ILiveWindowController
     public App()
     {
         InitializeComponent();
+        UnhandledException += OnUnhandledException;
+    }
+
+    // the error is not marked as handled, so the app still ends and Windows still makes its report
+    private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs args)
+    {
+        try
+        {
+            CrashLog.Write(PersistenceStore.DefaultDirectory, AppIdentity.Running(typeof(App).Assembly).Version,
+                args.Message, args.Exception, DateTimeOffset.Now);
+        }
+        catch (InvalidOperationException)
+        {
+            // no state directory resolves
+        }
     }
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)

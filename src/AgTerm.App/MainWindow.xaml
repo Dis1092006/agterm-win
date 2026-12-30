@@ -119,8 +119,10 @@
             </Style>
         </Grid.Resources>
 
+        <!-- collapsed until TitleBarReveal shows it -->
         <TitleBar x:Name="AppTitleBar"
                   Grid.Row="0"
+                  Visibility="Collapsed"
                   IsPaneToggleButtonVisible="True"
                   Background="{StaticResource ChromeBackgroundBrush}">
             <!-- TitleBar grows to TitleBarExpandedHeight (48) once it has header content, which left
