@@ -2483,6 +2483,31 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         Assert.Equal(new[] { ids[1], ids[3], ids[0], ids[3], ids[1] }, windows.ActivationRequests);
     }
 
+    // upstream 99c8c50d: the keymap action starts from the window that got the key, not from the active one
+    [Fact]
+    public async Task A_window_step_starts_from_the_given_window_and_needs_another_open_one()
+    {
+        var ids = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToArray();
+        foreach (var id in ids) WriteWindowSnapshot(id, "w");
+        WriteIndex(ids[0],
+            new IndexEntry(ids[0], "first", IsOpen: true),
+            new IndexEntry(ids[1], "second", IsOpen: true),
+            new IndexEntry(ids[2], "third", IsOpen: true));
+        var windows = new FakeWindowController();
+        using var application = CreateApplication(windows);
+        application.Start();
+
+        Assert.Equal(ids[2], await application.StepWindowAsync(ids[1], WorkspaceNavigation.Next));
+        Assert.Equal(ids[2], application.ActiveWindowId);
+        Assert.Equal(ids[2], await application.StepWindowAsync(ids[0], WorkspaceNavigation.Previous));
+
+        await application.CloseWindowAsync(ids[0]);
+        await application.CloseWindowAsync(ids[1]);
+        windows.ActivationRequests.Clear();
+        Assert.Null(await application.StepWindowAsync(ids[2], WorkspaceNavigation.Next));
+        Assert.Empty(windows.ActivationRequests);
+    }
+
     [Fact]
     public void Window_go_refuses_without_a_second_open_window()
     {

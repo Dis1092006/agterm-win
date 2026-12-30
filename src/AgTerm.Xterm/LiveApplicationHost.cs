@@ -1686,20 +1686,36 @@ public sealed partial class LiveApplicationHost : IDisposable
         if (WorkspaceNavigations.FromWire(to) is not { } direction)
             return new ControlResponse { Ok = false, Error = "window.go requires --to next|prev" };
 
+        Guid? source;
+        lock (_gate)
+            source = ActiveWindowIdLocked();
+        return source is { } sourceId &&
+               await StepWindowAsync(sourceId, direction, cancellationToken).ConfigureAwait(false) is { } windowId
+            ? OkWindowId(windowId)
+            : new ControlResponse { Ok = false, Error = "no other open window to navigate to" };
+    }
+
+    /// <summary>Activates the next or previous open window in library order, counted from the source window,
+    /// and returns its id. Null when no other window is open.</summary>
+    public async Task<Guid?> StepWindowAsync(
+        Guid sourceWindowId,
+        WorkspaceNavigation direction,
+        CancellationToken cancellationToken = default)
+    {
         Guid windowId;
         lock (_gate)
         {
             var open = _windows.Where(entry => entry.IsOpen).Select(entry => entry.Id).ToList();
-            var current = ActiveWindowIdLocked() is { } active ? open.IndexOf(active) : -1;
+            var current = open.IndexOf(sourceWindowId);
             if (open.Count < 2 || current < 0)
-                return new ControlResponse { Ok = false, Error = "no other open window to navigate to" };
+                return null;
             var step = direction == WorkspaceNavigation.Next ? 1 : -1;
             windowId = open[(current + step + open.Count) % open.Count];
         }
 
         await _windowController!.ActivateWindowAsync(windowId, cancellationToken).ConfigureAwait(false);
         await ReportActivatedAsync(windowId).ConfigureAwait(false);
-        return OkWindowId(windowId);
+        return windowId;
     }
 
     private async Task<ControlResponse> CloseWindowCommandAsync(

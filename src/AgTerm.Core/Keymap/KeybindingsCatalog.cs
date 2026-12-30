@@ -91,13 +91,15 @@ public static class KeybindingsCatalog
             or BuiltinAction.Quit => "Windows",
         BuiltinAction.NewWorkspace or BuiltinAction.RenameWorkspace or BuiltinAction.DeleteWorkspace
             or BuiltinAction.FocusWorkspace or BuiltinAction.ToggleWorkspaceFilter
-            or BuiltinAction.EditFocusedWorkspaces => "Workspaces",
+            or BuiltinAction.EditFocusedWorkspaces or BuiltinAction.ToggleWorkspaceCollapse => "Workspaces",
         BuiltinAction.ToggleSplit or BuiltinAction.ToggleHorizontalSplit or BuiltinAction.ToggleScratch
             or BuiltinAction.ToggleTerminalZoom or BuiltinAction.ToggleOverlay
             or BuiltinAction.FocusLeftPane or BuiltinAction.FocusRightPane or BuiltinAction.QuickTerminal
             or BuiltinAction.ConvertLayout or BuiltinAction.RevertLayout => "Panes",
         BuiltinAction.PreviousSession or BuiltinAction.NextSession or BuiltinAction.PreviousAttentionSession
-            or BuiltinAction.NextAttentionSession or BuiltinAction.FirstSession or BuiltinAction.LastSession => "Navigation",
+            or BuiltinAction.NextAttentionSession or BuiltinAction.FirstSession or BuiltinAction.LastSession
+            or BuiltinAction.PreviousWorkspace or BuiltinAction.NextWorkspace
+            or BuiltinAction.PreviousWindow or BuiltinAction.NextWindow => "Navigation",
         BuiltinAction.IncreaseFontSize or BuiltinAction.DecreaseFontSize or BuiltinAction.ResetFontSize
             or BuiltinAction.ToggleSidebar or BuiltinAction.SelectTheme or BuiltinAction.ToggleFullscreen => "Appearance",
         BuiltinAction.SessionPalette or BuiltinAction.CommandPalette or BuiltinAction.CustomCommandPalette
@@ -110,6 +112,8 @@ public static class KeybindingsCatalog
         BuiltinAction.NewWindow => "New Window",
         BuiltinAction.RenameWindow => "Rename Window",
         BuiltinAction.DeleteWindow => "Delete Window",
+        BuiltinAction.PreviousWindow => "Previous Window",
+        BuiltinAction.NextWindow => "Next Window",
         BuiltinAction.NewWorkspace => "New Workspace",
         BuiltinAction.RenameWorkspace => "Rename Workspace",
         BuiltinAction.DeleteWorkspace => "Delete Workspace",
@@ -139,6 +143,9 @@ public static class KeybindingsCatalog
         BuiltinAction.ToggleFlag => "Flag Session",
         BuiltinAction.FocusWorkspace => "Focus Workspace",
         BuiltinAction.ToggleWorkspaceFilter => "Toggle Workspace Filter",
+        BuiltinAction.PreviousWorkspace => "Previous Workspace",
+        BuiltinAction.NextWorkspace => "Next Workspace",
+        BuiltinAction.ToggleWorkspaceCollapse => "Collapse Workspace",
         BuiltinAction.FocusLeftPane => "Focus Left Pane",
         BuiltinAction.FocusRightPane => "Focus Right Pane",
         BuiltinAction.PreviousSession => "Previous Session",

@@ -6,14 +6,15 @@ namespace AgTerm.Core.Keymap;
 /// Parity pin: agterm 7df70fe, 41 actions; toggle_workspace_filter is adopted from upstream 6722755a,
 /// toggle_horizontal_split from eb29d556, which also moved dashboard from cmd+shift+d to cmd+shift+g;
 /// edit_flagged_sessions and edit_focused_workspaces (keyless) from a2552826; toggle_overlay from 7f450d17;
-/// new_companion and duplicate_companion (keyless) from ae558e69.
+/// new_companion and duplicate_companion (keyless) from ae558e69; the workspace steps and
+/// toggle_workspace_collapse (keyless) from 3624dd05, the window steps (keyless) from 99c8c50d.
 /// convert_layout and revert_layout are Windows-only (parity/windows-only.json): upstream has no such
 /// action, so the surface gives them no chord and <see cref="WindowsDefaultChords"/> ships theirs.
 /// quit is Windows-only too and ships without a chord (upstream quits from the macOS app menu).
 /// </summary>
 public enum BuiltinAction
 {
-    NewWindow, RenameWindow, DeleteWindow,
+    NewWindow, RenameWindow, DeleteWindow, PreviousWindow, NextWindow,
     NewWorkspace, RenameWorkspace, DeleteWorkspace,
     NewSession, OpenDirectory, RenameSession, DuplicateSession, NewCompanion, DuplicateCompanion,
     CloseSession, ReopenRecent, UndoClose, ClearStatus,
@@ -21,6 +22,7 @@ public enum BuiltinAction
     ToggleSplit, ToggleHorizontalSplit, ToggleScratch, ToggleTerminalZoom, ToggleOverlay, ToggleSearch,
     ToggleSidebar, SelectTheme, ToggleFullscreen,
     ToggleFlaggedView, ToggleFlag, FocusWorkspace, ToggleWorkspaceFilter,
+    PreviousWorkspace, NextWorkspace, ToggleWorkspaceCollapse,
     FocusLeftPane, FocusRightPane,
     PreviousSession, NextSession,
     PreviousAttentionSession, NextAttentionSession,
@@ -40,6 +42,8 @@ public static class BuiltinActions
         (BuiltinAction.NewWindow, "new_window"),
         (BuiltinAction.RenameWindow, "rename_window"),
         (BuiltinAction.DeleteWindow, "delete_window"),
+        (BuiltinAction.PreviousWindow, "previous_window"),
+        (BuiltinAction.NextWindow, "next_window"),
         (BuiltinAction.NewWorkspace, "new_workspace"),
         (BuiltinAction.RenameWorkspace, "rename_workspace"),
         (BuiltinAction.DeleteWorkspace, "delete_workspace"),
@@ -69,6 +73,9 @@ public static class BuiltinActions
         (BuiltinAction.ToggleFlag, "toggle_flag"),
         (BuiltinAction.FocusWorkspace, "focus_workspace"),
         (BuiltinAction.ToggleWorkspaceFilter, "toggle_workspace_filter"),
+        (BuiltinAction.PreviousWorkspace, "previous_workspace"),
+        (BuiltinAction.NextWorkspace, "next_workspace"),
+        (BuiltinAction.ToggleWorkspaceCollapse, "toggle_workspace_collapse"),
         (BuiltinAction.FocusLeftPane, "focus_left_pane"),
         (BuiltinAction.FocusRightPane, "focus_right_pane"),
         (BuiltinAction.PreviousSession, "previous_session"),

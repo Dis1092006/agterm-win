@@ -1211,6 +1211,8 @@ public sealed partial class MainWindow : Window
 
         bool HasSelectedTerminal() => HasSelectedSession() && !_selection.IsPage;
 
+        bool HasOtherOpenWindow() => _applicationHost.Windows.Count(window => window.IsOpen) > 1;
+
         _commandRouter = new WindowCommandRouter(new Dictionary<BuiltinAction, WindowCommandHandler>
         {
             [BuiltinAction.NewWindow] = Async(
@@ -1222,6 +1224,12 @@ public sealed partial class MainWindow : Window
             [BuiltinAction.DeleteWindow] = Async(
                 () => _applicationHost.Windows.Count > 1,
                 DeleteCurrentWindowAsync),
+            [BuiltinAction.PreviousWindow] = Async(
+                HasOtherOpenWindow,
+                () => _applicationHost.StepWindowAsync(_windowId, WorkspaceNavigation.Previous)),
+            [BuiltinAction.NextWindow] = Async(
+                HasOtherOpenWindow,
+                () => _applicationHost.StepWindowAsync(_windowId, WorkspaceNavigation.Next)),
             [BuiltinAction.NewWorkspace] = Sync(() => true, () => sidebar.NewWorkspace()),
             [BuiltinAction.RenameWorkspace] = Sync(
                 () => _latestSidebarSnapshot is { RendersWorkspaceRows: true, CurrentWorkspaceId: not null },
@@ -1383,6 +1391,15 @@ public sealed partial class MainWindow : Window
             [BuiltinAction.ToggleFlag] = Sync(HasSelectedSession, sidebar.ToggleActiveFlag),
             [BuiltinAction.FocusWorkspace] = Sync(HasSelectedSession, sidebar.FocusActiveWorkspaceToggle),
             [BuiltinAction.ToggleWorkspaceFilter] = Sync(() => true, sidebar.ToggleWorkspaceFilter),
+            [BuiltinAction.PreviousWorkspace] = Sync(
+                () => _latestSidebarSnapshot?.CanStepWorkspaces == true,
+                () => sidebar.NavigateWorkspace(WorkspaceNavigation.Previous)),
+            [BuiltinAction.NextWorkspace] = Sync(
+                () => _latestSidebarSnapshot?.CanStepWorkspaces == true,
+                () => sidebar.NavigateWorkspace(WorkspaceNavigation.Next)),
+            [BuiltinAction.ToggleWorkspaceCollapse] = Sync(
+                () => _latestSidebarSnapshot is { RendersWorkspaceRows: true, CurrentWorkspaceId: not null },
+                sidebar.ToggleCurrentWorkspaceCollapse),
             [BuiltinAction.PreviousSession] = Sync(() => true, () => sidebar.Navigate(SessionNavigation.Previous)),
             [BuiltinAction.NextSession] = Sync(() => true, () => sidebar.Navigate(SessionNavigation.Next)),
             [BuiltinAction.PreviousAttentionSession] = Async(() => true, () => _applicationHost.StepAttentionAsync(_windowId, forward: false)),
@@ -2209,7 +2226,8 @@ public sealed partial class MainWindow : Window
     {
         if (AskOverlay.IsOpen || KeybindingsOverlay.IsOpen || _hotkeyStates.Active is not { } state) return false;
         return SettingsShortcuts.Opens(state.Keymap, physical)
-               || (state.Router.Handle(physical) is { } action && _commandRouter?.CanExecute(action) == true);
+               || (state.Router.Handle(physical) is { } action && !HtmlPageKeyFilter.StaysWithPage(action, physical)
+                   && _commandRouter?.CanExecute(action) == true);
     }
 
     // runs inside the hook, so the work waits for the dispatcher

@@ -441,7 +441,7 @@ public sealed class WindowPaletteProjectionTests
         }
         Assert.Null(WindowPaletteProjection.ParseInstallerCommand(BuiltinAction.ToggleSplit.WireName()));
         Assert.Null(WindowPaletteProjection.ParseInstallerCommand("app:something-else"));
-        Assert.Equal(51, BuiltinActions.All.Count);
+        Assert.Equal(56, BuiltinActions.All.Count);
     }
 
     [Fact]
@@ -757,6 +757,25 @@ public sealed class WindowPaletteProjectionTests
         store.SelectSession(null);
         Assert.Null(store.SelectedSessionId);
         Assert.True(Offered());
+    }
+
+    // upstream 3624dd05: the title follows what the sidebar shows, and a reveal opens a workspace saved collapsed
+    [Fact]
+    public void The_collapse_row_is_named_by_what_the_sidebar_shows()
+    {
+        var store = TestStores.Scratch();
+        var workspace = store.AddWorkspace("Work");
+        store.AddSession(workspace.Id, @"C:\a");
+        var states = StateProvider(enabled: [BuiltinAction.ToggleWorkspaceCollapse]);
+
+        string Title() => WindowPaletteProjection.Create(WindowPaletteMode.Commands, store, Keymap.Empty, states)
+            .Items.Single(item => item.Id == "toggle_workspace_collapse").Title;
+
+        Assert.Equal("Collapse Workspace", Title());
+        store.SetWorkspaceExpanded(workspace.Id, false);
+        Assert.Equal("Expand Workspace", Title());
+        store.SetWorkspaceExpanded(workspace.Id, true);
+        Assert.Equal("Collapse Workspace", Title());
     }
 
     [Fact]
@@ -1386,6 +1405,9 @@ public sealed class WindowPaletteActionsTests
     [InlineData(BuiltinAction.FocusRightPane, false)]
     [InlineData(BuiltinAction.EditFlaggedSessions, false)]
     [InlineData(BuiltinAction.EditFocusedWorkspaces, false)]
+    [InlineData(BuiltinAction.PreviousWindow, true)]
+    [InlineData(BuiltinAction.NextWindow, true)]
+    [InlineData(BuiltinAction.NextWorkspace, true)]
     public void Command_focus_policy_preserves_follow_on_UI_owners(
         BuiltinAction action,
         bool expected)
@@ -1510,6 +1532,24 @@ public sealed class MainWindowPaletteWiringTests
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(
             source,
             "private async Task OpenPaletteAsync").Cast<object>());
+    }
+
+    // upstream 3624dd05 and 99c8c50d
+    [Fact]
+    public void Main_window_wires_the_workspace_and_window_steps()
+    {
+        var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "AgTerm.App", "MainWindow.xaml.cs"));
+
+        foreach (var (previous, next, call) in new[]
+                 {
+                     ("PreviousWindow", "NextWindow", "_applicationHost.StepWindowAsync(_windowId, "),
+                     ("PreviousWorkspace", "NextWorkspace", "sidebar.NavigateWorkspace("),
+                 })
+        {
+            Assert.Matches($@"\[BuiltinAction\.{previous}\][^\[]*{System.Text.RegularExpressions.Regex.Escape(call)}WorkspaceNavigation\.Previous\)", source);
+            Assert.Matches($@"\[BuiltinAction\.{next}\][^\[]*{System.Text.RegularExpressions.Regex.Escape(call)}WorkspaceNavigation\.Next\)", source);
+        }
+        Assert.Matches(@"\[BuiltinAction\.ToggleWorkspaceCollapse\][^\[]*sidebar\.ToggleCurrentWorkspaceCollapse", source);
     }
 
     // upstream a2552826: the editors open from the keymap, run a row in place, and redraw from the store

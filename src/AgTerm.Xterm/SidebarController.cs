@@ -49,6 +49,8 @@ public sealed record SidebarSnapshot
     /// <summary>Whether the rows include workspace rows: the ordinary tree, and the flagged view in its
     /// tree layout. Session rows nest under them and they fold.</summary>
     public bool RendersWorkspaceRows => Mode == SidebarMode.Tree || FlaggedLayout == FlaggedViewLayout.Tree;
+    /// <summary>Whether a workspace step has somewhere to go.</summary>
+    public bool CanStepWorkspaces { get; init; }
     public double SidebarWidth { get; init; }
     public Guid? CurrentWorkspaceId { get; init; }
     /// <summary>The marked workspace when the filter is on and it is the only one marked.</summary>
@@ -173,12 +175,23 @@ public sealed class SidebarController : IDisposable
             store.SelectSession(sessionId, sidebarSelection);
         });
 
-    public void ToggleWorkspaceCollapse(Guid workspaceId) => Mutate(store =>
+    public void ToggleWorkspaceCollapse(Guid workspaceId) =>
+        Mutate(store => ToggleCollapse(store, workspaceId));
+
+    /// <summary>The chevron of the current workspace, for the keymap. Nothing in a view without workspace
+    /// rows.</summary>
+    public void ToggleCurrentWorkspaceCollapse() => Mutate(store =>
+    {
+        if (store.RendersWorkspaceRows && store.CurrentWorkspaceId is { } workspaceId)
+            ToggleCollapse(store, workspaceId);
+    });
+
+    private static void ToggleCollapse(AppStore store, Guid workspaceId)
     {
         // the row shows what is open on screen, which a reveal can open without saving it
         if (store.Workspaces.FirstOrDefault(w => w.Id == workspaceId) is { } workspace)
             store.SetWorkspaceExpanded(workspaceId, !store.IsWorkspaceOpenInSidebar(workspace));
-    });
+    }
 
     /// <summary>The chevron of a session row with companions, read like the workspace one.</summary>
     public void ToggleCompanionsCollapse(Guid sessionId) => Mutate(store =>
@@ -511,6 +524,13 @@ public sealed class SidebarController : IDisposable
     public void Navigate(SessionNavigation direction) =>
         Mutate(store => store.NavigateSession(direction));
 
+    /// <summary>The step of workspace.go, taken by the user.</summary>
+    public void NavigateWorkspace(WorkspaceNavigation direction) => Mutate(store =>
+    {
+        store.NoteUserActivity();
+        store.NavigateWorkspace(direction);
+    });
+
     public void FocusActiveWorkspaceToggle() => Mutate(store =>
     {
         if (store.CurrentWorkspaceId is { } workspace)
@@ -656,6 +676,7 @@ public sealed class SidebarController : IDisposable
             SelectedSessionId = store.SelectedSessionId,
             SidebarSelectionIds = store.SidebarSelectionIds,
             CanRemoveWorkspace = store.CanRemoveWorkspace,
+            CanStepWorkspaces = store.CanStepWorkspaces,
             SidebarVisible = store.SidebarVisible,
             Mode = store.SidebarMode,
             FlaggedLayout = store.FlaggedLayout,
