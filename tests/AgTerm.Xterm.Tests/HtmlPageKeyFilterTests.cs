@@ -118,4 +118,31 @@ public sealed class HtmlPageKeyFilterTests
             filter.Down(F1, ctrl: true, alt: false, shift: true, switcherActive: false));
         Assert.False(filter.Down(F1, ctrl: true, alt: true, shift: true, switcherActive: false).Swallow);
     }
+
+    // upstream 00fc83db: the undo chord typed in a page undoes the edit there, not the session close
+    [Theory]
+    [InlineData(BuiltinAction.UndoClose, true, false, false, "z", true)]
+    [InlineData(BuiltinAction.UndoClose, true, false, true, "z", true)]
+    [InlineData(BuiltinAction.UndoClose, true, false, false, "y", true)]
+    [InlineData(BuiltinAction.UndoClose, false, true, false, "z", false)]
+    [InlineData(BuiltinAction.UndoClose, true, true, false, "z", false)]
+    [InlineData(BuiltinAction.UndoClose, true, false, true, "u", false)]
+    [InlineData(BuiltinAction.NewSession, true, false, false, "z", false)]
+    public void ThePageKeepsItsOwnUndoChordFromUndoClose(
+        BuiltinAction action, bool ctrl, bool alt, bool shift, string key, bool kept)
+    {
+        Assert.Equal(kept, HtmlPageKeyFilter.StaysWithPage(action, new PhysicalChord(ctrl, alt, shift, key)));
+    }
+
+    // MainWindow is a WinUI type the test project does not compile, so the use of the rule is pinned in its source
+    [Fact]
+    public void TheWindowAsksWhetherAChordStaysWithThePage()
+    {
+        var code = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "src", "AgTerm.App", "MainWindow.xaml.cs"));
+        var start = code.IndexOf("private bool IsPageAppChord(", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        var body = code[start..code.IndexOf("private void OnPageKey(", start, StringComparison.Ordinal)];
+
+        Assert.Contains("!HtmlPageKeyFilter.StaysWithPage(action, physical)", body, StringComparison.Ordinal);
+    }
 }

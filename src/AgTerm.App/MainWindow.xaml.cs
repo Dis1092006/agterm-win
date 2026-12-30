@@ -2209,7 +2209,8 @@ public sealed partial class MainWindow : Window
     {
         if (AskOverlay.IsOpen || KeybindingsOverlay.IsOpen || _hotkeyStates.Active is not { } state) return false;
         return SettingsShortcuts.Opens(state.Keymap, physical)
-               || (state.Router.Handle(physical) is { } action && _commandRouter?.CanExecute(action) == true);
+               || (state.Router.Handle(physical) is { } action && !HtmlPageKeyFilter.StaysWithPage(action, physical)
+                   && _commandRouter?.CanExecute(action) == true);
     }
 
     // runs inside the hook, so the work waits for the dispatcher
