@@ -3,6 +3,8 @@ using AgTerm.Core.Keymap;
 using AgTerm.Core.Model;
 using AgTerm.Xterm;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -620,6 +622,10 @@ public sealed partial class SidebarView : UserControl
 
     // MARK: - context menus
 
+    /// <summary>The Tint submenu a choice was just made in. The row menu's next Closing, the one that
+    /// choice starts, is cancelled so the next color or part is one click away.</summary>
+    private MenuFlyoutSubItem? _tintSubmenuToReopen;
+
     private void OnRowContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
         var row = (e.OriginalSource as FrameworkElement)?.DataContext as SidebarRowViewModel
@@ -627,6 +633,7 @@ public sealed partial class SidebarView : UserControl
         if (row is null) return;
 
         var flyout = row.IsWorkspace ? WorkspaceMenu(row) : SessionMenu(row);
+        flyout.Closing += OnRowMenuClosing;
         flyout.Opening += (_, _) => PopupStateChanged?.Invoke(true);
         flyout.Closed += (_, _) => PopupStateChanged?.Invoke(false);
         if (e.TryGetPosition(RowsList, out var point))
@@ -643,6 +650,23 @@ public sealed partial class SidebarView : UserControl
         }
 
         e.Handled = true;
+    }
+
+    // WinUI closes the whole menu on an item click. Cancelling the closing keeps the row menu open but
+    // still closes the submenu, so the submenu is expanded again once the closing is over.
+    private void OnRowMenuClosing(FlyoutBase sender, FlyoutBaseClosingEventArgs args)
+    {
+        if (_tintSubmenuToReopen is not { } tint) return;
+        _tintSubmenuToReopen = null;
+        args.Cancel = true;
+        DispatcherQueue.TryEnqueue(() => Expand(tint));
+    }
+
+    private static void Expand(MenuFlyoutSubItem submenu)
+    {
+        if (FrameworkElementAutomationPeer.CreatePeerForElement(submenu)?.GetPattern(PatternInterface.ExpandCollapse)
+            is IExpandCollapseProvider expandable)
+            expandable.Expand();
     }
 
     /// <summary>List convention: context invocation inside the multi-selection keeps it; outside
@@ -756,14 +780,29 @@ public sealed partial class SidebarView : UserControl
     }
 
     /// <summary>The Tint submenu (upstream WorkspaceSidebar+TintMenu.swift). Each color shows a swatch in
-    /// the color the sidebar draws it; each part the row kind has is a checkbox.</summary>
+    /// the color the sidebar draws it; each part the row kind has is a checkbox. A choice leaves the submenu
+    /// open (Windows-only) and updates its checks.</summary>
     private MenuFlyoutSubItem TintMenu(IReadOnlyList<SidebarTint?> current, TintParts parts, Action<SidebarTintChoice> apply)
     {
         var tint = new MenuFlyoutSubItem { Text = "Tint" };
-        foreach (var entry in SidebarTintMenu.Colors(current))
+        var state = new SidebarTintMenuState(current, parts);
+        var colorItems = new List<ToggleMenuFlyoutItem>();
+        var placementItems = new List<ToggleMenuFlyoutItem>();
+
+        void Choose(SidebarTintChoice choice)
         {
-            var item = TintItem(entry, apply);
-            if (entry.Choice.Color is { } color)
+            apply(choice);
+            state.Apply(choice);
+            ShowEntries(colorItems, state.Colors);
+            ShowEntries(placementItems, state.Placements);
+            _tintSubmenuToReopen = tint;
+        }
+
+        for (var index = 0; index < state.Colors.Count; index++)
+        {
+            var at = index;
+            var item = TintItem(state.Colors[at], () => Choose(state.Colors[at].Choice));
+            if (state.Colors[at].Choice.Color is { } color)
             {
                 item.Icon = new FontIcon
                 {
@@ -772,20 +811,40 @@ public sealed partial class SidebarView : UserControl
                     Foreground = SidebarRowViewModel.BrushFrom(_sidebarInks.For(color)),
                 };
             }
+            colorItems.Add(item);
             tint.Items.Add(item);
         }
         tint.Items.Add(new MenuFlyoutSeparator());
         tint.Items.Add(new MenuFlyoutItem { Text = "Show On", IsEnabled = false });
-        foreach (var entry in SidebarTintMenu.Placements(current, parts))
-            tint.Items.Add(TintItem(entry, apply));
+        for (var index = 0; index < state.Placements.Count; index++)
+        {
+            var at = index;
+            var item = TintItem(state.Placements[at], () => Choose(state.Placements[at].Choice));
+            placementItems.Add(item);
+            tint.Items.Add(item);
+        }
         return tint;
     }
 
-    private static ToggleMenuFlyoutItem TintItem(SidebarTintMenuEntry entry, Action<SidebarTintChoice> apply)
+    private static ToggleMenuFlyoutItem TintItem(SidebarTintMenuEntry entry, Action choose)
     {
-        var item = new ToggleMenuFlyoutItem { Text = entry.Title, IsChecked = entry.IsChecked, IsEnabled = entry.IsEnabled };
-        item.Click += (_, _) => apply(entry.Choice);
+        var item = new ToggleMenuFlyoutItem { Text = entry.Title };
+        ShowEntry(item, entry);
+        item.Click += (_, _) => choose();
         return item;
+    }
+
+    private static void ShowEntries(IReadOnlyList<ToggleMenuFlyoutItem> items, IReadOnlyList<SidebarTintMenuEntry> entries)
+    {
+        for (var index = 0; index < items.Count; index++)
+            ShowEntry(items[index], entries[index]);
+    }
+
+    // the item toggles its own check on a click; the entry, worked out from the new tints, decides it
+    private static void ShowEntry(ToggleMenuFlyoutItem item, SidebarTintMenuEntry entry)
+    {
+        item.IsChecked = entry.IsChecked;
+        item.IsEnabled = entry.IsEnabled;
     }
 
     private static MenuFlyoutItem Item(string text, Action action)

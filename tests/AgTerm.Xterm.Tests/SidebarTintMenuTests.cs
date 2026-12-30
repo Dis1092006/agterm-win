@@ -87,4 +87,42 @@ public sealed class SidebarTintMenuTests
         Assert.Null(SidebarTintChoice.Show(TintParts.Name, false).AppliedTo(current));
         Assert.Null(SidebarTintChoice.Show(TintParts.Icon, true).AppliedTo(null));
     }
+
+    // Windows-only: the Tint submenu stays open after a choice, so its checks follow each choice.
+    [Fact]
+    public void An_open_menu_checks_the_color_just_chosen_and_enables_show_on()
+    {
+        var menu = new SidebarTintMenuState([null, null], SidebarTint.SessionParts);
+
+        menu.Apply(Entry(menu.Colors, "Green").Choice);
+
+        Assert.Equal(["Green"], menu.Colors.Where(e => e.IsChecked).Select(e => e.Title));
+        Assert.All(menu.Placements, e => Assert.True(e.IsEnabled));
+        Assert.Equal(["Icon"], menu.Placements.Where(e => e.IsChecked).Select(e => e.Title));
+    }
+
+    [Fact]
+    public void A_second_click_on_a_part_in_an_open_menu_undoes_the_first()
+    {
+        var menu = new SidebarTintMenuState([new SidebarTint(TintColor.Red)], SidebarTint.SessionParts);
+
+        menu.Apply(Entry(menu.Placements, "Name").Choice);
+        Assert.True(Entry(menu.Placements, "Name").IsChecked);
+        Assert.False(Entry(menu.Placements, "Name").Choice.Shown);
+
+        menu.Apply(Entry(menu.Placements, "Name").Choice);
+        Assert.False(Entry(menu.Placements, "Name").IsChecked);
+        Assert.True(Entry(menu.Placements, "Name").Choice.Shown);
+    }
+
+    [Fact]
+    public void Hiding_the_last_part_in_an_open_menu_untints_the_rows()
+    {
+        var menu = new SidebarTintMenuState([new SidebarTint(TintColor.Red)], SidebarTint.SessionParts);
+
+        menu.Apply(Entry(menu.Placements, "Icon").Choice);
+
+        Assert.True(Entry(menu.Colors, "None").IsChecked);
+        Assert.All(menu.Placements, e => Assert.False(e.IsEnabled));
+    }
 }
