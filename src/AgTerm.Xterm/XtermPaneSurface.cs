@@ -68,6 +68,7 @@ public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurfa
     private readonly Lock _shutdownGate = new();
     private readonly TaskCompletionSource _shutdownStarted = new(
         TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _pendingScrollbackCaptures;
     private int _stopOutputStarted;
     private int _promotedToPrimaryPane;
     private Task? _shutdownCoreTask;
@@ -208,6 +209,7 @@ public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurfa
     public async Task<string?> CaptureScrollbackAsync()
     {
         if (IsOutputStopped) return null;
+        Interlocked.Increment(ref _pendingScrollbackCaptures);
         try
         {
             return await Pane.RunOnUiAsync<string?>(async () => await Pane.Terminal.SerializeForRestoreAsync())
@@ -216,6 +218,10 @@ public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurfa
         catch (Exception)
         {
             return null;
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _pendingScrollbackCaptures);
         }
     }
 
@@ -365,11 +371,17 @@ public sealed class XtermPaneSurface : IHeadlessSurface, IFontSizeReportingSurfa
 
         try
         {
-            await Pane.RunOnUiAsync<object?>(async () =>
+            var close = Pane.RunOnUiAsync<object?>(async () =>
             {
                 await Pane.Page.ClosePaneAsync(PaneToken!);
                 return null;
-            }).WaitAsync(ShutdownBudget).ConfigureAwait(false);
+            });
+            // the page still owes the scrollback asked for before this, so it will not answer this
+            // either; the pane goes away if the page comes back
+            if (Volatile.Read(ref _pendingScrollbackCaptures) > 0)
+                ObserveFault(close);
+            else
+                await close.WaitAsync(ShutdownBudget).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

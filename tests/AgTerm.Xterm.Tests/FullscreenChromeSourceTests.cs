@@ -19,12 +19,13 @@ public sealed class FullscreenChromeSourceTests
     {
         var code = Source("MainWindow.xaml.cs");
 
-        var present = MethodBody(code, "private void PresentFullscreenChrome(bool isFullscreen)");
-        Assert.Contains("var titleBar = isFullscreen ? Visibility.Collapsed : Visibility.Visible;", present,
-            StringComparison.Ordinal);
-        Assert.Contains("AppTitleBar.Visibility = titleBar;", present, StringComparison.Ordinal);
-        Assert.Contains("TitleBarHairline.Visibility = titleBar;", present, StringComparison.Ordinal);
-        Assert.DoesNotContain("IsPaneOpen", present, StringComparison.Ordinal);
+        Assert.Contains("private void PresentFullscreenChrome(bool isFullscreen) => _titleBarReveal.SetFullscreen(isFullscreen);",
+            code, StringComparison.Ordinal);
+        var show = MethodBody(code, "private void ShowTitleBar(bool visible)");
+        Assert.Contains("var titleBar = visible ? Visibility.Visible : Visibility.Collapsed;", show, StringComparison.Ordinal);
+        Assert.Contains("AppTitleBar.Visibility = titleBar;", show, StringComparison.Ordinal);
+        Assert.Contains("TitleBarHairline.Visibility = titleBar;", show, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsPaneOpen", show, StringComparison.Ordinal);
     }
 
     [Fact]
