@@ -19,7 +19,8 @@ public class SnapshotTests
 
     private static SessionSnapshot FullSessionSnapshot() => new()
     {
-        Id = SessionId, CustomName = "api", Cwd = "/home/u/proj", IsSplit = true, SplitAxis = SplitAxis.TopBottom, FontSize = 14.0,
+        Id = SessionId, CustomName = "api", Cwd = "/home/u/proj", IsSplit = true, HasSplit = true, SplitAxis = SplitAxis.TopBottom, FontSize = 14.0,
+        PaneIdentity = Guid.Parse("00000000-0000-0000-0000-0000000000AB"), SplitPaneIdentity = Guid.Parse("00000000-0000-0000-0000-0000000000AC"),
         SplitCwd = "/home/u/other", SplitRatio = 0.4, Flagged = true, Context = "PR #517",
         Tint = new SidebarTint(TintColor.Red, TintParts.Name),
         ForegroundCommand = new[] { "ssh", "host" }, SplitForegroundCommand = new[] { "top" },

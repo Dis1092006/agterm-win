@@ -155,7 +155,7 @@ From v0.17.0 the pin already has: arrows in chords (#291), status glyph shapes (
 ## 11. Persistence and settings (breaking)
 
 - `Snapshot`: `focusedWorkspaceID` is replaced by `focusedWorkspaceIDs` and `focusEnabled`. Old `workspaces.json` files have to be migrated on read. Port: done in agterm-win A5.
-- `SessionSnapshot`, new fields: `paneIdentity`, `splitPaneIdentity`, `hasSplit`, `splitAxis`, `context`, `splitInitialCommand`, `splitCommandWait`, `paneBackgrounds`. Port: `context`, `splitAxis`, `splitInitialCommand`, `splitCommandWait` and `paneBackgrounds` are done; `paneIdentity`, `splitPaneIdentity` and `hasSplit` are not.
+- `SessionSnapshot`, new fields: `paneIdentity`, `splitPaneIdentity`, `hasSplit`, `splitAxis`, `context`, `splitInitialCommand`, `splitCommandWait`, `paneBackgrounds`. Port: done.
 - An unknown value of an optional field in `workspaces.json` becomes nil instead of failing the whole snapshot #363. Port: done with focus as a set of workspaces (PLATFORM-NOTES).
 - `AppSettings`, new fields: `cursorBlink`, `cursorStyle`, `flaggedViewLayout`, `htmlOverlayZoom`, `interfaceFontSize`, `linkOpenMode`, `newSessionPlacement`, `quickTerminalSizePercent`, `restoreMode`, `shownInterfaceElements`, `statusReset`, `welcomeShown`, `workspaceRowClickExpands`. Port: done, except `restoreMode`.
 

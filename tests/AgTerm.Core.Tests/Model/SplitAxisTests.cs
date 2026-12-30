@@ -148,14 +148,17 @@ public class SplitAxisTests
     }
 
     [Fact]
-    public void ASnapshotCarriesTheAxisOfAShownSplitOnly()
+    public void ASnapshotCarriesTheAxisWhileASplitExists()
     {
         Assert.Null(_session.ToSnapshot().SplitAxis);
 
         _store.ToggleSplit(_session.Id, SplitAxis.TopBottom);
         Assert.Equal(SplitAxis.TopBottom, _session.ToSnapshot().SplitAxis);
 
-        _store.ToggleSplit(_session.Id); // hidden: the axis is not persisted
+        _store.ToggleSplit(_session.Id);
+        Assert.Equal(SplitAxis.TopBottom, _session.ToSnapshot().SplitAxis);
+
+        _store.CloseSplit(_session.Id);
         Assert.Null(_session.ToSnapshot().SplitAxis);
     }
 
@@ -179,7 +182,7 @@ public class SplitAxisTests
     }
 
     [Fact]
-    public void AnAxisWithoutAShownSplitIsDroppedOnRestore()
+    public void AnAxisWithoutASplitIsDroppedOnRestore()
     {
         var restored = _store.SessionFrom(new SessionSnapshot
         {

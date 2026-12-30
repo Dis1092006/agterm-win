@@ -319,7 +319,7 @@ public class AppStoreSwapPanesTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void TheSplitCommandTwinIsRestoredOnlyForAShownSplit(bool shown)
+    public void TheSplitCommandTwinIsRestoredOnlyForASplit(bool shown)
     {
         var snapshot = new SessionSnapshot
         {
