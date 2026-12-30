@@ -2870,6 +2870,7 @@ public sealed partial class MainWindow : Window
                 WindowPaletteActions.SelectSession(store, sessionId);
         });
         await PresentPaletteAsync(host, snapshot, workspaceId, CancellationToken.None);
+        CloseWorkspacePalettesWithoutWorkspace();
     }
 
     private sealed record WorkspaceIconOpening(string? CurrentIcon);
@@ -2906,6 +2907,7 @@ public sealed partial class MainWindow : Window
                 host.StoreCoordinator.MutateAsync(store => store.ResumeAutoFollow(), CancellationToken.None));
             throw;
         }
+        CloseWorkspacePalettesWithoutWorkspace();
     }
 
     private void OnIconPaletteSelectionChanged(IconPaletteCell? cell)
@@ -4959,6 +4961,13 @@ public sealed partial class MainWindow : Window
             selection.PaneThemes ?? PaneThemeTable.Empty,
             PaneThemeAssigner.UsesGlobalBackground(selection)));
         SendPaneBackgrounds(_paneBackgrounds.Update(selection.PaneBackgrounds ?? PaneBackgroundTable.Empty));
+        CloseWorkspacePalettesWithoutWorkspace();
+    }
+
+    /// <summary>Runs on each selection snapshot and once a workspace palette is open: the snapshot that
+    /// drops the workspace can arrive while the palette opens, before the window records its target.</summary>
+    private void CloseWorkspacePalettesWithoutWorkspace()
+    {
         if (_openPaletteMode == WindowPaletteMode.WorkspaceTheme &&
             _workspaceThemeTarget is { } workspaceId &&
             !_paneThemes.HasWorkspace(workspaceId))

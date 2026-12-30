@@ -96,7 +96,7 @@ public sealed class IconPaletteSourceTests
     {
         var window = Source("MainWindow.xaml.cs");
 
-        var present = MethodBody(window, "private void PresentPaneThemes(");
+        var present = MethodBody(window, "private void CloseWorkspacePalettesWithoutWorkspace()");
         Assert.Contains("IconPaletteOverlay.IsOpen", present, StringComparison.Ordinal);
         Assert.Contains("!_paneThemes.HasWorkspace(iconWorkspaceId)", present, StringComparison.Ordinal);
         Assert.Contains("_paletteTransitions.RunAsync(() => CloseWorkspaceIconPaletteAsync(iconWorkspaceId))", present, StringComparison.Ordinal);
