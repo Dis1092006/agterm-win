@@ -40,6 +40,7 @@ public sealed partial class MainWindow : Window
     private readonly Guid _windowId;
     private readonly Dictionary<string, XtermPaneSurface> _surfaces = new(); // UI-thread confined; keyed by pane token
     private readonly AppWindow _appWindow;
+    private readonly TitleBarTheming _titleBarTheming;
     private readonly FullscreenController _fullscreen;
     private readonly DispatcherTimer _activationClickReleaseTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private bool _activationClickInProgress;
@@ -297,6 +298,8 @@ public sealed partial class MainWindow : Window
         var nativeWindowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(
             WinRT.Interop.WindowNative.GetWindowHandle(this));
         _appWindow = AppWindow.GetFromWindowId(nativeWindowId);
+        _titleBarTheming = new TitleBarTheming(ApplyTitleBarTheme,
+            retry => DispatcherDelay.RunLater(DispatcherQueue, () => _closedCompletion.Task.IsCompleted, retry));
         ApplyChromeColors(initialTheme, _settings);
         ApplyAppIcon();
         _fullscreen = new FullscreenController(ApplyFullscreen, PresentFullscreenChrome);
@@ -4753,7 +4756,12 @@ public sealed partial class MainWindow : Window
         SetChromeBrush("ChromeHairlineBrush", palette.Hairline);
         SetChromeBrush("ChromeGroupDividerBrush", palette.GroupDivider);
         Sidebar.ApplyChrome(palette);
-        _appWindow.TitleBar.PreferredTheme = palette.UseDarkChrome ? TitleBarTheme.Dark : TitleBarTheme.Light;
+        _titleBarTheming.Set(palette.UseDarkChrome);
+    }
+
+    private void ApplyTitleBarTheme(bool dark)
+    {
+        _appWindow.TitleBar.PreferredTheme = dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
         _appWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
         _appWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
     }
