@@ -382,6 +382,9 @@ public sealed class HeadlessCompanionsTests : IDisposable
         Refused(parent, "left pane is not realized; nothing was created");
         _host.RunLocked(() => Model(parent).Surface = new FakeSurface { Foreground = null });
         Refused(parent, "left pane: the pane's foreground program cannot be read; nothing was created");
+        _host.Actions.RestoreDenylist = RestoreDenylist.Parse("tool");
+        _host.RunLocked(() => Model(parent).Surface = Running("tool"));
+        Refused(parent, "left pane: tool is on the restore denylist; nothing was created");
         _host.RunLocked(() => Model(parent).Surface = new FakeSurface());
         Ok(Send(Command.SessionSplit, parent, new ControlArgs { Mode = "on" }));
         Refused(parent, "right pane is not realized; nothing was created");

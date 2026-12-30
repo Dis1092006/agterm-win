@@ -60,6 +60,7 @@ public sealed partial class LiveApplicationHost : IDisposable
     private readonly TimeProvider _treeEventTimeProvider;
     private readonly string _stateDirectory;
     private readonly SoundCatalog _soundCatalog;
+    private readonly RestoreDenylist _restoreDenylist;
     private readonly string _homeDirectory;
     private readonly ILiveWindowController? _windowController;
     private readonly string? _installedExecutablePath;
@@ -92,6 +93,7 @@ public sealed partial class LiveApplicationHost : IDisposable
         _soundCatalog = new SoundCatalog(_stateDirectory);
         Settings = new SettingsCoordinator(new SettingsStore(_stateDirectory), ApplyApplicationSettingsAsync);
         _welcomeDue = FirstRunWelcome.IsDue(Settings.State.Snapshot.Settings.WelcomeShown, hasPriorState) ? 1 : 0;
+        _restoreDenylist = RestoreDenylist.Load(HooksConfigDirectory(Settings.State.Snapshot.Settings));
         _homeDirectory = options.HomeDirectory
             ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         _windowController = options.WindowController;
@@ -805,6 +807,7 @@ public sealed partial class LiveApplicationHost : IDisposable
                     WindowName = window.WindowName,
                     QuickTerminal = Quick,
                     TerminalNotificationLimiter = _terminalNotificationLimiter,
+                    RestoreDenylist = _restoreDenylist,
                 },
                 window,
                 PipeName);

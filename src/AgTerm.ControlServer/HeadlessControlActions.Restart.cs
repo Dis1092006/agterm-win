@@ -34,7 +34,8 @@ public sealed partial class HeadlessControlActions
             string? directory;
             if (options.Command is not { } line)
             {
-                var plan = RestartReplay.Resolve((surface as IForegroundSurface)?.ReadForeground(), Directory.Exists);
+                var plan = RestartReplay.Resolve((surface as IForegroundSurface)?.ReadForeground(), RestoreDenylist,
+                    Directory.Exists);
                 if (plan.Launch is not { } launch) return Err(plan.Refusal!);
                 if ((ShellReplayLine ?? CommandRestore.QuotedLine)(launch.Argv) is not { } quoted)
                     return Err(RestartReplay.Refuse(RestartReplay.UnreplayableReason).Refusal!);

@@ -65,6 +65,9 @@ public sealed record LiveControlHostOptions
     /// <summary>When true, restored foreground/override commands are sent as startup input.</summary>
     public bool RestoreRunningCommand { get; init; }
 
+    /// <summary>The programs a restore does not run again.</summary>
+    public RestoreDenylist RestoreDenylist { get; init; } = RestoreDenylist.Empty;
+
     /// <summary>config.reload count callback forwarded to the headless control actions.</summary>
     public Func<int>? ConfigReload { get; init; }
 
@@ -270,6 +273,7 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
         Host.Actions.StatusReset = _notificationSettings.EffectiveStatusReset;
         Host.Actions.HtmlOverlayNavigator = NavigateHtmlOverlay;
         Host.Actions.ShellReplayLine = argv => ShellReplayLine.For(ShellResolver.Resolve(_options.DefaultShell), argv);
+        Host.Actions.RestoreDenylist = options.RestoreDenylist;
         Host.Actions.CloseGraceUndoEnabled = _notificationSettings.CloseGraceUndoEnabled ?? true;
         _storeCoordinator = new LiveStoreCoordinator(Host, options.IsUiThread, ReconcileSurfacesLocked);
         HtmlPages = new LiveHtmlPageStore(_storeCoordinator, options.Log);
@@ -1833,10 +1837,11 @@ public sealed class LiveControlHost : IDisposable, IAsyncDisposable
         }
     }
 
-    /// <summary>The input that runs a captured program in the new shell; null when this shell would
-    /// change an argument.</summary>
+    /// <summary>The input that runs a captured program in the new shell; null when the program is on
+    /// the denylist or this shell would change an argument.</summary>
     private string? ReplayInput(string[] captured) =>
         CommandRestore.IsReplayable(captured)
+        && _options.RestoreDenylist.EntryFor(captured[0]) is null
         && ShellReplayLine.For(ShellResolver.Resolve(_options.DefaultShell), captured) is { } line
             ? line + "\n" : null;
 

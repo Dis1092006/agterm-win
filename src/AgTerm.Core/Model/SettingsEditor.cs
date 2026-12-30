@@ -173,7 +173,7 @@ public sealed class SettingsEditor
         new("terminalInputSource", "Key Mapping", "Keyboard layout", "Lock in terminals", SettingControl.Layout,
             Hint: "Holds this layout while a terminal has the keyboard. The layout you had returns when you move to another app, a web page or a text field. While it is on, retyping a word in the other layout changes the text but not the layout."),
         new("configDirectory", "Key Mapping", "Configuration files", "Config directory", SettingControl.Directory,
-            Hint: "The directory holding keymap.conf and hooks.conf. Changing it reloads both."),
+            Hint: "The directory holding keymap.conf, hooks.conf and restore-denylist.conf. Changing it reloads the first two; the restore denylist is read when the app starts."),
     ];
 
     /// <summary>The sections of a tab and the rows in each, in display order.</summary>

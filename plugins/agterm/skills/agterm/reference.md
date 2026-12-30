@@ -377,7 +377,8 @@ All are read-only projections of GUI state.
   `session new --command` sets one, so the pane closes when it exits. An argument that holds the target's
   session id or pane id gets the copy's. Every pane is checked before anything is created, and a refused pane
   is named (`left pane: the pane's foreground program cannot be read; nothing was created`): the program, its
-  executable or its working directory cannot be read or is gone, an argument has a control character, the
+  executable or its working directory cannot be read or is gone, the program is listed in
+  `restore-denylist.conf` (see "restore" below), an argument has a control character, the
   command line is over 4096 bytes, the pane has no terminal yet, or a program overlay is shown over it. A page
   companion is refused with `a page companion has no terminal to duplicate`. `--no-select` (only with
   `--companion`) creates it without selecting it. Returns `result.id` and `result.parent`.
@@ -411,7 +412,8 @@ All are read-only projections of GUI state.
   argv as `restart.replayedArgv`. That is the program as it runs now, not the line that started it, so
   environment assignments, redirections and the rest of a pipeline are not reconstructed.
   A replay is refused with nothing changed when a shell holds the pane (the pane's own shell running a
-  builtin or a loop included), when the program cannot be read, when its directory is unavailable or when
+  builtin or a loop included), when the program cannot be read, when it is listed in `restore-denylist.conf`
+  (`ping is on the restore denylist`; see "restore" below), when its directory is unavailable or when
   the new shell would change one of its arguments; pass `--command` then. An empty `--command` is an error,
   never a replay. The pane keeps its place, stable id and `AGTERM_*` environment and starts blank; the line
   is typed into the new shell, so it shows at the first prompt. Works on a hidden split and in a background
@@ -2004,6 +2006,15 @@ When agterm-win quits while settings.json `restoreRunningCommand` is `true`, it 
 in each pane, and the next launch types that command into the pane's new shell. A pane at its prompt restores
 as a plain shell. A command is replayed once; the next quit captures again. A command that the shell would
 change by its quoting rules is not typed.
+
+`restore-denylist.conf` in the config directory (`~\.agterm-win`, or `configDirectory` from settings.json)
+lists the programs that are not run again: one name per line, matched on the program's file name without
+`.exe` and without regard to case; blank lines and lines that start with `#` are ignored. A pane whose captured
+program is listed comes back as a plain shell. `session restart` without `--command` and `session duplicate
+--companion` refuse such a program. A pin (`session restore`) and a `session new --command` session's own
+command do not read the list. It is read at launch, so an edit acts from the next launch on. When the file is
+missing, the app writes one that lists `tmux`, `screen` and `zellij`. A tool that runs in `node.exe` is matched
+by `node`, not by its own name.
 
 `agtermctl restore capture` — do that capture now and persist, so an exit that never reaches a clean quit
 (a killed process, a crash, a hard reset) still restores. Wire: `restore.capture`. App-global (no `--window`),

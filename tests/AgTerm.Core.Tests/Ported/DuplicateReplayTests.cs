@@ -11,7 +11,7 @@ public class DuplicateReplayTests
 
     private static DuplicateReplay.Outcome Plan(PaneForeground? foreground, string[]? files = null,
                                                 string[]? directories = null) =>
-        DuplicateReplay.Resolve(foreground, "left", @"C:\fallback",
+        DuplicateReplay.Resolve(foreground, "left", @"C:\fallback", RestoreDenylist.Parse("tmux"),
             path => (files ?? [Htop]).Contains(path), path => (directories ?? [Work]).Contains(path));
 
     private static PaneForeground Program(string[]? argv, string? image = Htop, string? cwd = Work) =>
@@ -69,6 +69,14 @@ public class DuplicateReplayTests
         Assert.Equal("left pane: the path the foreground program was started from cannot be found; nothing was created",
             Plan(Program(["htop"]), files: []).Refusal);
     }
+
+    [Theory]
+    [InlineData("tmux", Htop)]
+    [InlineData(@"C:\tools\tmux.exe", Htop)]
+    [InlineData("tool", @"C:\tools\tmux.exe")]
+    public void A_program_on_the_denylist_is_refused_by_its_name_and_by_its_image(string program, string image) =>
+        Assert.Equal("left pane: tmux is on the restore denylist; nothing was created",
+            Plan(Program([program], image), files: [@"C:\tools\tmux.exe", Htop]).Refusal);
 
     [Theory]
     [InlineData("a\nb")]

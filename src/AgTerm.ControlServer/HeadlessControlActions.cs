@@ -679,7 +679,7 @@ public sealed partial class HeadlessControlActions : IControlActions
         ResolveSession(target, window, (store, id) => DuplicateAsCompanion(store, id, select));
 
     /// <summary>Plans every pane before it creates anything, so one refused pane leaves the tree as it was.</summary>
-    private static ControlResponse DuplicateAsCompanion(AppStore store, Guid id, bool select)
+    private ControlResponse DuplicateAsCompanion(AppStore store, Guid id, bool select)
     {
         if (store.SessionWithId(id) is not { } source) return Err("no such session");
         if (source.Content != SessionContent.Terminal) return Err("a page companion has no terminal to duplicate");
@@ -712,7 +712,7 @@ public sealed partial class HeadlessControlActions : IControlActions
             if (surface is not IRealizableSurface { IsRealized: true })
                 return new(null, $"{name} pane is not realized; nothing was created");
             return DuplicateReplay.Resolve((surface as IForegroundSurface)?.ReadForeground(), name,
-                source.CwdFor(pane), File.Exists, Directory.Exists);
+                source.CwdFor(pane), RestoreDenylist, File.Exists, Directory.Exists);
         }
     }
 

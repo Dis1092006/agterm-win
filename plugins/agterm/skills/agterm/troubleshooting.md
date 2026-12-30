@@ -21,7 +21,8 @@ You are inside agterm-win (`AGTERM_ENABLED=1`). Use:
   must see go to the failure bar (InfoBar) in the window: "Terminal failed to start", "Config reload
   failed", "Command failed".
 - **Files** — keymap `~\.agterm-win\keymap.conf` (`<configDirectory>\keymap.conf` when `settings.json`
-  sets `configDirectory`); settings `~\.agterm-win\settings.json`; window state
+  sets `configDirectory`); programs that a restore does not run again `restore-denylist.conf`, next to
+  `keymap.conf`; settings `~\.agterm-win\settings.json`; window state
   `~\.agterm-win\windows\<window id>.json`; socket path in `$AGTERM_SOCKET`.
 
 ### "Custom action does nothing"
