@@ -171,7 +171,7 @@ public sealed partial class MainWindow : Window
         _settingsStore = new SettingsStore();
         _settings = _applicationHost.Settings.State.Snapshot.Settings;
         _systemDark = IsSystemAppearanceDark();
-        var initialTheme = LiveThemeSettings.Resolve(_settings, _themeCatalog, _systemDark);
+        var initialTheme = LiveThemeSettings.Resolve(Shown(_settings), _themeCatalog, _systemDark);
         _rendererSettings = initialTheme.RendererSettings;
         _paneThemes = new PaneThemeAssigner(_themeCatalog.Resolve);
 
@@ -3795,7 +3795,7 @@ public sealed partial class MainWindow : Window
         {
             var preservePaneFontSizes = kind is SettingsApplyKind.Startup or SettingsApplyKind.Theme or SettingsApplyKind.Command;
             var presentation = LiveThemeSettings.Resolve(
-                settings, _themeCatalog, _systemDark, preservePaneFontSizes);
+                Shown(settings), _themeCatalog, _systemDark, preservePaneFontSizes);
 
             if (_host is { } host)
             {
@@ -3894,11 +3894,28 @@ public sealed partial class MainWindow : Window
 
             _systemDark = systemDark;
             var presentation = LiveThemeSettings.Resolve(
-                _settings,
+                Shown(_settings),
                 _themeCatalog,
                 _systemDark,
                 preservePaneFontSizes: true);
             await ApplyThemePresentationAsync(_settings, presentation);
+        }
+        finally
+        {
+            _themeApplyGate.Release();
+        }
+    }
+
+    private AppSettings Shown(AppSettings settings) =>
+        settings.ForTransparencyEffects(_uiSettings.AdvancedEffectsEnabled);
+
+    private async Task ApplyTransparencyEffectsAsync()
+    {
+        await _themeApplyGate.WaitAsync();
+        try
+        {
+            await ApplyThemePresentationAsync(_settings, LiveThemeSettings.Resolve(
+                Shown(_settings), _themeCatalog, _systemDark, preservePaneFontSizes: true));
         }
         finally
         {
@@ -4562,7 +4579,7 @@ public sealed partial class MainWindow : Window
                 return;
             await ShowThemePresentationAsync(
                 _settings,
-                LiveThemeSettings.Preview(_settings, _themeCatalog, themeName));
+                LiveThemeSettings.Preview(Shown(_settings), _themeCatalog, themeName));
         }
         finally
         {
@@ -4577,7 +4594,7 @@ public sealed partial class MainWindow : Window
         {
             await ShowThemePresentationAsync(
                 _settings,
-                LiveThemeSettings.Resolve(_settings, _themeCatalog, _systemDark, preservePaneFontSizes: true));
+                LiveThemeSettings.Resolve(Shown(_settings), _themeCatalog, _systemDark, preservePaneFontSizes: true));
         }
         finally
         {
@@ -4685,8 +4702,11 @@ public sealed partial class MainWindow : Window
     {
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (!_closedCompletion.Task.IsCompleted)
-                ApplyOverlayPanelBackground(_settings);
+            if (_closedCompletion.Task.IsCompleted)
+                return;
+            // the panels change at once, the window after the page has the new colors
+            ApplyOverlayPanelBackground(_settings);
+            ObserveTaskFault(ApplyTransparencyEffectsAsync(), "Transparency effects apply failed");
         });
     }
 
