@@ -16,8 +16,8 @@ public sealed class PersistentBrowserProfileLiveTests(WebView2Fixture webView) :
     private static HtmlOverlay Page(bool persistent) =>
         new(new HtmlSource.Url(new Uri("https://example.com/"))) { Persistent = persistent };
 
-    // The page titles itself with the cookie it found, then sets one. The view closes before the
-    // next visit: while a profile has a view open, even an InPrivate one keeps its cookies.
+    // The page's title is the cookie its request carried, and the response sets one. The view closes
+    // before the next visit: while a profile has a view open, even an InPrivate one keeps its cookies.
     private async Task<string> VisitAsync(HtmlPageProfile profile)
     {
         var control = await webView.CreateWebViewAsync(profile);
@@ -73,9 +73,10 @@ public sealed class PersistentBrowserProfileLiveTests(WebView2Fixture webView) :
 
     private sealed class CookieServer : IDisposable
     {
-        private const string Body =
-            "<script>document.title = document.cookie || 'none';" +
-            "document.cookie = 'login=1; max-age=3600; path=/'</script>";
+        // In the header, not from script: WebView2 stores a script-set cookie later, and the view
+        // can close first and lose it. The title is the cookie the request brought, because the
+        // page's own document.cookie already has the one this response sets.
+        private const string SetCookie = "Set-Cookie: login=1; Max-Age=3600; Path=/\r\n";
         private readonly System.Net.Sockets.TcpListener _listener = new(System.Net.IPAddress.Loopback, 0);
 
         public CookieServer()
@@ -104,11 +105,22 @@ public sealed class PersistentBrowserProfileLiveTests(WebView2Fixture webView) :
         {
             using var _ = client;
             var stream = client.GetStream();
-            var reader = new StreamReader(stream);
-            while (!string.IsNullOrEmpty(await reader.ReadLineAsync())) { }
-            var reply = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\n" +
-                        $"Content-Length: {Body.Length}\r\nConnection: close\r\n\r\n{Body}";
+            var body = $"<title>{await ReadRequestCookieAsync(new StreamReader(stream)) ?? "none"}</title>";
+            var reply = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\n" + SetCookie +
+                        $"Content-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}";
             await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(reply));
+        }
+
+        private static async Task<string?> ReadRequestCookieAsync(StreamReader request)
+        {
+            const string header = "Cookie: ";
+            string? cookie = null;
+            for (var line = await request.ReadLineAsync(); !string.IsNullOrEmpty(line); line = await request.ReadLineAsync())
+            {
+                if (line.StartsWith(header, StringComparison.OrdinalIgnoreCase))
+                    cookie = line[header.Length..];
+            }
+            return cookie;
         }
 
         public void Dispose() => _listener.Stop();
