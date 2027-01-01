@@ -92,6 +92,9 @@ let repeatTimeoutMs = 500;
 let heldRepeatKey = null;
 // the keys whose press a leader, a sequence or a custom chord took, until their release
 const consumedKeys = new Set();
+// the keys whose fresh press a built-in chord or the session switcher took, until their release. Unlike
+// consumedKeys, their repeats still reach the handler, because a held chord steps again (upstream #1343)
+const chordKeys = new Set();
 const container = document.getElementById("panes");
 const searchBarEl = document.getElementById("search-bar");
 const searchInputEl = document.getElementById("search-input");
@@ -3201,6 +3204,12 @@ function armCustomLeader(chords) {
 
 const keyId = (ev) => ev.code || ev.key;
 
+// Only a fresh press: the program saw the press of a key held before the modifier went down, so it gets
+// that key's release.
+function takeChordKey(ev) {
+  if (!ev.repeat) chordKeys.add(keyId(ev));
+}
+
 // Escape drops a half-typed leader and goes no further.
 function abandonLeader(ev) {
   if (ev.key !== "Escape" || armedCustomChords.length === 0) return false;
@@ -3241,6 +3250,7 @@ document.addEventListener(
     }
     // a release can happen outside the page, so a fresh press starts anew
     consumedKeys.delete(keyId(ev));
+    if (!ev.repeat) chordKeys.delete(keyId(ev));
     if (repeatPrefix !== null && !liveTail && !MODIFIER_KEYS.has(ev.key)) resetCustomLeader();
   },
   true,
@@ -4084,7 +4094,8 @@ function openPane(paneId, opts) {
   term.attachCustomKeyEventHandler((ev) => {
     if (ev.type === "keyup") {
       // the action can have moved the focus here from the pane that took the press
-      if (consumedKeys.delete(keyId(ev))) pane.rewrittenKeys.set(ev.code, "");
+      const tookPress = consumedKeys.delete(keyId(ev));
+      if (chordKeys.delete(keyId(ev)) || tookPress) pane.rewrittenKeys.set(ev.code, "");
       return releaseRewrittenKey(ev);
     }
     if (ev.type !== "keydown") return true;
@@ -4092,6 +4103,7 @@ function openPane(paneId, opts) {
     // a new press replaces any release left over from an earlier press of the same key
     pane.rewrittenKeys.delete(ev.code);
     if (routeSwitcherKey(paneId, ev)) {
+      takeChordKey(ev);
       if (ev.preventDefault) ev.preventDefault();
       return false;
     }
@@ -4142,6 +4154,7 @@ function openPane(paneId, opts) {
           key,
         });
       }
+      takeChordKey(ev);
       handled = true;
     } else if (!handled && !customFirst) {
       handled = processCustomChord(ev, paneId, chord);
@@ -4149,6 +4162,11 @@ function openPane(paneId, opts) {
     // the program never saw the press, so it must not see the release; after a layout step a release
     // record would also end the series in the journal
     if (handled && ev.code) pane.rewrittenKeys.set(ev.code, "");
+    // a held key goes on repeating after its modifier is up, in whichever pane the chord moved to
+    if (!handled && ev.repeat && chordKeys.has(keyId(ev))) {
+      if (ev.preventDefault) ev.preventDefault();
+      return false;
+    }
     if (!handled) handled = routeClipboardChord(ev);
     if (!handled && rewriteModifiedEnter(ev)) {
       forwardUserKeystroke(ev);
