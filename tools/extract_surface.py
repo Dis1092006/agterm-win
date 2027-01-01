@@ -37,6 +37,9 @@ from pathlib import Path
 
 CORE = Path("agtermCore/Sources/agtermCore")
 
+# Upstream renamed BuiltinAction to Action in 606378c5 and put palette-only commands into it
+ACTION_ENUM = r"enum (?:BuiltinAction|Action)\s*:"
+
 
 class ExtractError(RuntimeError):
     pass
@@ -93,16 +96,22 @@ class GitRevision:
 
 
 def find_type(source, decl_regex: str) -> str:
-    """The body of a type declared anywhere in agtermCore. Upstream moves types between files
-    (the tree nodes left ControlProtocol.swift for ControlProjection.swift), so the file is not
-    fixed; a declaration found in two files is an error rather than a guess."""
-    hits = [(rel, text) for rel in source.swift_files()
-            if re.search(decl_regex, text := source.read(rel))]
+    return type_body(find_declaring_text(source, decl_regex), decl_regex)
+
+
+def find_declaring_text(source, decl_regex: str) -> str:
+    """The source from the declaration of a top-level type to the end of its file. Upstream moves
+    types between files (the tree nodes left ControlProtocol.swift for ControlProjection.swift), so
+    the file is not fixed; a declaration found in two files is an error rather than a guess. Nested
+    types are indented and reuse top-level names (LogTail.Snapshot), so they do not count."""
+    top_level = re.compile(rf"^public {decl_regex}", re.MULTILINE)
+    hits = [(rel, text[match.start():]) for rel in source.swift_files()
+            if (match := top_level.search(text := source.read(rel)))]
     if not hits:
         raise ExtractError(f"type not found: /{decl_regex}/")
     if len(hits) > 1:
         raise ExtractError(f"type declared in several files: /{decl_regex}/ in {[rel for rel, _ in hits]}")
-    return type_body(hits[0][1], decl_regex)
+    return hits[0][1]
 
 
 def type_body(text: str, decl_regex: str) -> str:
@@ -126,9 +135,9 @@ def type_body(text: str, decl_regex: str) -> str:
 
 def enum_cases(body: str) -> list[dict]:
     """Enum *declaration* cases (skips `case .x:` switch arms, which start with a dot).
-    Handles comma-separated cases on one line and optional `= "raw"` values."""
+    Handles comma-separated cases, wrapped after a comma or not, and optional `= "raw"` values."""
     out: list[dict] = []
-    for line in body.splitlines():
+    for line in re.sub(r",[ \t]*\n\s*", ", ", body).splitlines():
         s = line.strip()
         if not s.startswith("case "):
             continue
@@ -161,6 +170,18 @@ def public_vars(body: str) -> list[dict]:
     return out
 
 
+def bindable_actions(text: str) -> list[dict]:
+    """The actions keymap.conf accepts. Before `isBindable` existed, every action was one."""
+    actions = enum_cases(type_body(text, ACTION_ENUM))
+    if "var isBindable" not in text:
+        return actions
+    unbindable_arms = re.findall(r"case\s+([^:]+):\s*false\b", type_body(text, r"var isBindable\s*:"))
+    if not unbindable_arms:
+        raise ExtractError("no unbindable actions found in isBindable")
+    unbindable = {name for arm in unbindable_arms for name in re.findall(r"\.(\w+)", arm)}
+    return [a for a in actions if a["swift"] not in unbindable]
+
+
 def default_chords(text: str) -> dict[str, str | None]:
     """Map BuiltinAction raw name -> chord string like 'command+option+n', or None.
 
@@ -171,7 +192,7 @@ def default_chords(text: str) -> dict[str, str | None]:
 
 def _default_chords_impl(text: str) -> dict[str, str | None]:
     # swift case name -> raw wire name, from the enum declaration
-    body = type_body(text, r"enum BuiltinAction\s*:")
+    body = type_body(text, ACTION_ENUM)
     swift_to_raw = {c["swift"]: c["wire"] for c in enum_cases(body)}
 
     # isolate the defaultChord computed property's switch
@@ -203,15 +224,15 @@ def tokens(text: str) -> list[str]:
 
 
 def extract(source) -> dict:
-    builtin = source.read(f"{CORE.as_posix()}/BuiltinAction.swift")
+    action_text = find_declaring_text(source, ACTION_ENUM)
     custom = source.read(f"{CORE.as_posix()}/CustomCommand.swift")
 
     def fields(decl_regex: str) -> list[dict]:
         return public_vars(find_type(source, decl_regex))
 
     commands = enum_cases(find_type(source, r"enum Command\s*:"))
-    actions = enum_cases(type_body(builtin, r"enum BuiltinAction\s*:"))
-    chords = default_chords(builtin)
+    actions = bindable_actions(action_text)
+    chords = default_chords(action_text)
 
     surface = {
         "agtermRevision": source.revision(),
