@@ -95,7 +95,7 @@ public sealed class PersistenceStore
     public Snapshot LoadForUpdate()
     {
         var snapshot = Read(out var failed);
-        if (failed) _mustSetAside = !TrySetAside();
+        if (failed) _mustSetAside = TrySetAside() != SetAsideResult.Moved;
         return snapshot ?? Empty();
     }
 
@@ -123,8 +123,9 @@ public sealed class PersistenceStore
     }
 
     /// <summary>Renames the file to <c>{name}.unreadable-{local time}</c>, adding a counter when that name is
-    /// taken. True when it moved or is gone; false on any other error, which may leave it in place.</summary>
-    private bool TrySetAside()
+    /// taken. SourceNotFound does not prove the file is gone: File.Move checks existence first, and that check is
+    /// false for a file Windows cannot query.</summary>
+    private SetAsideResult TrySetAside()
     {
         var stem = $"{FilePath}.unreadable-{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}";
         var target = stem;
@@ -132,15 +133,15 @@ public sealed class PersistenceStore
         try
         {
             AtomicFile.Move(FilePath, target, HeldTimeout);
-            return true;
+            return SetAsideResult.Moved;
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
-            return true;
+            return SetAsideResult.SourceNotFound;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return SetAsideResult.Failed;
         }
     }
 
@@ -152,16 +153,34 @@ public sealed class PersistenceStore
     /// </summary>
     public void Save(Snapshot snapshot)
     {
-        if (_mustSetAside)
-        {
-            if (!TrySetAside()) throw new IOException($"{FilePath} did not load and could not be set aside");
-            _mustSetAside = false;
-        }
+        var aside = _mustSetAside ? TrySetAside() : SetAsideResult.Moved;
+        if (aside == SetAsideResult.Failed) throw new IOException($"{FilePath} did not load and could not be set aside");
         Directory.CreateDirectory(_directory);
         var temp = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         File.WriteAllText(temp, ControlJson.Serialize(snapshot));
-        AtomicFile.Replace(temp, FilePath);
+        if (aside == SetAsideResult.SourceNotFound)
+            PlaceNew(temp);
+        else
+            AtomicFile.Replace(temp, FilePath);
+        _mustSetAside = false;
     }
+
+    /// <summary>Renames the temp file to a path that must still be empty, so a file that was only out of reach
+    /// and is back is not replaced.</summary>
+    private void PlaceNew(string temp)
+    {
+        try
+        {
+            AtomicFile.Move(temp, FilePath, TimeSpan.Zero);
+        }
+        catch
+        {
+            File.Delete(temp);
+            throw;
+        }
+    }
+
+    private enum SetAsideResult { Moved, SourceNotFound, Failed }
 
     private static Snapshot Empty() => new() { Workspaces = Array.Empty<WorkspaceSnapshot>() };
 }

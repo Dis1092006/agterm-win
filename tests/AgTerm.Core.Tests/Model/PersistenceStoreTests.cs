@@ -219,4 +219,36 @@ public class PersistenceStoreTests : IDisposable
         held.Dispose();
         Assert.Equal(original, File.ReadAllBytes(StateFile));
     }
+
+    // a directory at the path fails the read, and File.Move's own existence check calls the source missing,
+    // the way a file on a share that dropped looks
+    [Fact]
+    public void AFileThatReturnsAfterANotFoundMoveIsSetAsideBeforeTheNextSave()
+    {
+        Directory.CreateDirectory(StateFile);
+        var store = QuickStore();
+        store.LoadForUpdate();
+        Directory.Delete(StateFile);
+        NewStore().Save(OneWorkspace());
+        var original = File.ReadAllBytes(StateFile);
+
+        store.Save(new Snapshot { Workspaces = [] });
+
+        Assert.Equal(original, File.ReadAllBytes(Assert.Single(SetAside())));
+    }
+
+    [Fact]
+    public void AFileThatStaysGoneAfterANotFoundMoveIsSavedAnew()
+    {
+        Directory.CreateDirectory(StateFile);
+        var store = QuickStore();
+        store.LoadForUpdate();
+        Directory.Delete(StateFile);
+
+        store.Save(OneWorkspace());
+        store.Save(OneWorkspace());
+
+        Assert.Single(NewStore().Load().Workspaces);
+        Assert.Empty(SetAside());
+    }
 }
