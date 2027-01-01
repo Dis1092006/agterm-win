@@ -85,7 +85,6 @@ public static class ControlResolve
         };
     }
 
-    /// <summary>The canonical not-found control error for a target resolution miss.</summary>
     /// <summary>A whole hyphenated UUID and nothing else: no prefix, no "active", no padding.</summary>
     public static bool TryParseFullId(string? text, out Guid id)
     {
@@ -93,6 +92,7 @@ public static class ControlResolve
         return text is { Length: 36 } && Guid.TryParseExact(text, "D", out id);
     }
 
+    /// <summary>The canonical not-found control error for a target resolution miss.</summary>
     public static string NotFoundMessage(string noun, string target) => $"no such {noun}: {target}";
 
     /// <summary>The canonical ambiguous-prefix control error, listing matching ids by their first
