@@ -51,7 +51,7 @@ public sealed partial class AppStore
                 }
                 else
                 {
-                    var insertWorkspaceAt = Math.Max(0, Math.Min(recent.WorkspaceIndex, Workspaces.Count));
+                    var insertWorkspaceAt = Math.Max(0, Math.Min(recent.WorkspaceIndex, NamedEndIndex));
                     Workspaces.Insert(insertWorkspaceAt,
                         RebuiltWorkspaceShell(recent.WorkspaceId, recent.WorkspaceName));
                     index = insertWorkspaceAt;
@@ -89,8 +89,8 @@ public sealed partial class AppStore
                 workspace.Sessions.RemoveAll(s => taken.Contains(s.Id));
                 RegroupCompanions(workspace);
                 // Persistent Open Recent appends like most editors' recent-project flow: reopening
-                // brings the workspace back without reshuffling current workspaces.
-                Workspaces.Add(workspace);
+                // brings the workspace back without reshuffling current workspaces, before the root.
+                Workspaces.Insert(NamedEndIndex, workspace);
                 foreach (var session in workspace.Sessions) EmitSessionCreated(session, workspace.Id);
                 AppendFlaggedArrivals();
                 if (workspace.Sessions.Count == 0) ScheduleTreeChanged();

@@ -1,3 +1,5 @@
+using AgTerm.Core.Protocol;
+
 namespace AgTerm.Core.Model;
 
 /// <summary>
@@ -6,22 +8,31 @@ namespace AgTerm.Core.Model;
 /// </summary>
 public sealed class Workspace
 {
-    public Workspace(Guid id, string name, List<Session>? sessions = null, bool isExpanded = true)
+    public Workspace(Guid id, string name, List<Session>? sessions = null, bool isExpanded = true, bool isRoot = false)
     {
         Id = id;
         Name = name;
         Sessions = sessions ?? new List<Session>();
         IsExpanded = isExpanded;
+        IsRoot = isRoot;
     }
 
-    public Workspace(string name, List<Session>? sessions = null, bool isExpanded = true)
-        : this(Guid.NewGuid(), name, sessions, isExpanded)
+    public Workspace(string name, List<Session>? sessions = null, bool isExpanded = true, bool isRoot = false)
+        : this(Guid.NewGuid(), name, sessions, isExpanded, isRoot)
     {
     }
 
     public Guid Id { get; }
 
     public string Name { get; set; }
+
+    /// <summary>Whether this is the window's implicit container of top-level sessions rather than a
+    /// named workspace. It has an empty name and refuses every workspace-only operation.</summary>
+    public bool IsRoot { get; }
+
+    /// <summary>The name a user reads for this container: ControlWorkspaceNode.RootLabel for the root,
+    /// else Name.</summary>
+    public string Label => IsRoot ? ControlWorkspaceNode.RootLabel : Name;
 
     public List<Session> Sessions { get; }
 
@@ -64,6 +75,7 @@ public sealed class Workspace
         Sessions = Sessions.Where(s => s.IsPersistable).Select(s => s.ToSnapshot()).ToArray(),
         Collapsed = IsExpanded ? null : true,
         Tint = Tint,
+        Root = IsRoot ? true : null,
         Theme = ThemeName,
         Icon = IconName,
     };

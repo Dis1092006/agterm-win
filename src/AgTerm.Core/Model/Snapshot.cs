@@ -131,6 +131,12 @@ public sealed record WorkspaceSnapshot
     [JsonConverter(typeof(LossySidebarTintConverter))]
     public SidebarTint? Tint { get; init; }
 
+    /// <summary>Whether this entry is the window's top-level sessions container. Only the root writes
+    /// it (true). LOSSY decode: a non-bool reads as absent, so the entry loads as a named workspace.</summary>
+    [JsonPropertyName("root")]
+    [JsonConverter(typeof(LossyBoolConverter))]
+    public bool? Root { get; init; }
+
     /// <summary>The workspace's own terminal theme (Windows-only). LOSSY decode: a value that is
     /// not a string, or a blank one, reads as null, because a strict failure here would make the
     /// loader discard every workspace over one cosmetic field.</summary>

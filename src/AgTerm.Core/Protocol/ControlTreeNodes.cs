@@ -326,6 +326,12 @@ public sealed record ControlHtmlOverlayNode
 /// <summary>A workspace and its sessions as projected into the tree response.</summary>
 public sealed record ControlWorkspaceNode
 {
+    /// <summary>The root container's label in the CLI tree listing and the sidebar.</summary>
+    public const string RootLabel = "Top-Level Sessions";
+
+    /// <summary>The workspace target that names the root container.</summary>
+    public const string RootTarget = "root";
+
     [JsonPropertyName("id")]
     public required string Id { get; init; }
 

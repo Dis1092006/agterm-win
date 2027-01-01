@@ -169,7 +169,7 @@ public sealed class SidebarControllerTests : IDisposable
         Assert.True(Latest.SidebarVisible);
         Assert.Equal(SidebarMode.Tree, Latest.Mode);
         Assert.Single(Latest.Workspaces);
-        Assert.False(Latest.CanRemoveWorkspace);
+        Assert.True(Latest.CanRemoveWorkspace);
     }
 
     [Fact]

@@ -1542,13 +1542,13 @@ public class AppStoreTests
     }
 
     [Fact]
-    public void RemoveWorkspaceKeepsAtLeastOne()
+    public void RemoveWorkspaceDeletesTheLastNamedWorkspace()
     {
         var store = MakeStore();
         var only = store.AddWorkspace("only");
-        Assert.False(store.CanRemoveWorkspace);
+        Assert.True(store.CanRemoveWorkspace);
         store.RemoveWorkspace(only.Id);
-        Assert.Equal(new[] { only.Id }, store.Workspaces.Select(w => w.Id));
+        Assert.Empty(store.Workspaces);
     }
 
     [Fact]

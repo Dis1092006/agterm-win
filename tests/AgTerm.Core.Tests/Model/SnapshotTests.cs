@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AgTerm.Core.Model;
 using AgTerm.Core.Protocol;
+using AgTerm.Core.Tests.Ported;
 using AgTerm.Core.Tests.TestSupport;
 
 namespace AgTerm.Core.Tests.Model;
@@ -200,6 +201,55 @@ public class SnapshotTests
             ParitySurface.LatestUpstreamPersistence("workspaceSnapshot").Where(wanted.Contains)
                 .Concat(ParitySurface.WindowsOnly("workspaceSnapshot")).ToList(),
             doc.RootElement.EnumerateObject().Select(p => p.Name).ToList());
+    }
+
+    [Fact]
+    public void AnEmptyRootRoundTripsAndIsTheOnlyWorkspaceMarkedRoot()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        store.AddWorkspace("work");
+        store.EnsureRoot();
+        var root = store.RootWorkspace!;
+
+        var snapshot = store.Snapshot();
+
+        Assert.Equal(new bool?[] { null, true }, snapshot.Workspaces.Select(w => w.Root));
+        var restored = AppStoreFixtures.MakeStore();
+        restored.Restore(snapshot);
+        Assert.Equal(root.Id, restored.RootWorkspace?.Id);
+        Assert.Empty(restored.RootWorkspace!.Sessions);
+        Assert.Equal(new[] { "work" }, restored.NamedWorkspaces.Select(w => w.Name));
+    }
+
+    [Fact]
+    public void RootSessionsRoundTripInTheRoot()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        store.AddWorkspace("work");
+        store.EnsureRoot();
+        var root = store.RootWorkspace!;
+        var top = store.AddSession(root.Id, "/top")!;
+        var restored = AppStoreFixtures.MakeStore();
+
+        restored.Restore(store.Snapshot());
+
+        Assert.Equal(new[] { top.Id }, restored.RootWorkspace?.Sessions.Select(s => s.Id));
+    }
+
+    [Fact]
+    public void ALegacyWorkspaceDecodesAsNamedAndEncodesWithoutARootKey()
+    {
+        const string json = "{\"id\":\"00000000-0000-0000-0000-000000000001\",\"name\":\"work\",\"sessions\":[]}";
+        var workspace = ControlJson.Deserialize<WorkspaceSnapshot>(json)!;
+        Assert.Null(workspace.Root);
+        Assert.DoesNotContain("root", ControlJson.Serialize(workspace));
+    }
+
+    [Fact]
+    public void AMalformedRootKeyDecodesAsNamed()
+    {
+        const string json = "{\"id\":\"00000000-0000-0000-0000-000000000001\",\"name\":\"work\",\"sessions\":[],\"root\":\"yes\"}";
+        Assert.Null(ControlJson.Deserialize<WorkspaceSnapshot>(json)!.Root);
     }
 
     [Fact]
