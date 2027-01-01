@@ -36,6 +36,92 @@ public class AppStoreCompanionsTests
     private static Guid[] Ids(Workspace workspace) => [.. workspace.Sessions.Select(s => s.Id)];
 
     [Fact]
+    public void Checked_close_includes_folded_and_page_companions_and_ignores_list_order()
+    {
+        var g = new CompanionGroup();
+        var page = g.Store.AddPageCompanion(g.Parent.Id, Page(), select: false)!;
+        Assert.True(g.Store.SetSessionExpanded(g.Parent.Id, false));
+
+        var result = g.Store.CloseSessionChecked(g.Parent.Id, Expect(page.Id, g.Second.Id, g.First.Id));
+
+        Assert.Null(result.Refusal);
+        Assert.Equal([g.Parent.Id, g.First.Id, g.Second.Id, page.Id], result.Closed);
+        Assert.Equal([g.After.Id], g.Order);
+        Assert.Equal([g.After.Id], g.Store.CloseSessionChecked(g.After.Id, Expect()).Closed);
+        Assert.Empty(g.Order);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Checked_close_refuses_missing_or_replaced_companions(bool replace)
+    {
+        var g = new CompanionGroup();
+        g.Store.CloseSession(g.First.Id);
+        if (replace) Assert.NotNull(g.Store.AddCompanion(g.Parent.Id));
+        var before = g.Order;
+
+        var result = g.Store.CloseSessionChecked(g.Parent.Id, Expect(g.First.Id, g.Second.Id));
+
+        Assert.Equal(CheckedCloseRefusal.CompanionsChanged, result.Refusal);
+        Assert.Empty(result.Closed);
+        Assert.Equal(before, g.Order);
+    }
+
+    [Fact]
+    public void Checked_close_refuses_an_unknown_session()
+    {
+        var g = new CompanionGroup();
+
+        Assert.Equal(CheckedCloseRefusal.MissingSession,
+            g.Store.CloseSessionChecked(Guid.NewGuid(), Expect()).Refusal);
+    }
+
+    [Fact]
+    public void Checked_close_refuses_a_duplicated_companion_id()
+    {
+        var g = new CompanionGroup();
+        g.Work.Sessions.Insert(0, new Session("/tmp", g.First.Id));
+        var before = g.Order;
+
+        var result = g.Store.CloseSessionChecked(g.Parent.Id, Expect(g.First.Id, g.Second.Id));
+
+        Assert.Equal(CheckedCloseRefusal.AmbiguousSession, result.Refusal);
+        Assert.Equal(before, g.Order);
+    }
+
+    [Fact]
+    public void Checked_close_leaves_a_companion_pending_undo_parked()
+    {
+        var g = new CompanionGroup();
+        Assert.True(g.Store.SoftCloseSession(g.First.Id, Grace));
+
+        var result = g.Store.CloseSessionChecked(g.Parent.Id, Expect(g.Second.Id));
+
+        Assert.Equal(CheckedCloseRefusal.ParkedCompanions, result.Refusal);
+        Assert.Equal([g.Parent.Id, g.Second.Id, g.After.Id], g.Order);
+        Assert.Same(g.First, g.Store.PendingCloseSession(g.First.Id));
+        Assert.True(g.Store.UndoPendingClose());
+    }
+
+    [Fact]
+    public void Checked_close_answers_the_recent_closed_entry_of_the_group()
+    {
+        var (store, recentClosed, _) = AppStoreFixtures.MakeStoreWithRecentClosed();
+        var work = store.AddWorkspace("work");
+        var parent = store.AddSession(work.Id, "/parent")!;
+        var companion = store.AddCompanion(parent.Id)!;
+
+        var result = store.CloseSessionChecked(parent.Id, Expect(companion.Id));
+
+        var entry = Assert.Single(recentClosed.Load());
+        Assert.Equal(entry.Id, result.Recent);
+        Assert.Equal(companion.Id, Assert.Single(entry.Session!.Companions!).Id);
+    }
+
+    private static HashSet<Guid> Expect(params Guid[] ids) => [.. ids];
+
+    [Fact]
     public void A_companion_lands_after_the_parents_last_companion()
     {
         var g = new CompanionGroup();

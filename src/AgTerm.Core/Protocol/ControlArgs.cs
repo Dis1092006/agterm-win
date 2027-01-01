@@ -27,6 +27,11 @@ public sealed record ControlArgs
     [JsonPropertyName("undoable")]
     public bool? Undoable { get; init; }
 
+    /// <summary>The companion ids session.close.checked expects; required there, an empty array meaning
+    /// none.</summary>
+    [JsonPropertyName("expectCompanions")]
+    public string[]? ExpectCompanions { get; init; }
+
     /// <summary>Target workspace (id / unique prefix / "active") for session.new and session.move.</summary>
     [JsonPropertyName("workspace")]
     public string? Workspace { get; init; }

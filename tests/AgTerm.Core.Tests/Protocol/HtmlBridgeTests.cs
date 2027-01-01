@@ -81,6 +81,14 @@ public class HtmlBridgeTests
     }
 
     [Fact]
+    public void Checked_close_does_not_default_to_the_pages_session()
+    {
+        var built = Request("""{"cmd":"session.close.checked","args":{"expectCompanions":[]}}""");
+
+        Assert.Null(built.Target);
+    }
+
+    [Fact]
     public void An_explicit_window_gets_no_page_session()
     {
         var rename = Request("""{"cmd":"session.rename","args":{"name":"x","window":"W2"}}""");

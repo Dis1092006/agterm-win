@@ -1254,6 +1254,17 @@ public sealed partial class LiveApplicationHost : IDisposable
             if (request.Args?.Sound is { Length: > 0 } sound && _soundCatalog.Resolve(sound) is null)
                 return new ControlResponse { Ok = false, Error = _soundCatalog.UnknownSoundError(sound) };
         }
+        // refused before a window is picked, so a missing or partial --window is not answered as a routing
+        // error; the canonical id is what a "no such window" answer then echoes
+        if (request.Cmd == Command.SessionCloseChecked)
+        {
+            var (checkedClose, rejection) = ControlDispatcher.ParseCheckedClose(request);
+            if (checkedClose is null) return rejection;
+            request = request with
+            {
+                Args = request.Args! with { Window = checkedClose.Window.ToString("D").ToUpperInvariant() },
+            };
+        }
         // app-global, and run outside every window lock: the clearer waits on the UI thread
         if (request.Cmd == Command.BrowserClear)
             return await ClearBrowserAsync(request).ConfigureAwait(false);

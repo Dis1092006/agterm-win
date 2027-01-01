@@ -28,6 +28,7 @@ public interface IControlActions : IMessagePaneHost
     ControlResponse GoSession(string? window, SessionNavigation direction);
     ControlResponse CloseSession(string? target, string? window, bool undoable = false);
     ControlResponse CloseSessions(IReadOnlyList<string> targets, string? window, bool undoable = false);
+    CheckedSessionClose CloseSessionChecked(Guid target, Guid window, IReadOnlySet<Guid> expectCompanions);
     ControlResponse RenameSession(string? target, string? window, string name);
     ControlResponse RevealSession(string? target, string? window);
     ControlResponse CreateWorkspace(string? window, string? name, bool collapsed);

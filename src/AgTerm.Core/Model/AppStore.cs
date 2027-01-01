@@ -681,10 +681,11 @@ public sealed partial class AppStore
 
     /// <summary>Removes a session, tears down its surfaces, and — if it was the active session —
     /// reselects the most-recently-active surviving session in scope, falling back to the
-    /// positional neighbor. A parent takes its companions with it, under one Recent Closed entry.</summary>
-    public void CloseSession(Guid sessionId)
+    /// positional neighbor. A parent takes its companions with it, under one Recent Closed entry,
+    /// whose id is the answer when one was written.</summary>
+    public Guid? CloseSession(Guid sessionId)
     {
-        if (LocationOfSession(sessionId) is not { } location) return;
+        if (LocationOfSession(sessionId) is not { } location) return null;
         var workspace = Workspaces[location.WorkspaceIndex];
         var companions = Companions(sessionId);
         Session[] group = [.. companions.Reverse(), workspace.Sessions[location.SessionIndex]];
@@ -697,7 +698,7 @@ public sealed partial class AppStore
         }
         workspace.Sessions.RemoveRange(location.SessionIndex, group.Length);
         foreach (var member in group) EmitSessionClosed(member, workspace.Id);
-        RecordRecentClosedSession(group[^1], workspace.Id, workspace.Name,
+        var recent = RecordRecentClosedSession(group[^1], workspace.Id, workspace.Name,
             location.WorkspaceIndex, location.SessionIndex, companions: companions);
         foreach (var member in group)
         {
@@ -726,6 +727,27 @@ public sealed partial class AppStore
         DropFromFlaggedOrder(group.Select(s => s.Id));
         FinalizeParkedCompanions([sessionId]);
         Save();
+        return recent;
+    }
+
+    /// <summary>Closes a session and its companions only while the companions are exactly the expected
+    /// ones, so that one opened after the caller read the tree is not closed with the rest.</summary>
+    public CheckedSessionClose CloseSessionChecked(Guid sessionId, IReadOnlySet<Guid> expectCompanions)
+    {
+        if (SessionWithId(sessionId) is null)
+            return CheckedSessionClose.Refused(CheckedCloseRefusal.MissingSession);
+        var companions = Companions(sessionId).Select(s => s.Id).ToArray();
+        if (!expectCompanions.SetEquals(companions))
+            return CheckedSessionClose.Refused(CheckedCloseRefusal.CompanionsChanged);
+        Guid[] closing = [sessionId, .. companions];
+        var closingIds = closing.ToHashSet();
+        var liveMatches = Workspaces.SelectMany(w => w.Sessions).Count(s => closingIds.Contains(s.Id));
+        if (liveMatches != closingIds.Count || PendingHeldSessionIds().Overlaps(closingIds))
+            return CheckedSessionClose.Refused(CheckedCloseRefusal.AmbiguousSession);
+        // CloseSession would end their undo
+        if (PendingCloseMemberSessions().Any(s => s.ParentId is { } parent && closingIds.Contains(parent)))
+            return CheckedSessionClose.Refused(CheckedCloseRefusal.ParkedCompanions);
+        return new CheckedSessionClose(closing, CloseSession(sessionId));
     }
 
     /// <summary>Whether a workspace may be removed: one workspace is always kept, so removal is

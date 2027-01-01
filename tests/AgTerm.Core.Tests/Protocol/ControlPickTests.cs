@@ -93,7 +93,7 @@ public class ControlPickTests
             Ask = ControlAskResult.Pending(),
             Cursor = new ControlCursor { Column = 0 },
             App = new ControlAppIdentity { Version = "1.0", Commit = "abc" },
-            Installed = new ControlAppIdentity { Version = "1.0" }, PageId = "P", PageOutcome = new ControlHtmlPageOutcome("P", HtmlPageOutcomeState.Pending, null), Undoable = true, Parent = "p", Closed = ["c"],
+            Installed = new ControlAppIdentity { Version = "1.0" }, PageId = "P", PageOutcome = new ControlHtmlPageOutcome("P", HtmlPageOutcomeState.Pending, null), Undoable = true, Parent = "p", Closed = ["c"], RecentId = "r",
             Restart = new ControlRestartReceipt { PaneId = "p", OldPid = 1, NewPid = 2 },
             Recent = Array.Empty<ControlRecentItem>(),
             RecentOpen = new ControlRecentOpen

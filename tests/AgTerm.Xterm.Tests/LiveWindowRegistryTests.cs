@@ -1142,6 +1142,49 @@ public sealed class LiveWindowRegistryTests : IDisposable
     }
 
     [Fact]
+    public void Checked_close_acts_only_in_the_window_it_names()
+    {
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var closedId = Guid.NewGuid();
+        var sessionId = Guid.Parse("0A11AAAA-0000-0000-0000-000000000011");
+        WriteWindowSnapshot(firstId, SnapshotWithSession("alpha", sessionId));
+        WriteWindowSnapshot(secondId, "beta");
+        WriteWindowSnapshot(closedId, "gamma");
+        WriteIndex(secondId,
+            new IndexEntry(firstId, "first", IsOpen: true),
+            new IndexEntry(secondId, "second", IsOpen: true),
+            new IndexEntry(closedId, "closed", IsOpen: false));
+
+        using var application = CreateApplication();
+        application.Start();
+        var client = new ControlPipeClient(application.PipeName);
+        ControlResponse Close(string? window, string target = "0a11aaaa-0000-0000-0000-000000000011") =>
+            client.Send(new ControlRequest
+            {
+                Cmd = Command.SessionCloseChecked, Target = target,
+                Args = new ControlArgs { Window = window, ExpectCompanions = [] },
+            });
+        string Upper(Guid id) => id.ToString("D").ToUpperInvariant();
+        var unknown = Guid.NewGuid();
+
+        Assert.Equal("session.close.checked requires a full UUID for --window", Close(null).Error);
+        Assert.Equal("session.close.checked requires a full UUID for --window", Close("nowhere").Error);
+        Assert.Equal("session.close.checked requires a full UUID for --window", Close(Upper(firstId)[..8]).Error);
+        Assert.Equal("session.close.checked requires one full target UUID", Close("nowhere", "active").Error);
+        Assert.Equal($"no such window: {Upper(unknown)}", Close(unknown.ToString("D")).Error);
+        Assert.Equal("window not open — window.select it first", Close(Upper(closedId)).Error);
+        Assert.Equal($"no such session: {Upper(sessionId)}", Close(Upper(secondId)).Error);
+        Assert.NotNull(application.GetOpenWindow(firstId).Store.SessionWithId(sessionId));
+
+        var closed = Close(firstId.ToString("D"));
+
+        Assert.True(closed.Ok, closed.Error);
+        Assert.Equal([Upper(sessionId)], closed.Result!.Closed);
+        Assert.Null(application.GetOpenWindow(firstId).Store.SessionWithId(sessionId));
+    }
+
+    [Fact]
     public void Launch_order_activates_the_persisted_active_window_last()
     {
         var firstId = Guid.NewGuid();
