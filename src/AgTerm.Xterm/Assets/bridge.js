@@ -390,6 +390,16 @@ const ANSI_THEME_KEYS = Object.freeze([
 
 let rendererSettings = { ...DEFAULT_RENDERER_SETTINGS };
 
+// ConPTY repaints the whole screen for a new size. With the backend named, a taller pane gets
+// blank rows; without it xterm.js pulls rows back from the scrollback, and the repaint covers
+// them. The build decides reflow: xterm.js turns it off for ConPTY before build 21376.
+const WINDOWS_PTY = windowsPtyFrom(new URLSearchParams(location.search).get("conptyBuild"));
+
+function windowsPtyFrom(build) {
+  const buildNumber = Number.parseInt(build ?? "", 10);
+  return buildNumber > 0 ? { backend: "conpty", buildNumber } : { backend: "conpty" };
+}
+
 // the renderer settings a pane's own theme replaces; font, opacity, cursor and scroll stay global
 const PANE_THEME_KEYS = Object.freeze([
   "foregroundColor",
@@ -1730,6 +1740,7 @@ function buildTerminalOptions(settings, fontSizeOverride) {
     // asks for them still gets the legacy encoding. Without the kitty protocol Enter and
     // Shift+Enter are both CR, so Claude Code cannot bind newline-without-submit.
     vtExtensions: { kittyKeyboard: true, win32InputMode: true },
+    windowsPty: WINDOWS_PTY,
   };
 }
 

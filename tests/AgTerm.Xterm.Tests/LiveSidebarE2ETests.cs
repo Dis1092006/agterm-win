@@ -271,7 +271,9 @@ public sealed class LiveSidebarE2ETests : IDisposable
         SessionAgent? LatestAgent() =>
             snapshots.MaxBy(s => s.Generation)?.Rows.SingleOrDefault(r => r.Id == sessionId)?.Agent;
 
-        CtlOk("session", "type", "--target", sessionId.ToString("D"), $"\"{copilotBinary}\" -n 2 127.0.0.1\n");
+        // the sidebar reads the pane's agent when its sync runs, which on a slow runner can be after
+        // a short process ended, so the fake agent runs until the test stops it
+        CtlOk("session", "type", "--target", sessionId.ToString("D"), $"\"{copilotBinary}\" -n 600 127.0.0.1\n");
 
         var deadline = Environment.TickCount64 + 15000;
         while (Environment.TickCount64 < deadline && LatestAgent() != SessionAgent.Copilot)
@@ -280,6 +282,7 @@ public sealed class LiveSidebarE2ETests : IDisposable
         }
         Assert.Equal(SessionAgent.Copilot, LatestAgent());
 
+        CtlOk("session", "type", "--target", sessionId.ToString("D"), "\u0003");
         deadline = Environment.TickCount64 + 15000;
         while (Environment.TickCount64 < deadline && LatestAgent() is not null)
         {
