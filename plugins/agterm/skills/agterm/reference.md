@@ -432,6 +432,20 @@ All are read-only projections of GUI state.
   `{"affected":N,"undoable":…}` for a batch. Without `--undoable` the field is left out.
   Every ok reply carries `result.closed`, the ids it closed. Closing a parent closes its companions too and
   sets `result.affected` to the group size, so a parent with two companions prints `3 sessions`.
+- `session close --window W --target UUID --expect-companions UUIDS` - close a session and its companions at
+  once, only if the companions are exactly the ones listed. Wire: `session.close.checked`. Use it when the
+  group was read from `tree` earlier and a companion opened since then must not be closed with it. Pass full
+  UUIDs (no prefix, no `active`) for the window and the target, then the companion UUIDs separated by commas,
+  folded companions and pages included; order does not matter. Pass `''` for none (`'""'`
+  in Windows PowerShell 5.1, which drops an empty argument). A changed set answers
+  `session companions changed; read tree before retrying`, a companion of the group still inside its undo
+  grace answers `session group has companions pending undo`, and a group id that the window holds twice
+  answers `a session or companion UUID is duplicated in the selected window`. Nothing is closed in any of
+  these. It does not take `--undoable` or a second `--target`. On the wire: `target`, `args.window` and
+  `args.expectCompanions` (an array of UUID strings, `[]` for none). The reply carries `result.closed`,
+  `result.affected` for a group and `result.recentID`, the entry `recent open` takes back, when Recent Closed
+  kept the session. An app too old for it refuses with `the running app is too old for checked close`. From an
+  HTML page, name both the target and the window: the target does not default to the page's session.
 - `session wait --until STATUS [--until STATUS ...] [--timeout SECONDS] [--target]` — block
   until the session's agent status is one of the given values (`idle`, `active`, `completed`, `blocked`).
   It is a CLI-side loop over `events.read` and `tree`, not a wire command, and it searches every open
@@ -894,7 +908,7 @@ All are read-only projections of GUI state.
   `data-agterm-into="<selector>"` shows `result.text`, else the result's JSON, or the error, as text. A
   `--js` page also gets `agterm.request(cmd, {target, args})`, returning a promise that resolves with the
   result or rejects with the error. What the page leaves out comes from where it sits NOW: a session
-  command (the `session.*` names bar `new` and `go`, plus `notify`, `font.*`, `keymap.run` and a non-gui
+  command (the `session.*` names bar `new`, `go` and `close.checked`, plus `notify`, `font.*`, `keymap.run` and a non-gui
   `ask.open`) gets the page's session; a `window.*` command that takes a window gets it as target; anything
   else gets `--window`, except the app-global `hooks.*` and `browser.*`, which get none. An explicit
   target, `active`, window or batch is used as given, and `dashboard` keeps its ids and still lands in the
