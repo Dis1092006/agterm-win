@@ -834,22 +834,26 @@ public class XtermPageAskLiveTests
         await _webView.RunAsync(_ => page.ApplyAskAsync(null));
         await EvalAsync(view, """
             (() => {
-                const send = (type, repeat) => {
-                    const ev = new KeyboardEvent(type, { key: 'w', code: 'KeyW', repeat, bubbles: true, cancelable: true });
-                    Object.defineProperty(ev, 'keyCode', { value: 87 });
-                    Object.defineProperty(ev, 'which', { value: 87 });
+                const send = (type, letter, repeat) => {
+                    const ev = new KeyboardEvent(type, { key: letter, code: 'Key' + letter.toUpperCase(), repeat, bubbles: true, cancelable: true });
+                    Object.defineProperty(ev, 'keyCode', { value: letter.toUpperCase().charCodeAt(0) });
+                    Object.defineProperty(ev, 'which', { value: letter.toUpperCase().charCodeAt(0) });
                     agterm.textareaFor('next').dispatchEvent(ev);
                 };
-                send('keydown', true);
-                send('keyup', false);
-                send('keydown', false);
-                send('keyup', false);
+                send('keydown', 'w', true);
+                send('keyup', 'w', false);
+                send('keydown', 'w', false);
+                send('keyup', 'w', false);
+                send('keydown', 'x', false);
+                send('keyup', 'x', false);
                 return 1;
             })()
             """);
-        await Task.Delay(300);
+        const string lastRelease = "ESC[88;45;120;0;0;1_";
+        await WaitUntilAsync(() => typed.Contains(lastRelease));
 
-        Assert.Equal(new[] { "ESC[87;17;119;1;0;1_", "ESC[87;17;119;0;0;1_" }, typed);
+        Assert.Equal(
+            new[] { "ESC[87;17;119;1;0;1_", "ESC[87;17;119;0;0;1_", "ESC[88;45;120;1;0;1_", lastRelease }, typed);
     }
 
     [Theory]
