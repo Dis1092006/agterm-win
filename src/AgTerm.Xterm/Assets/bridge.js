@@ -2033,6 +2033,7 @@ function getRendererCapabilities(paneId) {
     webgl2Available: !!pane.webgl2Available,
     webglAddonAvailable: !!pane.webglAddonAvailable,
     rendererBackend: pane.rendererBackend || "builtIn",
+    windowsPty: pane.term.options.windowsPty,
   };
 }
 

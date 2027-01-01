@@ -19,7 +19,7 @@ public class XtermPageWindowsPtyLiveTests
     }
 
     [Fact]
-    public async Task A_taller_pane_keeps_the_scrolled_lines_in_the_scrollback()
+    public async Task A_pane_runs_as_conpty_of_this_build_and_a_taller_one_keeps_its_scrollback()
     {
         var view = await _webView.CreateWebViewAsync();
         var page = await _webView.RunAsync(async _ =>
@@ -29,6 +29,13 @@ public class XtermPageWindowsPtyLiveTests
             return p;
         });
         var terminal = await _webView.RunAsync(_ => page.OpenTerminalAsync("grow"));
+        var capabilities = await _webView.RunAsync(async _ => await view.CoreWebView2.ExecuteScriptAsync(
+            $"agterm.getRendererCapabilities({XtermPage.PaneLiteral("grow")})"));
+        var windowsPty = System.Text.Json.JsonDocument.Parse(capabilities).RootElement.GetProperty("windowsPty");
+        Assert.Equal("conpty", windowsPty.GetProperty("backend").GetString());
+        // xterm.js reflows only for ConPTY build 21376 and later, so the pane needs this build's number
+        Assert.Equal(Environment.OSVersion.Version.Build, windowsPty.GetProperty("buildNumber").GetInt32());
+
         await SetPanesHeightAsync(view, 0.3);
         var shortRows = await WaitForRowsAsync(terminal, rows => rows > 0 && rows < 20);
 
