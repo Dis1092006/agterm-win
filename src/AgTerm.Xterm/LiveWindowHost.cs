@@ -79,7 +79,7 @@ public sealed class LiveWindowHost
             FlaggedLayout = flaggedLayout,
         };
 
-        var snapshot = _persistence.Load();
+        var snapshot = _persistence.LoadForUpdate();
         if (snapshot.Workspaces.Length > 0)
         {
             Store.Restore(snapshot, launchRestore);
