@@ -32,6 +32,7 @@ public sealed class MockControlActions : IControlActions
                 && Undoable == other.Undoable;
             public override int GetHashCode() => HashCode.Combine(Targets.Count, Window, Undoable);
         }
+        public sealed record SessionCloseChecked(Guid Target, Guid Window, IReadOnlySet<Guid> ExpectCompanions) : Call;
         public sealed record SessionRename(string? Target, string? Window, string Name) : Call;
         public sealed record SessionReveal(string? Target, string? Window) : Call;
         public sealed record WorkspaceNew(string? Window, string? Name, bool Collapsed) : Call;
@@ -276,6 +277,14 @@ public sealed class MockControlActions : IControlActions
     {
         Calls.Add(new Call.SessionClose(target, window, undoable));
         return new ControlResponse { Ok = true };
+    }
+
+    public CheckedSessionClose NextCheckedClose { get; set; } = new([], null);
+
+    public CheckedSessionClose CloseSessionChecked(Guid target, Guid window, IReadOnlySet<Guid> expectCompanions)
+    {
+        Calls.Add(new Call.SessionCloseChecked(target, window, expectCompanions));
+        return NextCheckedClose;
     }
 
     public ControlResponse CloseSessions(IReadOnlyList<string> targets, string? window, bool undoable = false)

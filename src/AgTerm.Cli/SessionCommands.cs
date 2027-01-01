@@ -321,11 +321,43 @@ internal static class SessionCommands
     {
         public required BatchTargetOptions Target { get; init; }
         public bool Undoable { get; init; }
+        public string? ExpectCompanions { get; init; }
         public required ClientOptions Client { get; init; }
         public IConnectionOptions Options => Client;
 
+        public void Validate()
+        {
+            if (ExpectCompanions is not null) CheckedRequest(ExpectCompanions);
+        }
+
+        public int Execute(CliEnvironment env) => ExpectCompanions is null
+            ? this.DefaultRun(env)
+            : CompanionRequest.Run(env, Options, MakeRequest(), echoId: false,
+                tooOld: "the running app is too old for checked close");
+
+        private ControlRequest CheckedRequest(string list)
+        {
+            if (Target.Targets is not [var target] || !ControlResolve.TryParseFullId(target, out _))
+                throw new CliValidationException("--expect-companions requires one --target with a full session UUID");
+            if (!ControlResolve.TryParseFullId(Client.Window, out _))
+                throw new CliValidationException("--expect-companions requires a full UUID for --window");
+            if (Undoable)
+                throw new CliValidationException("--expect-companions cannot be combined with --undoable or --terminate");
+            var companions = (list.Length == 0 ? [] : list.Split(',')).Select(part =>
+                ControlResolve.TryParseFullId(part.Trim(), out var id)
+                    ? id.ToString("D").ToUpperInvariant()
+                    : throw new CliValidationException("--expect-companions takes full companion UUIDs separated by commas"));
+            return new ControlRequest
+            {
+                Cmd = WireCommand.SessionCloseChecked,
+                Target = target,
+                Args = Client.WithWindow(new ControlArgs { ExpectCompanions = [.. companions] }),
+            };
+        }
+
         public ControlRequest MakeRequest()
         {
+            if (ExpectCompanions is not null) return CheckedRequest(ExpectCompanions);
             var closeArgs = Target.BatchTargets is null && !Undoable
                 ? null
                 : new ControlArgs { Targets = Target.BatchTargets, Undoable = Undoable ? true : null };
@@ -345,15 +377,21 @@ internal static class SessionCommands
         {
             Description = "Give a single close Ctrl+W's undo grace, so undo inside it brings the running shell back; closes at once when Settings turns undo off.",
         };
+        var expectCompanions = new Option<string?>("--expect-companions")
+        {
+            Description = "Close one local session if these comma-separated companion UUIDs match. Pass an empty string for none. Use one full UUID for --target and one for --window.",
+        };
         var target = new BatchTargetOptions.Binder();
         var options = new ClientOptions.Binder();
         target.AddTo(cmd);
         cmd.Options.Add(undoable);
+        cmd.Options.Add(expectCompanions);
         options.AddTo(cmd);
         bindings.Register(cmd, result => new Close
         {
             Target = target.Read(result),
             Undoable = result.GetValue(undoable),
+            ExpectCompanions = result.GetValue(expectCompanions),
             Client = options.Read(result),
         });
         return cmd;

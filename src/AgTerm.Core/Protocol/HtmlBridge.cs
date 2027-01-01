@@ -25,7 +25,8 @@ public sealed record HtmlBridgeResult(ControlRequest? Request, string? Error);
 public static class HtmlBridge
 {
     // commands that address no session, or address it some other way than by target
-    private static readonly HashSet<Command> NotSessionTargeted = [Command.SessionNew, Command.SessionGo];
+    private static readonly HashSet<Command> NotSessionTargeted =
+        [Command.SessionNew, Command.SessionGo, Command.SessionCloseChecked];
     // session commands outside the session. names; ask.open joins them unless it asks in the window's GUI
     private static readonly HashSet<Command> SessionTargeted =
         [Command.Notify, Command.FontInc, Command.FontDec, Command.FontReset, Command.KeymapRun];
