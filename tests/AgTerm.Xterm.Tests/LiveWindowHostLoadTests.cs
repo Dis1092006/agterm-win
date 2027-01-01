@@ -3,8 +3,8 @@ using AgTerm.Core.Protocol;
 
 namespace AgTerm.Xterm.Tests;
 
-// upstream anUndecodableWindowFileSurvivesTheLoadByteForByte (078c2829): a window file the load cannot read is
-// left as it is, so a file another process holds for a moment or one a newer build wrote is not replaced
+// a window file that does not load is set aside before the window opens, so the saves that follow (a seed, a
+// sidebar change, the save at quit) cannot replace the user's state
 public sealed class LiveWindowHostLoadTests : IDisposable
 {
     private readonly string _stateDir = Directory.CreateTempSubdirectory("agterm-lwh-load-").FullName;
@@ -21,34 +21,23 @@ public sealed class LiveWindowHostLoadTests : IDisposable
         }
     }
 
-    private string WindowFile => Path.Combine(_stateDir, "windows", $"{_windowId:D}.json");
-
-    private LiveWindowHost Open(bool seedIfEmpty) => new(
-        _windowId, "window 1", _stateDir, _stateDir,
-        new ControlEventRing(), new RecentClosedStore(_stateDir),
-        seedIfEmpty, launchRestore: true);
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void An_undecodable_window_file_survives_the_load_byte_for_byte(bool seedIfEmpty)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(WindowFile)!);
-        byte[] garbage = "{ not a snapshot"u8.ToArray();
-        File.WriteAllBytes(WindowFile, garbage);
-
-        var host = Open(seedIfEmpty);
-
-        Assert.Empty(host.Store.Workspaces);
-        Assert.Equal(garbage, File.ReadAllBytes(WindowFile));
-    }
+    private string Windows => Path.Combine(_stateDir, "windows");
 
     [Fact]
-    public void A_window_without_a_file_is_seeded_and_saved()
+    public void An_undecodable_window_file_survives_beside_the_tree_the_window_saves()
     {
-        var host = Open(seedIfEmpty: true);
+        Directory.CreateDirectory(Windows);
+        byte[] garbage = "{ not a snapshot"u8.ToArray();
+        File.WriteAllBytes(Path.Combine(Windows, $"{_windowId:D}.json"), garbage);
+
+        var host = new LiveWindowHost(
+            _windowId, "window 1", _stateDir, _stateDir,
+            new ControlEventRing(), new RecentClosedStore(_stateDir),
+            seedIfEmpty: true, launchRestore: true);
+        host.Save();
 
         Assert.Single(host.Store.Workspaces);
-        Assert.Single(new PersistenceStore(Path.GetDirectoryName(WindowFile)!, Path.GetFileName(WindowFile)).Load().Workspaces);
+        Assert.Single(new PersistenceStore(Windows, $"{_windowId:D}.json").Load().Workspaces);
+        Assert.Equal(garbage, File.ReadAllBytes(Assert.Single(Directory.GetFiles(Windows, $"{_windowId:D}.json.unreadable-*"))));
     }
 }

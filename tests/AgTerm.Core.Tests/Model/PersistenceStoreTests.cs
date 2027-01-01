@@ -90,47 +90,68 @@ public class PersistenceStoreTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_dir, "windows-test.json")));
     }
 
-    [Fact]
-    public void AMissingFileMayBeWritten()
-    {
-        NewStore().Load(out var writable);
-        Assert.True(writable);
-    }
+    private string[] SetAside() => Directory.GetFiles(_dir, "workspaces.json.unreadable-*");
 
     [Fact]
-    public void ADecodedFileMayBeWritten()
-    {
-        var store = NewStore();
-        store.Save(new Snapshot { Workspaces = Array.Empty<WorkspaceSnapshot>() });
-        store.Load(out var writable);
-        Assert.True(writable);
-    }
-
-    [Fact]
-    public void CorruptJsonMayNotBeWritten()
+    public void CorruptJsonIsSetAsideByteForByte()
     {
         Directory.CreateDirectory(_dir);
-        File.WriteAllText(Path.Combine(_dir, "workspaces.json"), "{not json");
-        Assert.Empty(NewStore().Load(out var writable).Workspaces);
-        Assert.False(writable);
+        byte[] garbage = "{ not a snapshot"u8.ToArray();
+        File.WriteAllBytes(Path.Combine(_dir, "workspaces.json"), garbage);
+
+        Assert.Empty(NewStore().Load().Workspaces);
+
+        Assert.False(File.Exists(Path.Combine(_dir, "workspaces.json")));
+        Assert.Equal(garbage, File.ReadAllBytes(Assert.Single(SetAside())));
     }
 
     [Fact]
-    public void AVersionMismatchMayNotBeWritten()
+    public void AVersionMismatchIsSetAside()
     {
         Directory.CreateDirectory(_dir);
-        File.WriteAllText(Path.Combine(_dir, "workspaces.json"), "{\"version\":999,\"workspaces\":[]}");
-        NewStore().Load(out var writable);
-        Assert.False(writable);
+        const string newer = "{\"version\":999,\"workspaces\":[]}";
+        File.WriteAllText(Path.Combine(_dir, "workspaces.json"), newer);
+
+        NewStore().Load();
+
+        Assert.Equal(newer, File.ReadAllText(Assert.Single(SetAside())));
     }
 
     [Fact]
-    public void AFileAnotherProcessHoldsMayNotBeWritten()
+    public void ASecondUnreadableFileDoesNotReplaceTheFirst()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(Path.Combine(_dir, "workspaces.json"), "{ first");
+        NewStore().Load();
+        File.WriteAllText(Path.Combine(_dir, "workspaces.json"), "{ second");
+        NewStore().Load();
+
+        Assert.Equal(["{ first", "{ second"], SetAside().Select(File.ReadAllText).Order());
+    }
+
+    [Fact]
+    public void AMissingFileSetsNothingAside()
+    {
+        Directory.CreateDirectory(_dir);
+        NewStore().Load();
+        Assert.Empty(Directory.GetFiles(_dir));
+    }
+
+    [Fact]
+    public async Task AFileAnotherProcessHoldsForAMomentStillLoads()
     {
         var store = NewStore();
-        store.Save(new Snapshot { Workspaces = Array.Empty<WorkspaceSnapshot>() });
-        using var held = new FileStream(Path.Combine(_dir, "workspaces.json"), FileMode.Open, FileAccess.Read, FileShare.None);
-        Assert.Empty(store.Load(out var writable).Workspaces);
-        Assert.False(writable);
+        store.Save(new Snapshot
+        {
+            Workspaces = [new WorkspaceSnapshot { Id = Guid.NewGuid(), Name = "w", Sessions = [] }],
+        });
+        var held = new FileStream(Path.Combine(_dir, "workspaces.json"), FileMode.Open, FileAccess.Read, FileShare.None);
+        var release = Task.Delay(200).ContinueWith(_ => held.Dispose());
+
+        var snapshot = store.Load();
+
+        await release;
+        Assert.Single(snapshot.Workspaces);
+        Assert.Empty(SetAside());
     }
 }

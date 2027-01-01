@@ -1,3 +1,4 @@
+using System.Globalization;
 using AgTerm.Core.Protocol;
 
 namespace AgTerm.Core.Model;
@@ -7,7 +8,8 @@ namespace AgTerm.Core.Model;
 /// parameter (defaulting to the agterm state dir) so tests can point it at a temp dir.
 ///
 /// Recovery contract: a missing file, corrupt JSON, or a version mismatch all resolve to a default
-/// empty Snapshot — Load() never throws or crashes out to the caller. Save() writes atomically
+/// empty Snapshot — Load() never throws or crashes out to the caller; a file that does not decode is renamed
+/// aside so the empty tree saved next does not replace it. Save() writes atomically
 /// (temp file then replace).
 /// </summary>
 public sealed class PersistenceStore
@@ -77,31 +79,52 @@ public sealed class PersistenceStore
     }
 
     /// <summary>Loads the snapshot, recovering a default empty snapshot on any failure (missing file,
-    /// unreadable data, corrupt JSON, or version mismatch).</summary>
-    public Snapshot Load() => Load(out _);
-
-    /// <summary>Load, also saying whether a save may replace the file: it decoded or does not exist yet.
-    /// A file that exists and fails to load is the user's state all the same (upstream loadSnapshotForStore,
-    /// 078c2829).</summary>
-    public Snapshot Load(out bool writable)
+    /// unreadable data, corrupt JSON, or version mismatch). A file that is there but does not decode is set
+    /// aside first: the caller saves the empty tree to this path next, at the latest when the app quits.</summary>
+    public Snapshot Load()
     {
+        string text;
+        try
+        {
+            text = AtomicFile.ReadAllText(FilePath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // missing, or still held after the retries: a file that cannot be read cannot be moved either
+            return Empty();
+        }
         Snapshot? snapshot;
         try
         {
-            snapshot = ControlJson.Deserialize<Snapshot>(File.ReadAllText(FilePath));
+            snapshot = ControlJson.Deserialize<Snapshot>(text);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException
-                                      or System.Text.Json.JsonException or NotSupportedException)
+        catch (Exception e) when (e is System.Text.Json.JsonException or NotSupportedException)
         {
             snapshot = null;
         }
-        if (snapshot is null || snapshot.Version != Snapshot.CurrentVersion)
+        if (snapshot is not null && snapshot.Version == Snapshot.CurrentVersion) return snapshot;
+        SetAside();
+        return Empty();
+    }
+
+    /// <summary>Renames the file to <c>{name}.unreadable-{local time}</c>, adding a counter when that name is
+    /// taken. A rename that fails leaves the file where it is.</summary>
+    private void SetAside()
+    {
+        var stem = $"{FilePath}.unreadable-{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}";
+        for (var n = 1; ; n++)
         {
-            writable = !File.Exists(FilePath);
-            return Empty();
+            var target = n == 1 ? stem : $"{stem}-{n}";
+            if (File.Exists(target)) continue;
+            try
+            {
+                File.Move(FilePath, target);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+            return;
         }
-        writable = true;
-        return snapshot;
     }
 
     /// <summary>

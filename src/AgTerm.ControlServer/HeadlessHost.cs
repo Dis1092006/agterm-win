@@ -264,12 +264,11 @@ public sealed class HeadlessHost : IDisposable
             {
                 // Phase 1 (model): restore persisted snapshot or seed one default selected session.
                 // No realization in this phase; bootstrap must stay retryable if model setup throws.
-                var snapshot = _persistence.Load(out var writable);
-                // a file that failed to load is not seeded over: the seed saves
-                if (snapshot.Workspaces.Length > 0 || !writable)
+                var snapshot = _persistence.Load();
+                if (snapshot.Workspaces.Length > 0)
                 {
                     Store.Restore(snapshot, launchRestore: true);
-                    if (writable) Store.SaveArmedLaunch();
+                    Store.SaveArmedLaunch();
                 }
                 else
                 {

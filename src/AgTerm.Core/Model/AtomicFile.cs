@@ -18,7 +18,18 @@ public static class AtomicFile
     /// the save succeeds instead of throwing out of the caller. A lock that outlasts the timeout is
     /// rethrown: a caller that could not store its state has to hear about it.
     /// </summary>
-    public static void Replace(string temp, string destination, TimeSpan? timeout = null)
+    public static void Replace(string temp, string destination, TimeSpan? timeout = null) =>
+        WhileHeld(() => File.Move(temp, destination, overwrite: true), timeout);
+
+    /// <summary>Reads a stored file, retrying while another process holds it, for the reason Replace retries.</summary>
+    public static string ReadAllText(string path, TimeSpan? timeout = null)
+    {
+        var text = "";
+        WhileHeld(() => text = File.ReadAllText(path), timeout);
+        return text;
+    }
+
+    private static void WhileHeld(Action action, TimeSpan? timeout)
     {
         var deadline = DateTime.UtcNow + (timeout ?? DefaultTimeout);
         var delayMs = 10;
@@ -26,10 +37,11 @@ public static class AtomicFile
         {
             try
             {
-                File.Move(temp, destination, overwrite: true);
+                action();
                 return;
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            catch (Exception ex) when (ex is UnauthorizedAccessException
+                                           or IOException and not FileNotFoundException and not DirectoryNotFoundException)
             {
                 if (DateTime.UtcNow >= deadline) throw;
                 Thread.Sleep(delayMs);
