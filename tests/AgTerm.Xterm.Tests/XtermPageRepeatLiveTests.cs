@@ -198,6 +198,91 @@ public class XtermPageRepeatLiveTests(WebView2Fixture webView)
         await rig.ExpectAsync("next", "next");
     }
 
+    [Theory]
+    [InlineData("ctrl+n", "n", "chord n")]
+    [InlineData("ctrl+Tab", "Tab", "switcher Tab")]
+    public async Task The_release_and_repeats_of_an_app_chord_do_not_reach_the_pane_it_moved_the_focus_to(
+        string chord, string key, string fired)
+    {
+        var rig = await BootAsync();
+        rig.Page.SwitcherKeyPressed += switcherKey => rig.Log.Add("switcher " + switcherKey);
+        await OpenWin32PaneAsync(rig);
+
+        await rig.KeysAsync("!" + chord);
+        await rig.KeysAsync($"~{key} ~{key} -{key}", "repeat-win32");
+
+        await rig.ExpectAsync(fired);
+    }
+
+    [Fact]
+    public async Task A_key_held_before_the_chord_keeps_its_repeats_and_release_in_the_pane_that_saw_its_press()
+    {
+        var rig = await BootAsync();
+        await OpenWin32PaneAsync(rig);
+
+        await rig.KeysAsync("!n", "repeat-win32");
+        await rig.KeysAsync("~ctrl+n");
+        await rig.KeysAsync("~n -n", "repeat-win32");
+
+        await rig.ExpectAsync(
+            "second ESC[78;49;110;1;0;1_", "chord n", "second ESC[78;49;110;1;0;1_", "second ESC[78;49;110;0;0;1_");
+    }
+
+    [Fact]
+    public async Task A_key_held_before_a_chord_that_keeps_the_focus_keeps_its_release()
+    {
+        var rig = await BootAsync();
+        await OpenWin32PaneAsync(rig);
+
+        await rig.KeysAsync("!n ~ctrl+n -ctrl+n", "repeat-win32");
+
+        // the release comes while Ctrl is down, so its record carries Ctrl+N and the left Ctrl state
+        await rig.ExpectAsync("second ESC[78;49;110;1;0;1_", "chord n", "second ESC[78;49;14;0;8;1_");
+    }
+
+    [Fact]
+    public async Task The_release_and_repeats_of_a_chord_the_dashboard_took_do_not_reach_the_pane_after_it()
+    {
+        var rig = await BootAsync();
+        await OpenWin32PaneAsync(rig);
+        await webView.RunAsync(_ => rig.Page.SetHotkeyManifestAsync(Manifest(), dashboardPassthroughSingles: [Key("n", ctrl: true)]));
+        Assert.True(await webView.RunAsync(_ => rig.Page.ApplyLayoutAsync(new TerminalLayout.Dashboard(1,
+            [new("repeat-one", "A:left"), new("repeat-two", "B:left")], "B:left"))));
+
+        await rig.KeysAsync("!ctrl+n");
+        Assert.True(await webView.RunAsync(_ => rig.Page.ApplyLayoutAsync(new TerminalLayout.Single(2, "repeat-win32", "win32"))));
+        await rig.KeysAsync("~n -n", "repeat-win32");
+
+        await rig.ExpectAsync("chord n");
+    }
+
+    [Fact]
+    public async Task Holding_the_escape_that_cancelled_the_switcher_sends_nothing()
+    {
+        var rig = await BootAsync();
+        rig.Page.SwitcherKeyPressed += switcherKey => rig.Log.Add("switcher " + switcherKey);
+        await OpenWin32PaneAsync(rig);
+
+        await rig.KeysAsync("!ctrl+Tab -ctrl+Tab !esc ~esc ~esc -esc", "repeat-win32");
+
+        await rig.ExpectAsync("switcher Tab", "switcher Escape");
+    }
+
+    private async Task<XtermTerminal> OpenWin32PaneAsync(Rig rig)
+    {
+        var second = await webView.RunAsync(_ => rig.Page.OpenTerminalAsync("repeat-win32"));
+        second.DataReceived += data => rig.Log.Add("second " + data.Replace("\u001b", "ESC"));
+        await webView.RunAsync(_ =>
+        {
+            second.FeedOutput(Encoding.UTF8.GetBytes("\u001b[?9001hready"));
+            return Task.FromResult(0);
+        });
+        var deadline = Environment.TickCount64 + 10000;
+        while (await rig.Script("agterm.win32InputModeEncodes('repeat-win32')") != "true"
+               && Environment.TickCount64 < deadline) await Task.Delay(20);
+        return second;
+    }
+
     [Fact]
     public async Task Leaving_the_window_or_typing_in_the_search_field_closes_the_repeat_window()
     {

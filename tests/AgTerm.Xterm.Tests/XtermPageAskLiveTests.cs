@@ -809,6 +809,53 @@ public class XtermPageAskLiveTests
         Assert.Equal(new[] { "right:w" }, chords);
     }
 
+    [Fact]
+    public async Task The_release_and_repeats_of_a_window_chord_over_a_question_do_not_reach_the_next_pane()
+    {
+        var (page, view) = await BootInputAsync("line");
+        await _webView.RunAsync(_ => page.SetInterceptChordsAsync([new Core.Keymap.PhysicalChord(true, false, false, "w")]));
+        var next = await _webView.RunAsync(_ => page.OpenTerminalAsync("next"));
+        var typed = new EventRecorder<string>();
+        next.DataReceived += data => typed.Add(data.Replace("\u001b", "ESC"));
+        await _webView.RunAsync(_ =>
+        {
+            next.FeedOutput(System.Text.Encoding.UTF8.GetBytes("\u001b[?9001hready"));
+            return Task.FromResult(0);
+        });
+        await WaitForScriptAsync(view, "agterm.win32InputModeEncodes('next')");
+
+        await EvalAsync(view, $$"""
+            (() => {
+                {{KeyHelper}}
+                key('w', 'KeyW', { ctrlKey: true });
+                return 1;
+            })()
+            """);
+        await _webView.RunAsync(_ => page.ApplyAskAsync(null));
+        await EvalAsync(view, """
+            (() => {
+                const send = (type, letter, repeat) => {
+                    const ev = new KeyboardEvent(type, { key: letter, code: 'Key' + letter.toUpperCase(), repeat, bubbles: true, cancelable: true });
+                    Object.defineProperty(ev, 'keyCode', { value: letter.toUpperCase().charCodeAt(0) });
+                    Object.defineProperty(ev, 'which', { value: letter.toUpperCase().charCodeAt(0) });
+                    agterm.textareaFor('next').dispatchEvent(ev);
+                };
+                send('keydown', 'w', true);
+                send('keyup', 'w', false);
+                send('keydown', 'w', false);
+                send('keyup', 'w', false);
+                send('keydown', 'x', false);
+                send('keyup', 'x', false);
+                return 1;
+            })()
+            """);
+        const string lastRelease = "ESC[88;45;120;0;0;1_";
+        await WaitUntilAsync(() => typed.Contains(lastRelease));
+
+        Assert.Equal(
+            new[] { "ESC[87;17;119;1;0;1_", "ESC[87;17;119;0;0;1_", "ESC[88;45;120;1;0;1_", lastRelease }, typed);
+    }
+
     [Theory]
     [InlineData("line", "a\\tb", "kept")]
     [InlineData("line", "a\\nb", "kept")]
