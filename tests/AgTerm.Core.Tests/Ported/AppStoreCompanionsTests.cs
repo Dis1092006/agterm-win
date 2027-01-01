@@ -91,6 +91,35 @@ public class AppStoreCompanionsTests
     }
 
     [Fact]
+    public void Checked_close_calls_a_parent_listed_twice_ambiguous_when_the_first_copy_has_no_companions()
+    {
+        var g = new CompanionGroup();
+        g.Work.Sessions.Insert(0, new Session("/copy", g.Parent.Id));
+        var before = g.Order;
+
+        var result = g.Store.CloseSessionChecked(g.Parent.Id, Expect(g.First.Id, g.Second.Id));
+
+        Assert.Equal(CheckedCloseRefusal.AmbiguousSession, result.Refusal);
+        Assert.Equal(before, g.Order);
+    }
+
+    [Fact]
+    public void Checked_close_refuses_a_companion_stored_apart_from_its_parent()
+    {
+        var g = new CompanionGroup();
+        g.Work.Sessions.Remove(g.Second);
+        g.Personal.Sessions.Add(g.Second);
+        var before = g.Order;
+
+        var result = g.Store.CloseSessionChecked(g.Parent.Id, Expect(g.First.Id, g.Second.Id));
+
+        Assert.Equal(CheckedCloseRefusal.AmbiguousSession, result.Refusal);
+        Assert.Empty(result.Closed);
+        Assert.Equal(before, g.Order);
+        Assert.Equal([g.Second.Id], Ids(g.Personal));
+    }
+
+    [Fact]
     public void Checked_close_leaves_a_companion_pending_undo_parked()
     {
         var g = new CompanionGroup();

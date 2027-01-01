@@ -736,13 +736,18 @@ public sealed partial class AppStore
     {
         if (SessionWithId(sessionId) is null)
             return CheckedSessionClose.Refused(CheckedCloseRefusal.MissingSession);
-        var companions = Companions(sessionId).Select(s => s.Id).ToArray();
+        // by parent and not by position: a copy of the target listed first would hide the companions of the other
+        var companions = Workspaces.SelectMany(w => w.Sessions).Where(s => s.ParentId == sessionId)
+            .Select(s => s.Id).ToArray();
         if (!expectCompanions.SetEquals(companions))
             return CheckedSessionClose.Refused(CheckedCloseRefusal.CompanionsChanged);
         Guid[] closing = [sessionId, .. companions];
         var closingIds = closing.ToHashSet();
         var liveMatches = Workspaces.SelectMany(w => w.Sessions).Count(s => closingIds.Contains(s.Id));
         if (liveMatches != closingIds.Count || PendingHeldSessionIds().Overlaps(closingIds))
+            return CheckedSessionClose.Refused(CheckedCloseRefusal.AmbiguousSession);
+        // CloseSession takes the rows listed under the target, so a companion stored apart from them would stay open
+        if (!Companions(sessionId).Select(s => s.Id).ToHashSet().SetEquals(companions))
             return CheckedSessionClose.Refused(CheckedCloseRefusal.AmbiguousSession);
         // CloseSession would end their undo
         if (PendingCloseMemberSessions().Any(s => s.ParentId is { } parent && closingIds.Contains(parent)))
