@@ -175,7 +175,7 @@ These extend the second catalog, section 2.
 - A `#` after an escaped quote or space no longer cuts a keymap command #1163. Port: done in agterm-win #180 (upstream `03affdeb`).
 - `keymap.conf` can bind Ctrl-1 and Ctrl-2; unbound, they still focus a pane #1463. Port: not done: both are reserved.
 - A held shortcut for navigation or font size repeats #1343, #1461. Port: done before upstream: the page sends a built-in chord on every key repeat.
-- A focused page keeps the `undo_close` chord for its own undo #1387. Port: partly, in agterm-win #189: Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y stay with the page. Any other chord, the default Alt+Z included, still goes to the app (PLATFORM-NOTES).
+- A focused page keeps the `undo_close` chord for its own undo #1387. Port: partly, in agterm-win #189: Ctrl+Z and Ctrl+Y, with or without Shift, stay with the page. Any other chord, the default Alt+Z included, still goes to the app (PLATFORM-NOTES).
 - The release of a reserved shortcut no longer reaches the pane it switched to #1393. Port: partly: custom chords and leader keys do this (`consumedKeys` in `bridge.js`). A built-in chord is remembered only in the pane that took the press (`rewrittenKeys`), and Ctrl+Tab is not remembered, so their release can reach the pane they switched to.
 - Keyboard layout lock: the setting `inputSourceMode` adds **Switch on focus** #1161. The lock holds in every agterm window #925 and over a page #904. Port: not done: the lock holds only in a terminal. It ends when another app takes the keyboard (upstream #988), as in the port.
 - Repairs of the keyboard focus in Find, renames, palettes and the dashboard #1452, #1454, #1456, #1475, #1488, #1414. Port: not applicable: they follow from AppKit focus rules.
