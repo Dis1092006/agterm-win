@@ -98,6 +98,7 @@ The parity pin is upstream `7df70fe` (after v0.16.1), and `parity/surface.json` 
 
 - `docs/upstream/delta-7df70fe-to-v0.36.0.md` lists what upstream added after the pin, and `docs/upstream/surface-v0.36.0.json` is the upstream snapshot at `ed831ab`.
 - `docs/upstream/delta-ed831ab-to-v0.40.0.md` continues it up to v0.40.0, and `docs/upstream/surface-v0.40.0.json` is the upstream snapshot at `c63e5158`.
+- `docs/upstream/delta-c63e5158-to-v0.51.1.md` continues it up to v0.51.1, and `docs/upstream/surface-v0.51.1.json` is the upstream snapshot at `d6157240`.
 - A command, argument or field taken from upstream goes into `parity/adopted.json` with its upstream sha.
 - A command or field that upstream does not have goes into `parity/windows-only.json`.
 
