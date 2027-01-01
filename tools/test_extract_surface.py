@@ -96,6 +96,20 @@ public enum LogTail {
         surface = self.extract_from({"Action.swift": NEW_ACTIONS, "LogTail.swift": nested})
         self.assertEqual([{"name": "version", "type": "Int"}], surface["persistence"]["snapshot"])
 
+    def test_ignores_a_nested_type_declared_earlier_in_the_same_file(self):
+        nested = """public enum Tail {
+    public struct Snapshot: Equatable {
+        public var lines: [String]
+    }
+    public enum Action: String {
+        case stop
+    }
+}
+"""
+        surface = self.extract_from({"Types.swift": nested + PLAIN_TYPES, "Action.swift": nested + NEW_ACTIONS})
+        self.assertEqual([{"name": "version", "type": "Int"}], surface["persistence"]["snapshot"])
+        self.assertEqual(EXPECTED_ACTIONS, surface["keymap"]["actions"])
+
     def test_fails_when_a_top_level_type_is_declared_twice(self):
         with self.assertRaises(ExtractError):
             self.extract_from({"Action.swift": NEW_ACTIONS, "Other.swift": "public struct Snapshot: Codable { }"})

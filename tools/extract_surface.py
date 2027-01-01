@@ -100,13 +100,13 @@ def find_type(source, decl_regex: str) -> str:
 
 
 def find_declaring_text(source, decl_regex: str) -> str:
-    """The text of the file that declares a top-level type anywhere in agtermCore. Upstream moves
+    """The source from the declaration of a top-level type to the end of its file. Upstream moves
     types between files (the tree nodes left ControlProtocol.swift for ControlProjection.swift), so
     the file is not fixed; a declaration found in two files is an error rather than a guess. Nested
     types are indented and reuse top-level names (LogTail.Snapshot), so they do not count."""
     top_level = re.compile(rf"^public {decl_regex}", re.MULTILINE)
-    hits = [(rel, text) for rel in source.swift_files()
-            if top_level.search(text := source.read(rel))]
+    hits = [(rel, text[match.start():]) for rel in source.swift_files()
+            if (match := top_level.search(text := source.read(rel)))]
     if not hits:
         raise ExtractError(f"type not found: /{decl_regex}/")
     if len(hits) > 1:

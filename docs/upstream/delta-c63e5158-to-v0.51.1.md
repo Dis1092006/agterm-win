@@ -150,7 +150,7 @@ These extend the second catalog, section 2.
 - Claude Code hooks: the row stays `active` while background subagents and workflows run #959, and while a background shell runs (`2b66c171`); `AGTERM_CLAUDE_IGNORE_SHELLS=1` turns the shell rule off #1098. Port: not done: `Stop` always sets `completed`.
 - Claude Code hooks: a turn cancelled by an Esc from `session type` is cleared #1162. Port: not done: injected text never counts as an interrupt.
 - Claude Code and Codex hooks give up after 5 seconds #1125. Port: partly: the Copilot CLI status hooks have a limit of 10 seconds, the Claude Code ones have none.
-- Copilot CLI hooks #1120, #1121. Port: done in its own form since agterm-win #2 (PLATFORM-NOTES "Help menu").
+- Copilot CLI hooks #1120, #1121. Port: partly: the port has its own hooks since agterm-win #2 (PLATFORM-NOTES "Help menu"). After a finished turn, `/exit` (reason `user_exit`) leaves the status `completed`; upstream sets it to `idle`.
 - Antigravity CLI (`agy`) hooks #1102, #1142, #1321. Port: not done.
 - Codex hooks: subagents #1350, open prompts #1363, a Codex started by Claude Code #1117. Port: not applicable: the port does not install Codex status hooks.
 - Skills and hooks for Codex go under `CODEX_HOME` #905. Port: partly: the resume hooks do, Install Agent Skill writes to `~\.codex`.
@@ -175,7 +175,7 @@ These extend the second catalog, section 2.
 - A `#` after an escaped quote or space no longer cuts a keymap command #1163. Port: done in agterm-win #180 (upstream `03affdeb`).
 - `keymap.conf` can bind Ctrl-1 and Ctrl-2; unbound, they still focus a pane #1463. Port: not done: both are reserved.
 - A held shortcut for navigation or font size repeats #1343, #1461. Port: done before upstream: the page sends a built-in chord on every key repeat.
-- A focused page keeps the `undo_close` chord for its own undo #1387. Port: done in agterm-win #189, for Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y.
+- A focused page keeps the `undo_close` chord for its own undo #1387. Port: partly, in agterm-win #189: Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y stay with the page. Any other chord, the default Alt+Z included, still goes to the app (PLATFORM-NOTES).
 - The release of a reserved shortcut no longer reaches the pane it switched to #1393. Port: partly: custom chords and leader keys do this (`consumedKeys` in `bridge.js`). A built-in chord is remembered only in the pane that took the press (`rewrittenKeys`), and Ctrl+Tab is not remembered, so their release can reach the pane they switched to.
 - Keyboard layout lock: the setting `inputSourceMode` adds **Switch on focus** #1161. The lock holds in every agterm window #925 and over a page #904. Port: not done: the lock holds only in a terminal. It ends when another app takes the keyboard (upstream #988), as in the port.
 - Repairs of the keyboard focus in Find, renames, palettes and the dashboard #1452, #1454, #1456, #1475, #1488, #1414. Port: not applicable: they follow from AppKit focus rules.
@@ -239,7 +239,7 @@ These items change what agterm-win already does. They do not depend on new featu
 - A session or window reopened while the app runs runs its `session restore` pins; before, only a launch did #1348, #1403. Port: not done: `SessionFrom` arms the pins only for a launch.
 - A new or reopened session that takes the selection clears the auto-reset `completed` of the session it replaced #1265. Port: partly. A session reopened from Recent Closed goes through `SelectSession`, which clears it. `AddSession` sets the selection directly and leaves it.
 - With "Current session's directory", a new session from another workspace's row takes its folder from that workspace's most recent session #873. Port: not done: it takes the folder of the selected session.
-- A page that clears session flags clears them in its own window, not in the frontmost one #1261. Port: done before upstream: the page's request names the page's session, and the app routes `session.flag` to the window of that session.
+- A page that clears session flags clears them in its own window, not in the frontmost one #1261. Port: partly: a `clear` with no target and no window goes to the page's window. With the target `active` and no window it still clears the frontmost window's flags; upstream takes the page's window there too.
 - A hidden split keeps the pane the user chose when the user returns to a session with an old `blocked` or `completed` status #1416. Port: done before upstream: only an attention step or idle auto-follow reveals the pane that set the status.
 - Captured commands were lost when the app quit before its window opened #1356. Port: done in agterm-win #181: a pane that never opened keeps its command.
 - A pane overlay could return 0 without running its command (`a6eb50dd`). Port: not applicable: the cause is a SwiftUI view that is reused with an empty command.
