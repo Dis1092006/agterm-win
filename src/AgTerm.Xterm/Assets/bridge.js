@@ -1283,6 +1283,7 @@ function onDashboardKeyDown(ev) {
       shift: chord.shift,
       key: chord.key,
     });
+    takeChordKey(ev);
     handled = true;
   } else if (!handled && chord && !customFirst) {
     handled = processCustomChord(ev, paneId, chord, true);
@@ -2215,6 +2216,7 @@ function routeAskChord(ev) {
   const chord = { ctrl: ev.ctrlKey, alt: ev.altKey, shift: ev.shiftKey, key };
   if (!interceptChords.some((c) => samePhysicalChord(c, chord))) return false;
   post({ type: "chord", paneId, generation: hotkeyGeneration, ...chord });
+  takeChordKey(ev);
   return true;
 }
 
@@ -3210,6 +3212,9 @@ function takeChordKey(ev) {
   if (!ev.repeat) chordKeys.add(keyId(ev));
 }
 
+// a key a chord took goes on repeating after its modifier is up, in whichever pane the chord moved to
+const isChordKeyRepeat = (ev) => ev.repeat && chordKeys.has(keyId(ev));
+
 // Escape drops a half-typed leader and goes no further.
 function abandonLeader(ev) {
   if (ev.key !== "Escape" || armedCustomChords.length === 0) return false;
@@ -4115,7 +4120,7 @@ function openPane(paneId, opts) {
     // Insert is not in the keymap grammar, so keymapKey drops it: route the clipboard chords
     // before that. A key the keymap can express is routed after it, so a user binding still wins.
     if (key === null) {
-      if (!routeClipboardChord(ev)) return forwardUserKeystroke(ev);
+      if (!isChordKeyRepeat(ev) && !routeClipboardChord(ev)) return forwardUserKeystroke(ev);
       if (ev.preventDefault) ev.preventDefault();
       return false;
     }
@@ -4160,10 +4165,10 @@ function openPane(paneId, opts) {
       handled = processCustomChord(ev, paneId, chord);
     }
     // the program never saw the press, so it must not see the release; after a layout step a release
-    // record would also end the series in the journal
-    if (handled && ev.code) pane.rewrittenKeys.set(ev.code, "");
-    // a held key goes on repeating after its modifier is up, in whichever pane the chord moved to
-    if (!handled && ev.repeat && chordKeys.has(keyId(ev))) {
+    // record would also end the series in the journal. A built-in chord leaves that to chordKeys: on a
+    // repeat it can be a key the program saw before the modifier went down.
+    if (handled && ev.code && !builtinHit) pane.rewrittenKeys.set(ev.code, "");
+    if (!handled && isChordKeyRepeat(ev)) {
       if (ev.preventDefault) ev.preventDefault();
       return false;
     }

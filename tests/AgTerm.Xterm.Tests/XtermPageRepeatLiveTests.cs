@@ -228,6 +228,46 @@ public class XtermPageRepeatLiveTests(WebView2Fixture webView)
             "second ESC[78;49;110;1;0;1_", "chord n", "second ESC[78;49;110;1;0;1_", "second ESC[78;49;110;0;0;1_");
     }
 
+    [Fact]
+    public async Task A_key_held_before_a_chord_that_keeps_the_focus_keeps_its_release()
+    {
+        var rig = await BootAsync();
+        await OpenWin32PaneAsync(rig);
+
+        await rig.KeysAsync("!n ~ctrl+n -ctrl+n", "repeat-win32");
+
+        // the release comes while Ctrl is down, so its record carries Ctrl+N and the left Ctrl state
+        await rig.ExpectAsync("second ESC[78;49;110;1;0;1_", "chord n", "second ESC[78;49;14;0;8;1_");
+    }
+
+    [Fact]
+    public async Task The_release_and_repeats_of_a_chord_the_dashboard_took_do_not_reach_the_pane_after_it()
+    {
+        var rig = await BootAsync();
+        await OpenWin32PaneAsync(rig);
+        await webView.RunAsync(_ => rig.Page.SetHotkeyManifestAsync(Manifest(), dashboardPassthroughSingles: [Key("n", ctrl: true)]));
+        Assert.True(await webView.RunAsync(_ => rig.Page.ApplyLayoutAsync(new TerminalLayout.Dashboard(1,
+            [new("repeat-one", "A:left"), new("repeat-two", "B:left")], "B:left"))));
+
+        await rig.KeysAsync("!ctrl+n");
+        Assert.True(await webView.RunAsync(_ => rig.Page.ApplyLayoutAsync(new TerminalLayout.Single(2, "repeat-win32", "win32"))));
+        await rig.KeysAsync("~n -n", "repeat-win32");
+
+        await rig.ExpectAsync("chord n");
+    }
+
+    [Fact]
+    public async Task Holding_the_escape_that_cancelled_the_switcher_sends_nothing()
+    {
+        var rig = await BootAsync();
+        rig.Page.SwitcherKeyPressed += switcherKey => rig.Log.Add("switcher " + switcherKey);
+        await OpenWin32PaneAsync(rig);
+
+        await rig.KeysAsync("!ctrl+Tab -ctrl+Tab !esc ~esc ~esc -esc", "repeat-win32");
+
+        await rig.ExpectAsync("switcher Tab", "switcher Escape");
+    }
+
     private async Task<XtermTerminal> OpenWin32PaneAsync(Rig rig)
     {
         var second = await webView.RunAsync(_ => rig.Page.OpenTerminalAsync("repeat-win32"));
