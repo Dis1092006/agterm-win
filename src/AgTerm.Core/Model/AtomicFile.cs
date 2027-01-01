@@ -29,6 +29,11 @@ public static class AtomicFile
         return text;
     }
 
+    /// <summary>Renames <paramref name="source"/> to <paramref name="destination"/>, which must not exist, retrying
+    /// while another process holds the source.</summary>
+    public static void Move(string source, string destination, TimeSpan? timeout = null) =>
+        WhileHeld(() => File.Move(source, destination), timeout);
+
     private static void WhileHeld(Action action, TimeSpan? timeout)
     {
         var deadline = DateTime.UtcNow + (timeout ?? DefaultTimeout);

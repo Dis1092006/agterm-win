@@ -411,11 +411,11 @@ Nothing in this app opens those files twice. The holder is outside it, a virus s
 
 ## A window file that does not load
 
-Each window keeps its tree in `windows/<id>.json` (the headless host in `workspaces.json`). `PersistenceStore.Load` reads it with the retry `AtomicFile.Replace` uses for a rename, for the same holder: a virus scanner or the search indexer that opens the file for a moment. A file that still does not load (broken JSON, a `version` of another build, `null`) is renamed to `<name>.unreadable-<yyyyMMdd-HHmmss>` in the same folder, with `-2`, `-3` when that name is taken, and the window opens empty or seeded as for a missing file.
+Each window keeps its tree in `windows/<id>.json` (the headless host in `workspaces.json`). `PersistenceStore.LoadForUpdate` reads it with the retry `AtomicFile.Replace` uses for a rename, for the same holder: a virus scanner or the search indexer that opens the file for a moment. A file that still does not load (broken JSON, a `version` of another build, `null`) is renamed to `<name>.unreadable-<yyyyMMdd-HHmmss>` in the same folder, with `-2`, `-3` when that name is taken, and the window opens empty or seeded as for a missing file.
 
 The rename is there because the window saves over the path soon after: the seed, a sidebar that auto-hides in an inactive window, and at the latest the save of every window when the app quits. Upstream (`078c2829`, `anUndecodableWindowFileSurvivesTheLoadByteForByte`) keeps the file in place and only skips the save made during the load, so its next save replaces the file.
 
-A file that is still held after 2 seconds stays where it is: what cannot be read cannot be renamed either. An older build renames a file a newer build wrote with a higher `version`; to go back to the newer build, rename the file back by hand.
+A file still held after 2 seconds, or one that could not be renamed, stays where it is, and the next save of that window renames it first and writes nothing until it can. Only the window that owns the file renames it: reading the file of a closed window, for the font size reset, leaves it in place. An older build renames a file a newer build wrote with a higher `version`; to go back to the newer build, rename the file back by hand.
 
 ## Clipboard chords
 

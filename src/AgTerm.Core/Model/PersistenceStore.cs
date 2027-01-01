@@ -78,62 +78,79 @@ public sealed class PersistenceStore
                 || name.StartsWith("Microsoft.TestPlatform", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>How long a read or a rename waits for another process to let go of the file.</summary>
+    internal TimeSpan HeldTimeout { get; init; } = AtomicFile.DefaultTimeout;
+
+    /// <summary>Set when LoadForUpdate left behind a file it could not read or decode, so the next Save must
+    /// move that file aside before it writes.</summary>
+    private bool _mustSetAside;
+
     /// <summary>Loads the snapshot, recovering a default empty snapshot on any failure (missing file,
-    /// unreadable data, corrupt JSON, or version mismatch). A file that is there but does not decode is set
-    /// aside first: the caller saves the empty tree to this path next, at the latest when the app quits.</summary>
-    public Snapshot Load()
+    /// unreadable data, corrupt JSON, or version mismatch). The file is left as it is.</summary>
+    public Snapshot Load() => Read(out _) ?? Empty();
+
+    /// <summary>Load for the owner of the file, which saves its tree to this path next, at the latest when the
+    /// app quits. A file that is there but does not load is renamed aside first; if it cannot be, the next Save
+    /// tries again and writes nothing until it succeeds.</summary>
+    public Snapshot LoadForUpdate()
     {
-        string text;
+        var snapshot = Read(out var failedFileExists);
+        if (failedFileExists) _mustSetAside = !TrySetAside();
+        return snapshot ?? Empty();
+    }
+
+    private Snapshot? Read(out bool failedFileExists)
+    {
+        failedFileExists = false;
+        Snapshot? snapshot = null;
         try
         {
-            text = AtomicFile.ReadAllText(FilePath);
+            snapshot = ControlJson.Deserialize<Snapshot>(AtomicFile.ReadAllText(FilePath, HeldTimeout));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
-            // missing, or still held after the retries: a file that cannot be read cannot be moved either
-            return Empty();
+            return null;
         }
-        Snapshot? snapshot;
-        try
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException
+                                      or System.Text.Json.JsonException or NotSupportedException)
         {
-            snapshot = ControlJson.Deserialize<Snapshot>(text);
-        }
-        catch (Exception e) when (e is System.Text.Json.JsonException or NotSupportedException)
-        {
-            snapshot = null;
         }
         if (snapshot is not null && snapshot.Version == Snapshot.CurrentVersion) return snapshot;
-        SetAside();
-        return Empty();
+        failedFileExists = File.Exists(FilePath);
+        return null;
     }
 
     /// <summary>Renames the file to <c>{name}.unreadable-{local time}</c>, adding a counter when that name is
-    /// taken. A rename that fails leaves the file where it is.</summary>
-    private void SetAside()
+    /// taken. False when the file is still there.</summary>
+    private bool TrySetAside()
     {
         var stem = $"{FilePath}.unreadable-{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}";
-        for (var n = 1; ; n++)
+        var target = stem;
+        for (var n = 2; File.Exists(target); n++) target = $"{stem}-{n}";
+        try
         {
-            var target = n == 1 ? stem : $"{stem}-{n}";
-            if (File.Exists(target)) continue;
-            try
-            {
-                File.Move(FilePath, target);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-            }
-            return;
+            AtomicFile.Move(FilePath, target, HeldTimeout);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return !File.Exists(FilePath);
         }
     }
 
     /// <summary>
     /// Writes the snapshot atomically: encodes to a temp file in the same directory and renames it
     /// into place, so a crashed write never leaves a half-written destination. Creates the directory
-    /// if needed.
+    /// if needed. Throws IOException, writing nothing, while a file LoadForUpdate could not load is still
+    /// in the way.
     /// </summary>
     public void Save(Snapshot snapshot)
     {
+        if (_mustSetAside)
+        {
+            if (!TrySetAside()) throw new IOException($"{FilePath} did not load and could not be set aside");
+            _mustSetAside = false;
+        }
         Directory.CreateDirectory(_directory);
         var temp = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         File.WriteAllText(temp, ControlJson.Serialize(snapshot));

@@ -92,16 +92,25 @@ public class PersistenceStoreTests : IDisposable
 
     private string[] SetAside() => Directory.GetFiles(_dir, "workspaces.json.unreadable-*");
 
+    private string StateFile => Path.Combine(_dir, "workspaces.json");
+
+    private PersistenceStore QuickStore() => new(_dir) { HeldTimeout = TimeSpan.FromMilliseconds(50) };
+
+    private static Snapshot OneWorkspace() => new()
+    {
+        Workspaces = [new WorkspaceSnapshot { Id = Guid.NewGuid(), Name = "w", Sessions = [] }],
+    };
+
     [Fact]
     public void CorruptJsonIsSetAsideByteForByte()
     {
         Directory.CreateDirectory(_dir);
         byte[] garbage = "{ not a snapshot"u8.ToArray();
-        File.WriteAllBytes(Path.Combine(_dir, "workspaces.json"), garbage);
+        File.WriteAllBytes(StateFile, garbage);
 
-        Assert.Empty(NewStore().Load().Workspaces);
+        Assert.Empty(NewStore().LoadForUpdate().Workspaces);
 
-        Assert.False(File.Exists(Path.Combine(_dir, "workspaces.json")));
+        Assert.False(File.Exists(StateFile));
         Assert.Equal(garbage, File.ReadAllBytes(Assert.Single(SetAside())));
     }
 
@@ -110,21 +119,33 @@ public class PersistenceStoreTests : IDisposable
     {
         Directory.CreateDirectory(_dir);
         const string newer = "{\"version\":999,\"workspaces\":[]}";
-        File.WriteAllText(Path.Combine(_dir, "workspaces.json"), newer);
+        File.WriteAllText(StateFile, newer);
 
-        NewStore().Load();
+        NewStore().LoadForUpdate();
 
         Assert.Equal(newer, File.ReadAllText(Assert.Single(SetAside())));
+    }
+
+    [Fact]
+    public void APlainLoadLeavesAnUndecodableFileInPlace()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(StateFile, "{ not a snapshot");
+
+        Assert.Empty(NewStore().Load().Workspaces);
+
+        Assert.Equal("{ not a snapshot", File.ReadAllText(StateFile));
+        Assert.Empty(SetAside());
     }
 
     [Fact]
     public void ASecondUnreadableFileDoesNotReplaceTheFirst()
     {
         Directory.CreateDirectory(_dir);
-        File.WriteAllText(Path.Combine(_dir, "workspaces.json"), "{ first");
-        NewStore().Load();
-        File.WriteAllText(Path.Combine(_dir, "workspaces.json"), "{ second");
-        NewStore().Load();
+        File.WriteAllText(StateFile, "{ first");
+        NewStore().LoadForUpdate();
+        File.WriteAllText(StateFile, "{ second");
+        NewStore().LoadForUpdate();
 
         Assert.Equal(["{ first", "{ second"], SetAside().Select(File.ReadAllText).Order());
     }
@@ -133,25 +154,69 @@ public class PersistenceStoreTests : IDisposable
     public void AMissingFileSetsNothingAside()
     {
         Directory.CreateDirectory(_dir);
-        NewStore().Load();
-        Assert.Empty(Directory.GetFiles(_dir));
+        NewStore().LoadForUpdate();
+        NewStore().Save(OneWorkspace());
+        Assert.Equal([StateFile], Directory.GetFiles(_dir));
     }
 
     [Fact]
     public async Task AFileAnotherProcessHoldsForAMomentStillLoads()
     {
         var store = NewStore();
-        store.Save(new Snapshot
-        {
-            Workspaces = [new WorkspaceSnapshot { Id = Guid.NewGuid(), Name = "w", Sessions = [] }],
-        });
-        var held = new FileStream(Path.Combine(_dir, "workspaces.json"), FileMode.Open, FileAccess.Read, FileShare.None);
+        store.Save(OneWorkspace());
+        var held = new FileStream(StateFile, FileMode.Open, FileAccess.Read, FileShare.None);
         var release = Task.Delay(200).ContinueWith(_ => held.Dispose());
 
-        var snapshot = store.Load();
+        var snapshot = store.LoadForUpdate();
 
         await release;
         Assert.Single(snapshot.Workspaces);
         Assert.Empty(SetAside());
+    }
+
+    [Fact]
+    public void AFileHeldThroughTheLoadIsSetAsideBeforeTheNextSave()
+    {
+        NewStore().Save(OneWorkspace());
+        var original = File.ReadAllBytes(StateFile);
+        var store = QuickStore();
+        using (new FileStream(StateFile, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Empty(store.LoadForUpdate().Workspaces);
+
+        store.Save(new Snapshot { Workspaces = [] });
+
+        Assert.Equal(original, File.ReadAllBytes(Assert.Single(SetAside())));
+        Assert.Empty(NewStore().Load().Workspaces);
+    }
+
+    [Fact]
+    public void AnUndecodableFileThatCouldNotBeMovedIsSetAsideBeforeTheNextSave()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(StateFile, "{ not a snapshot");
+        var store = QuickStore();
+        using (new FileStream(StateFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+            store.LoadForUpdate();
+        Assert.Empty(SetAside());
+
+        store.Save(OneWorkspace());
+
+        Assert.Equal("{ not a snapshot", File.ReadAllText(Assert.Single(SetAside())));
+        Assert.Single(NewStore().Load().Workspaces);
+    }
+
+    [Fact]
+    public void ASaveRefusesWhileTheFileItCouldNotReadCannotBeMoved()
+    {
+        NewStore().Save(OneWorkspace());
+        var original = File.ReadAllBytes(StateFile);
+        var store = QuickStore();
+        using var held = new FileStream(StateFile, FileMode.Open, FileAccess.Read, FileShare.None);
+        store.LoadForUpdate();
+
+        Assert.ThrowsAny<IOException>(() => store.Save(new Snapshot { Workspaces = [] }));
+
+        held.Dispose();
+        Assert.Equal(original, File.ReadAllBytes(StateFile));
     }
 }
