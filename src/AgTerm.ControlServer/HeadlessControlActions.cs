@@ -767,6 +767,11 @@ public sealed partial class HeadlessControlActions : IControlActions
             CloseOne(store, id, undoable && CloseGraceUndoEnabled, undoable));
     }
 
+    public CheckedSessionClose CloseSessionChecked(Guid target, Guid window, IReadOnlySet<Guid> expectCompanions) =>
+        window == WindowId
+            ? _store.CloseSessionChecked(target, expectCompanions)
+            : CheckedSessionClose.Refused(CheckedCloseRefusal.WindowNotFound);
+
     private static ControlResponse CloseOne(AppStore store, Guid id, bool soft, bool undoable)
     {
         var closed = ClosingGroup(store, [id]);

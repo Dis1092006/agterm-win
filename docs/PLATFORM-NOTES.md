@@ -671,6 +671,12 @@ Limits:
 - When agterm itself runs inside a job that does not allow breakaway (some launchers and IDE hosts do this), a pane program that asks for breakaway now succeeds: its child leaves the pane's job and stays in the outer job. Before this change `CreateProcess` failed with `ERROR_ACCESS_DENIED`. Outside such a job nothing changes.
 - Windows Terminal closes the pseudoconsole and relies on `CTRL_CLOSE` only. It had a job object for its panes and removed it (microsoft/terminal#2198), because the job also ended programs the user meant to keep. The port's job ends nothing by itself.
 
+## A resize while a pane is behind on its output
+
+xterm.js parses output in time slices and keeps up to 50 parsed chunks at the front of its write queue. A resize calls `flushSync`, which starts at the front and ignores how far the parser got (6.1.0-beta.304). The parsed chunks run again: the scrollback shows them twice, and the program gets a second answer to its old queries.
+
+`flushOnlyUnparsedOutput` in `bridge.js` drops the parsed chunks and their callbacks before the flush. It uses private fields of xterm.js, because the public API has no access to the queue. When xterm.js is updated, run `XtermPageResizeDuringOutputLiveTests` without the workaround: if it passes, remove the workaround.
+
 ## Session font size
 
 As upstream at `7df70fe`, the main pane saves its font size in `session.fontSize`, and the pane opens at that size after a relaunch. A font chord and `agtermctl font inc|dec|reset` save it. Split, scratch, overlay and quick panes do not save their size. A split pane promoted to the main pane saves its size from then on (`agtermApp.swift:253`, `:270-275`). A font chord acts on the pane that received the key, as upstream's `focusedSurface()` (`AppActions.swift:931-934`): the page sends that pane's id with the chord. A chord pressed outside the terminal acts on the selected session's active pane. Two differences come from ghostty `4dcb09a`, the revision upstream builds against:
@@ -1166,6 +1172,10 @@ New commands and fields taken from upstream `ed831ab` (v0.36.0) beyond the pin `
 - Windows Transparency effects and the window: with Settings > Personalization > Colors > Transparency effects off, the window is opaque and the saved `backgroundOpacity` and `backgroundBlur` do not change (upstream as `c63e5158`, where the macOS switch is Reduce Transparency). `ignoreReduceTransparency: true` in `settings.json`, or Settings > Appearance > "Stay transparent when Windows effects are off", keeps the opacity (upstream `b5703b43`, #814). The palettes and the session switcher follow Windows in both cases. A change of the Windows switch applies while the app runs.
   - Upstream keeps the blur too. Windows draws Desktop Acrylic as a solid color while the effects are off, so the port keeps the opacity and drops the blur until they are on again.
   - The label and the hint name the Windows switch, not Reduce Transparency.
+- Checked close: `session.close.checked` (arg `expectCompanions`, result `recentID`) and `agtermctl session close --expect-companions` (upstream `1ac04762`, #1119). It closes a session and its companions only while the companions are exactly the listed ones, on the same path as `session.close`.
+  - Upstream's refusals for a remote session (`session.close.checked requires a local session and local companions`) and for catalog operation arguments (`session.close.checked does not support catalog operation arguments`, `session.close.checked takes no operation id`) do not exist: the port has no remote sessions and no `opID`, `epoch`, `rev`, `panes` or `scratch` args. An `opID` sent anyway is ignored, as any unknown arg is.
+  - The CLI has no `--terminate` and no catalog operation options. `--expect-companions cannot be combined with --undoable or --terminate` is kept as upstream words it.
+  - `recentID` is answered by this command only. `session.close` does not answer it yet.
 
 ## Windows-only extensions
 

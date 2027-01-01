@@ -21,7 +21,7 @@ public class LiveApplicationHostRoutingTests
     /// resolvePlacementStore does: they place something new, act on the window itself, or read it.</summary>
     private static readonly Command[] ActiveWindow =
     [
-        Command.Tree, Command.EventsRead, Command.SessionNew, Command.SessionGo,
+        Command.Tree, Command.EventsRead, Command.SessionNew, Command.SessionGo, Command.SessionCloseChecked,
         Command.WorkspaceNew, Command.WorkspaceFilter, Command.WorkspaceGo,
         Command.Sidebar, Command.SidebarMode, Command.SidebarFlaggedLayout, Command.SidebarExpand,
         Command.SidebarCollapse, Command.SidebarWidth,

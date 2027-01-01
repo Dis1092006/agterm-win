@@ -333,7 +333,9 @@ omitted when expanded).
 - `close [--target T ...] [--undoable]` — close one session, or repeat `--target` to close a batch with one
   grace-period undo. `--undoable` uses the grace window when `closeGraceUndoEnabled` allows it, and the
   result carries `undoable` (`true` when the close can be undone). A parent closes with its companions;
-  `closed` lists every id it closed.
+  `closed` lists every id it closed. `close --window W --target UUID --expect-companions UUIDS`
+  (full ids, `''` for none) closes the group only if its companions are still exactly those, so one
+  opened after you read `tree` survives: read `tree` again on `session companions changed`.
 - `select` · `rename <name>` · `reveal` (checks that the focused pane's cwd exists and selects the session;
   it does not open Explorer — the sidebar's **Reveal in Explorer** item does).
 - `wait --until idle|active|completed|blocked [--until ...] [--timeout SECONDS] [--target]` — block until the session's agent status is one of the given values (CLI-side loop, no wire command). It prints the status and exits 0; exits 2 with `session closed` if the session closes first, and 124 with `timed out` after `--timeout`.

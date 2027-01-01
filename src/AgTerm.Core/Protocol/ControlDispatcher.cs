@@ -28,6 +28,8 @@ public sealed partial class ControlDispatcher
                 return _actions.ControlTree(request.Args?.Window);
             case Command.EventsRead:
                 return DispatchEventsRead(request);
+            case Command.SessionCloseChecked:
+                return DispatchCheckedClose(request);
             case Command.SessionNew or Command.SessionDuplicate or Command.SessionSelect
                 or Command.SessionGo or Command.SessionClose or Command.SessionRename
                 or Command.SessionReveal or Command.SessionMove or Command.SessionFlag
@@ -108,6 +110,63 @@ public sealed partial class ControlDispatcher
         request.Target is not null || request.Args?.Window is not null
             ? Err($"{request.Cmd.ToWire()} takes no target or --window")
             : null;
+
+    /// <summary>Checks a session.close.checked request without touching anything, so a host that picks a
+    /// window first can refuse in the same words.</summary>
+    public static (CheckedCloseRequest? Request, ControlResponse? Rejection) ParseCheckedClose(
+        ControlRequest request)
+    {
+        static (CheckedCloseRequest?, ControlResponse?) Reject(string error) => (null, Err(error));
+
+        if (!ControlResolve.TryParseFullId(request.Target, out var target))
+            return Reject("session.close.checked requires one full target UUID");
+        if (request.Args is not { ExpectCompanions: { } expected } args)
+            return Reject("session.close.checked requires expectCompanions (use [] for none)");
+        if (args.Targets is not null || args.Undoable == true)
+            return Reject("session.close.checked does not support batch or undoable close");
+        if (!ControlResolve.TryParseFullId(args.Window, out var window))
+            return Reject("session.close.checked requires a full UUID for --window");
+        var companions = new HashSet<Guid>();
+        foreach (var value in expected)
+        {
+            if (!ControlResolve.TryParseFullId(value, out var id))
+                return Reject("session.close.checked requires full UUIDs in expectCompanions");
+            companions.Add(id);
+        }
+        return (new CheckedCloseRequest(target, window, companions), null);
+    }
+
+    private ControlResponse DispatchCheckedClose(ControlRequest request)
+    {
+        var (parsed, rejection) = ParseCheckedClose(request);
+        if (parsed is null) return rejection!;
+        var outcome = _actions.CloseSessionChecked(parsed.Target, parsed.Window, parsed.ExpectCompanions);
+        if (outcome.Refusal is { } refusal) return Err(Wording(refusal, parsed));
+        return new ControlResponse
+        {
+            Ok = true,
+            Result = new ControlResult
+            {
+                Id = Upper(parsed.Target),
+                Affected = outcome.Closed.Count > 1 ? outcome.Closed.Count : null,
+                Closed = [.. outcome.Closed.Select(Upper)],
+                RecentId = outcome.Recent is { } recent ? Upper(recent) : null,
+            },
+        };
+
+        static string Upper(Guid id) => id.ToString("D").ToUpperInvariant();
+
+        static string Wording(CheckedCloseRefusal refusal, CheckedCloseRequest parsed) => refusal switch
+        {
+            CheckedCloseRefusal.MissingSession => ControlResolve.NotFoundMessage("session", Upper(parsed.Target)),
+            CheckedCloseRefusal.AmbiguousSession =>
+                "a session or companion UUID is duplicated in the selected window",
+            CheckedCloseRefusal.WindowNotFound => ControlResolve.NotFoundMessage("window", Upper(parsed.Window)),
+            CheckedCloseRefusal.CompanionsChanged => "session companions changed; read tree before retrying",
+            CheckedCloseRefusal.ParkedCompanions => "session group has companions pending undo",
+            _ => throw new ArgumentOutOfRangeException(nameof(refusal)),
+        };
+    }
 
     private ControlResponse DispatchBrowserLinks(ControlRequest request)
     {

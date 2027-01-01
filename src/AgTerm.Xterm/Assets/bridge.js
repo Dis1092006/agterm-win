@@ -3831,6 +3831,22 @@ for (const event of ["keydown", "keyup"])
     for (const pane of panes.values()) updateTerminalLinkModifier(pane, ev);
   }, true);
 
+// xterm.js parses in time slices and keeps up to 50 parsed chunks at the front of its write queue. flushSync,
+// which resize calls, starts at the front, so it would parse them again: drop them first. Their callbacks ran.
+function flushOnlyUnparsedOutput(term) {
+  const queue = term._core._writeBuffer;
+  const flushSync = queue.flushSync;
+  queue.flushSync = () => {
+    // called from inside a running flushSync: it returns at once, and the one that runs counts on the queue as it is
+    if (!queue._isSyncWriting) {
+      queue._writeBuffer.splice(0, queue._bufferOffset);
+      queue._callbacks.splice(0, queue._bufferOffset);
+      queue._bufferOffset = 0;
+    }
+    flushSync.call(queue);
+  };
+}
+
 function openPane(paneId, opts) {
   if (panes.has(paneId)) return null;
   const el = document.createElement("div");
@@ -3851,6 +3867,7 @@ function openPane(paneId, opts) {
       opts && typeof opts.fontSize === "number" ? opts.fontSize : null,
     ),
   );
+  flushOnlyUnparsedOutput(term);
   const fitAddon = new FitAddon.FitAddon();
   const searchAddon = new SearchAddon.SearchAddon();
   const serializeAddon = new SerializeAddon.SerializeAddon();
