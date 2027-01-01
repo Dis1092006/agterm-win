@@ -94,14 +94,16 @@ public sealed class PersistenceStore
     /// tries again and writes nothing until it succeeds.</summary>
     public Snapshot LoadForUpdate()
     {
-        var snapshot = Read(out var failedFileExists);
-        if (failedFileExists) _mustSetAside = !TrySetAside();
+        var snapshot = Read(out var failed);
+        if (failed) _mustSetAside = !TrySetAside();
         return snapshot ?? Empty();
     }
 
-    private Snapshot? Read(out bool failedFileExists)
+    /// <summary>The snapshot, or null; <paramref name="failed"/> is false only when it decoded or the file is not there.
+    /// An error that is not a missing file counts as a file that is there: File.Exists is false for one it cannot query.</summary>
+    private Snapshot? Read(out bool failed)
     {
-        failedFileExists = false;
+        failed = false;
         Snapshot? snapshot = null;
         try
         {
@@ -116,12 +118,12 @@ public sealed class PersistenceStore
         {
         }
         if (snapshot is not null && snapshot.Version == Snapshot.CurrentVersion) return snapshot;
-        failedFileExists = File.Exists(FilePath);
+        failed = true;
         return null;
     }
 
     /// <summary>Renames the file to <c>{name}.unreadable-{local time}</c>, adding a counter when that name is
-    /// taken. False when the file is still there.</summary>
+    /// taken. True when it moved or is gone; false on any other error, which may leave it in place.</summary>
     private bool TrySetAside()
     {
         var stem = $"{FilePath}.unreadable-{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}";
@@ -132,9 +134,13 @@ public sealed class PersistenceStore
             AtomicFile.Move(FilePath, target, HeldTimeout);
             return true;
         }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return true;
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return !File.Exists(FilePath);
+            return false;
         }
     }
 
