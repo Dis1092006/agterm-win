@@ -3837,7 +3837,7 @@ function flushOnlyUnparsedOutput(term) {
   const queue = term._core._writeBuffer;
   const flushSync = queue.flushSync;
   queue.flushSync = () => {
-    // called by a handler of the chunk being parsed: the parser still counts on the queue as it is
+    // called from inside a running flushSync: it returns at once, and the one that runs counts on the queue as it is
     if (!queue._isSyncWriting) {
       queue._writeBuffer.splice(0, queue._bufferOffset);
       queue._callbacks.splice(0, queue._bufferOffset);
