@@ -63,7 +63,7 @@ public sealed class XtermPage
         _host.JsonMessageReceived += OnMessage;
         _host.MapVirtualHostToFolder(AssetsHost, XtermAssets.Directory);
         _host.ServeFiles(BackgroundHost, ServeImage);
-        _host.Navigate($"https://{AssetsHost}/terminal.html");
+        _host.Navigate($"https://{AssetsHost}/terminal.html?conptyBuild={Environment.OSVersion.Version.Build}");
         return _ready.Task;
     }
 

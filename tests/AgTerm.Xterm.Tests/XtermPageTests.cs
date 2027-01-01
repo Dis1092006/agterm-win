@@ -37,7 +37,8 @@ public class XtermPageTests
         var init = page.InitializeAsync();
         Assert.False(init.IsCompleted);
         Assert.Equal(("agterm.assets", XtermAssets.Directory), Assert.Single(_host.Mapped));
-        Assert.Equal("https://agterm.assets/terminal.html", Assert.Single(_host.Navigated));
+        Assert.Equal($"https://agterm.assets/terminal.html?conptyBuild={Environment.OSVersion.Version.Build}",
+            Assert.Single(_host.Navigated));
 
         _host.RaiseMessage("""{"type":"ready"}""");
         await init;
