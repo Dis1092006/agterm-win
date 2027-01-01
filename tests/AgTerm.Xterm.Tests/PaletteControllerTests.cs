@@ -510,6 +510,19 @@ public sealed class PaletteViewSourceTests
     }
 
     [Fact]
+    public void Opening_scrolls_to_the_initial_selection_after_the_list_is_laid_out()
+    {
+        var code = File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "AgTerm.App", "PaletteView.xaml.cs"));
+
+        Assert.Matches(
+            @"_controller\.Open\(items, options\);[\s\S]*?DispatcherQueue\.TryEnqueue\(ScrollSelectedIntoView\);",
+            code);
+        Assert.Matches(
+            @"private void ScrollSelectedIntoView\(\)\s*\{\s*if \(_controller\.IsOpen && _controller\.SelectedItem is \{ \} selected\)\s*\{(?:\s*//[^\n]*)*\s*ResultsList\.UpdateLayout\(\);\s*ResultsList\.ScrollIntoView\(selected\);",
+            code);
+    }
+
+    [Fact]
     public void Scrim_ignores_the_tap_of_a_press_that_activated_the_window()
     {
         var root = FindRepoRoot();
