@@ -119,6 +119,33 @@ public class AppStoreCompanionsTests
         Assert.Equal([g.Second.Id], Ids(g.Personal));
     }
 
+    // upstream checkedCloseUsesParentIDsAfterPartiallyReopeningAWorkspace keeps the reopened companion linked to
+    // its parent in another workspace; the port's reopen regroups and drops that link, so no group spans two workspaces
+    [Fact]
+    public void Checked_close_after_partially_reopening_a_workspace_sees_the_companion_as_its_own_session()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var home = store.AddWorkspace("home");
+        var parent = store.AddSession(home.Id, "/parent")!;
+        var neighbor = new SessionSnapshot { Id = Guid.NewGuid(), Cwd = "/neighbor" };
+        var companion = new SessionSnapshot { Id = Guid.NewGuid(), Cwd = "/companion", ParentId = parent.Id };
+        var workspace = new WorkspaceSnapshot
+        {
+            Id = Guid.NewGuid(), Name = "reopened", Sessions = [neighbor, store.SessionSnapshot(parent), companion],
+        };
+        Assert.True(store.RestoreRecentClosed(new RecentClosedItem
+        {
+            Id = Guid.NewGuid(), Kind = RecentClosedKind.Workspace, Title = workspace.Name,
+            Workspace = new RecentClosedWorkspace { Snapshot = workspace },
+        }));
+
+        Assert.Null(store.SessionWithId(companion.Id)!.ParentId);
+        Assert.Equal(CheckedCloseRefusal.CompanionsChanged,
+            store.CloseSessionChecked(parent.Id, Expect(companion.Id)).Refusal);
+        Assert.Equal([parent.Id], store.CloseSessionChecked(parent.Id, Expect()).Closed);
+        Assert.NotNull(store.SessionWithId(companion.Id));
+    }
+
     [Fact]
     public void Checked_close_leaves_a_companion_pending_undo_parked()
     {
