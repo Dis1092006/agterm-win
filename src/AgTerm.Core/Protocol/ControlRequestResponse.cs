@@ -174,6 +174,10 @@ public sealed record ControlResult
     [JsonPropertyName("closed")]
     public string[]? Closed { get; init; }
 
+    /// <summary>The Recent Closed entry a session.close.checked wrote, which recent.open takes.</summary>
+    [JsonPropertyName("recentID")]
+    public string? RecentId { get; init; }
+
     /// <summary>The id every copy of a msg.send shares.</summary>
     [JsonPropertyName("messageID")]
     public string? MessageId { get; init; }

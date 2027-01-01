@@ -160,7 +160,7 @@ These extend the second catalog, section 2.
 - `agtermctl act NAME` runs a built-in action by its keymap name through `action.run`, and `agtermctl call COMMAND --args JSON` sends any control command #1464. Port: not done.
 - `agtermctl insert TEXT` types into the focused field of a page or an ask (arg `ask`, result `insert`) #1302; `--submit` presses Return through `insert.submit` #1426. Port: not done.
 - `pick`: an item takes a hidden `search` string #1287. `pick --session S` binds a picker to a session, reported as `pick` on its node, and `--timeout` on `pick` and `ask open` cancels one left unanswered (arg `timeout`) #949. Port: not done.
-- `session close --expect-companions UUIDS` closes only when the companions match, through `session.close.checked` (arg `expectCompanions`) #1119. Port: not done.
+- `session close --expect-companions UUIDS` closes only when the companions match, through `session.close.checked` (arg `expectCompanions`) #1119. Port: done. It differs in that the port has no remote or catalog refusals and no `--terminate` or catalog options to exclude (PLATFORM-NOTES "Upstream features adopted beyond the pin").
 - `session close` answers `recentID` or `undoID`, and `session.undo` takes the second while the grace lasts #999. Port: not done.
 - `session split close --pane-id ID` ends either pane, through `session.split.close.pane` #1445. Port: not done.
 - `keymap.run.pane` runs a custom command in the pane that `--pane-id` names #1272. Port: not done.

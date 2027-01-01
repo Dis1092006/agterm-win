@@ -1,6 +1,7 @@
 {
-  "comment": "Upstream commands and fields taken beyond the parity pin 7df70fe. Each entry names the upstream commit it follows. Parity tests check: port = parity/surface.json + this file, and every entry exists in docs/upstream/surface-v0.36.0.json where that snapshot covers the section.",
+  "comment": "Upstream commands and fields taken beyond the parity pin 7df70fe. Each entry names the upstream commit it follows. Parity tests check: port = parity/surface.json + this file, and every entry exists in docs/upstream/surface-v0.36.0.json where that snapshot covers the section (commands, args and results are checked against surface-v0.51.1.json).",
   "commands": [
+    { "wire": "session.close.checked", "upstream": "1ac04762" },
     { "wire": "pick.open", "upstream": "6b6323ed" },
     { "wire": "pick.result", "upstream": "6b6323ed" },
     { "wire": "pick.cancel", "upstream": "6b6323ed" },
@@ -54,6 +55,7 @@
     { "wire": "restore.capture", "upstream": "22f3c7c9" }
   ],
   "args": [
+    { "name": "expectCompanions", "upstream": "1ac04762" },
     { "name": "items", "upstream": "6b6323ed" },
     { "name": "prompt", "upstream": "6b6323ed" },
     { "name": "query", "upstream": "33cd0872" },
@@ -103,6 +105,7 @@
     { "name": "page", "upstream": "8cfd0a54" }
   ],
   "result": [
+    { "name": "recentID", "upstream": "b4ac0ee0" },
     { "name": "sidebarWidth", "upstream": "7977f202" },
     { "name": "pick", "upstream": "6b6323ed" },
     { "name": "pane", "upstream": "1b765e69" },

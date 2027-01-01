@@ -1172,6 +1172,10 @@ New commands and fields taken from upstream `ed831ab` (v0.36.0) beyond the pin `
 - Windows Transparency effects and the window: with Settings > Personalization > Colors > Transparency effects off, the window is opaque and the saved `backgroundOpacity` and `backgroundBlur` do not change (upstream as `c63e5158`, where the macOS switch is Reduce Transparency). `ignoreReduceTransparency: true` in `settings.json`, or Settings > Appearance > "Stay transparent when Windows effects are off", keeps the opacity (upstream `b5703b43`, #814). The palettes and the session switcher follow Windows in both cases. A change of the Windows switch applies while the app runs.
   - Upstream keeps the blur too. Windows draws Desktop Acrylic as a solid color while the effects are off, so the port keeps the opacity and drops the blur until they are on again.
   - The label and the hint name the Windows switch, not Reduce Transparency.
+- Checked close: `session.close.checked` (arg `expectCompanions`, result `recentID`) and `agtermctl session close --expect-companions` (upstream `1ac04762`, #1119). It closes a session and its companions only while the companions are exactly the listed ones, on the same path as `session.close`.
+  - Upstream's refusals for a remote session (`session.close.checked requires a local session and local companions`) and for catalog operation arguments (`session.close.checked does not support catalog operation arguments`, `session.close.checked takes no operation id`) do not exist: the port has no remote sessions and no `opID`, `epoch`, `rev`, `panes` or `scratch` args. An `opID` sent anyway is ignored, as any unknown arg is.
+  - The CLI has no `--terminate` and no catalog operation options. `--expect-companions cannot be combined with --undoable or --terminate` is kept as upstream words it.
+  - `recentID` is answered by this command only. `session.close` does not answer it yet.
 
 ## Windows-only extensions
 
