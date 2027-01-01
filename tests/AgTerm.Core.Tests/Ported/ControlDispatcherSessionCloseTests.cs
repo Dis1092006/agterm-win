@@ -30,6 +30,7 @@ public class ControlDispatcherSessionCloseTests
         { "active", Valid(), "session.close.checked requires one full target UUID" },
         { Id[..8], Valid(), "session.close.checked requires one full target UUID" },
         { $" {Id}", Valid(), "session.close.checked requires one full target UUID" },
+        { "+" + Id[1..], Valid(), "session.close.checked requires one full target UUID" },
         { Id, null, "session.close.checked requires expectCompanions (use [] for none)" },
         { Id, new ControlArgs { Window = Window }, "session.close.checked requires expectCompanions (use [] for none)" },
         {

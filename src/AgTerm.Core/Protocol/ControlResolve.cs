@@ -89,7 +89,9 @@ public static class ControlResolve
     public static bool TryParseFullId(string? text, out Guid id)
     {
         id = default;
-        return text is { Length: 36 } && Guid.TryParseExact(text, "D", out id);
+        // the "D" parse also takes a sign or 0x inside a field and fills it with zeros; the round trip refuses that
+        return text is { Length: 36 } && Guid.TryParseExact(text, "D", out id)
+            && string.Equals(id.ToString("D"), text, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>The canonical not-found control error for a target resolution miss.</summary>

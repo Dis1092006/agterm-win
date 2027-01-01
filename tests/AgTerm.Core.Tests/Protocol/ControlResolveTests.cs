@@ -100,4 +100,23 @@ public class ControlResolveTests
         Assert.Equal(Path.Combine(@"C:\appsupport", "agterm.sock"),
             ControlResolve.SocketPath(stateDir: null, appSupport: @"C:\appsupport"));
     }
+
+    [Theory]
+    [InlineData("aaaa1111-0000-0000-0000-000000000001")]
+    [InlineData("AAAA1111-0000-0000-0000-000000000001")]
+    public void AFullIdParsesInEitherCase(string text)
+    {
+        Assert.True(ControlResolve.TryParseFullId(text, out var id));
+        Assert.Equal(A, id);
+    }
+
+    // .NET reads these as numbers and fills the sign or the 0x with zeros; Swift's UUID(uuidString:) refuses them
+    [Theory]
+    [InlineData("+AAA1111-0000-0000-0000-000000000001")]
+    [InlineData("AAAA1111-+000-0000-0000-000000000001")]
+    [InlineData("0xAA1111-0000-0000-0000-000000000001")]
+    [InlineData("AAAA1111-0000-0000-0000-+00000000001")]
+    [InlineData("{AAAA1111-0000-0000-0000-00000000001}")]
+    public void AnIdWithANonHexDigitIsNotFull(string text) =>
+        Assert.False(ControlResolve.TryParseFullId(text, out _));
 }
