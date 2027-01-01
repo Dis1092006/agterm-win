@@ -89,4 +89,48 @@ public class PersistenceStoreTests : IDisposable
         store.Save(new Snapshot { Version = 1, Workspaces = Array.Empty<WorkspaceSnapshot>() });
         Assert.True(File.Exists(Path.Combine(_dir, "windows-test.json")));
     }
+
+    [Fact]
+    public void AMissingFileMayBeWritten()
+    {
+        NewStore().Load(out var writable);
+        Assert.True(writable);
+    }
+
+    [Fact]
+    public void ADecodedFileMayBeWritten()
+    {
+        var store = NewStore();
+        store.Save(new Snapshot { Workspaces = Array.Empty<WorkspaceSnapshot>() });
+        store.Load(out var writable);
+        Assert.True(writable);
+    }
+
+    [Fact]
+    public void CorruptJsonMayNotBeWritten()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(Path.Combine(_dir, "workspaces.json"), "{not json");
+        Assert.Empty(NewStore().Load(out var writable).Workspaces);
+        Assert.False(writable);
+    }
+
+    [Fact]
+    public void AVersionMismatchMayNotBeWritten()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(Path.Combine(_dir, "workspaces.json"), "{\"version\":999,\"workspaces\":[]}");
+        NewStore().Load(out var writable);
+        Assert.False(writable);
+    }
+
+    [Fact]
+    public void AFileAnotherProcessHoldsMayNotBeWritten()
+    {
+        var store = NewStore();
+        store.Save(new Snapshot { Workspaces = Array.Empty<WorkspaceSnapshot>() });
+        using var held = new FileStream(Path.Combine(_dir, "workspaces.json"), FileMode.Open, FileAccess.Read, FileShare.None);
+        Assert.Empty(store.Load(out var writable).Workspaces);
+        Assert.False(writable);
+    }
 }

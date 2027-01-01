@@ -78,7 +78,12 @@ public sealed class PersistenceStore
 
     /// <summary>Loads the snapshot, recovering a default empty snapshot on any failure (missing file,
     /// unreadable data, corrupt JSON, or version mismatch).</summary>
-    public Snapshot Load()
+    public Snapshot Load() => Load(out _);
+
+    /// <summary>Load, also saying whether a save may replace the file: it decoded or does not exist yet.
+    /// A file that exists and fails to load is the user's state all the same (upstream loadSnapshotForStore,
+    /// 078c2829).</summary>
+    public Snapshot Load(out bool writable)
     {
         Snapshot? snapshot;
         try
@@ -90,7 +95,12 @@ public sealed class PersistenceStore
         {
             snapshot = null;
         }
-        if (snapshot is null || snapshot.Version != Snapshot.CurrentVersion) return Empty();
+        if (snapshot is null || snapshot.Version != Snapshot.CurrentVersion)
+        {
+            writable = !File.Exists(FilePath);
+            return Empty();
+        }
+        writable = true;
         return snapshot;
     }
 

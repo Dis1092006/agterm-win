@@ -79,12 +79,9 @@ public sealed class LiveWindowHost
             FlaggedLayout = flaggedLayout,
         };
 
-        var snapshot = _persistence.Load();
-        if (snapshot.Workspaces.Length > 0)
-        {
-            Store.Restore(snapshot, launchRestore);
-        }
-        else if (seedIfEmpty)
+        var snapshot = _persistence.Load(out var writable);
+        // a seed saves, so it would replace a file that failed to load; the window opens empty instead
+        if (snapshot.Workspaces.Length == 0 && seedIfEmpty && writable)
         {
             var workspace = Store.AddWorkspace(Store.DefaultWorkspaceName);
             Store.AddSession(workspace.Id, homeDirectory);
@@ -93,7 +90,7 @@ public sealed class LiveWindowHost
         {
             Store.Restore(snapshot, launchRestore);
         }
-        Store.SaveArmedLaunch();
+        if (writable) Store.SaveArmedLaunch();
         bootstrapping = false;
 
         Actions = CreateActions();
