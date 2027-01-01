@@ -38,7 +38,7 @@ The parity pin is upstream `7df70fe`, and `parity/surface.json` is its snapshot.
 - `CONTRIBUTING.md` restates some of these rules for people. A change to a rule here updates it there in the same PR.
 - A review, by a person or an agent, ranks findings by `REVIEW.md`: what a bug costs here, what to check first and what to skip.
 - Every PR raises the app version, `<Version>` in `Directory.Build.props`, whatever it changes.
-- A change to the skill raises the plugin version: the `version` in `plugins/agterm/.claude-plugin/plugin.json`, `plugins/agterm/.codex-plugin/plugin.json` and the plugin entry of `.claude-plugin/marketplace.json`. Claude Code does not update an installed plugin while that string stays the same. The plugin version is separate from the app version, so a PR that leaves the skill alone leaves it alone too. `SkillTextTests` checks that the three are equal.
+- A change to the skill raises the plugin version: the `version` in `plugins/agterm/.claude-plugin/plugin.json`, `plugins/agterm/.codex-plugin/plugin.json` and the plugin entry of `.claude-plugin/marketplace.json`. Claude Code does not update an installed plugin while that string stays the same. The plugin version has the app's major and minor, and its patch moves only with the skill: a PR that leaves the skill alone leaves it alone too, and a PR that raises the app's minor sets the plugin to `<major>.<minor>.0`. `SkillTextTests` checks that the three are equal and that the minor matches the app's.
 
 ## Layout
 

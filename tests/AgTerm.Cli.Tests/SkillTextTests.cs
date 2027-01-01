@@ -343,7 +343,7 @@ public class SkillTextTests
     }
 
     // Claude Code takes the plugin version from the manifest first and does not update an installed plugin while
-    // that string stays the same. A person raises it by hand when the skill changes, apart from the app version,
+    // that string stays the same. A person raises it by hand when the skill changes,
     // so a release that leaves the skill alone does not update the plugin.
     [Fact]
     public void Plugin_manifests_carry_one_version()
@@ -354,6 +354,18 @@ public class SkillTextTests
         Assert.Equal(version, (string?)ReadJson("plugins", "agterm", ".codex-plugin", "plugin.json")["version"]);
         var entry = Assert.Single(ReadJson(".claude-plugin", "marketplace.json")["plugins"]!.AsArray())!;
         Assert.Equal(version, (string?)entry["version"]);
+    }
+
+    // the plugin's patch moves only with the skill, so a release that leaves the skill alone does not update the
+    // plugin, while its major.minor names the app line the skill describes
+    [Fact]
+    public void Plugin_version_follows_the_app_minor_version()
+    {
+        var props = System.Xml.Linq.XDocument.Load(Path.Combine(FindRepoRoot(), "Directory.Build.props"));
+        var app = Assert.Single(props.Descendants("Version")).Value;
+        var plugin = (string)ReadJson("plugins", "agterm", ".claude-plugin", "plugin.json")["version"]!;
+
+        Assert.Equal(app[..app.LastIndexOf('.')], plugin[..plugin.LastIndexOf('.')]);
     }
 
     // "Windows Terminal" is the name of Microsoft's terminal app, so "a Windows terminal" in a plugin listing reads
