@@ -809,6 +809,49 @@ public class XtermPageAskLiveTests
         Assert.Equal(new[] { "right:w" }, chords);
     }
 
+    [Fact]
+    public async Task The_release_and_repeats_of_a_window_chord_over_a_question_do_not_reach_the_next_pane()
+    {
+        var (page, view) = await BootInputAsync("line");
+        await _webView.RunAsync(_ => page.SetInterceptChordsAsync([new Core.Keymap.PhysicalChord(true, false, false, "w")]));
+        var next = await _webView.RunAsync(_ => page.OpenTerminalAsync("next"));
+        var typed = new EventRecorder<string>();
+        next.DataReceived += data => typed.Add(data.Replace("\u001b", "ESC"));
+        await _webView.RunAsync(_ =>
+        {
+            next.FeedOutput(System.Text.Encoding.UTF8.GetBytes("\u001b[?9001hready"));
+            return Task.FromResult(0);
+        });
+        await WaitForScriptAsync(view, "agterm.win32InputModeEncodes('next')");
+
+        await EvalAsync(view, $$"""
+            (() => {
+                {{KeyHelper}}
+                key('w', 'KeyW', { ctrlKey: true });
+                return 1;
+            })()
+            """);
+        await _webView.RunAsync(_ => page.ApplyAskAsync(null));
+        await EvalAsync(view, """
+            (() => {
+                const send = (type, repeat) => {
+                    const ev = new KeyboardEvent(type, { key: 'w', code: 'KeyW', repeat, bubbles: true, cancelable: true });
+                    Object.defineProperty(ev, 'keyCode', { value: 87 });
+                    Object.defineProperty(ev, 'which', { value: 87 });
+                    agterm.textareaFor('next').dispatchEvent(ev);
+                };
+                send('keydown', true);
+                send('keyup', false);
+                send('keydown', false);
+                send('keyup', false);
+                return 1;
+            })()
+            """);
+        await Task.Delay(300);
+
+        Assert.Equal(new[] { "ESC[87;17;119;1;0;1_", "ESC[87;17;119;0;0;1_" }, typed);
+    }
+
     [Theory]
     [InlineData("line", "a\\tb", "kept")]
     [InlineData("line", "a\\nb", "kept")]
