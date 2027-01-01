@@ -113,6 +113,9 @@ public sealed partial class PaletteView : UserControl
         Visibility = Visibility.Visible;
         ApplyLayout(ActualWidth, ActualHeight);
         _controller.Open(items, options);
+        // ScrollIntoView in ApplyControllerState runs before the list that just became visible is
+        // laid out, and does nothing for a row far down, such as the current theme
+        DispatcherQueue.TryEnqueue(ScrollSelectedIntoView);
         // focusing the query box activates the window, which a pick sent to a background window
         // must not do; the host calls FocusQuery when the user activates the window
         if (takeFocus)
@@ -121,6 +124,16 @@ public sealed partial class PaletteView : UserControl
         {
             // a seeded query opens selected so the first keystroke replaces it, as upstream
             DispatcherQueue.TryEnqueue(() => QueryBox.SelectAll());
+        }
+    }
+
+    private void ScrollSelectedIntoView()
+    {
+        if (_controller.IsOpen && _controller.SelectedItem is { } selected)
+        {
+            // the first open runs this before the list's first layout pass, and the scroll then does nothing
+            ResultsList.UpdateLayout();
+            ResultsList.ScrollIntoView(selected);
         }
     }
 
