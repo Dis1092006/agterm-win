@@ -9,7 +9,7 @@ public sealed class KeybindingsCatalogTests
     {
         var groups = KeybindingsCatalog.Create(AgTerm.Core.Keymap.Keymap.Empty);
         var rows = groups.SelectMany(group => group.Items).ToArray();
-        Assert.Equal(57, rows.Length);
+        Assert.Equal(58, rows.Length);
         foreach (var action in BuiltinActions.All)
             Assert.Single(rows, row => row.Id == action.WireName());
         var session = Assert.Single(rows, row => row.Id == "new_session");
@@ -81,8 +81,10 @@ public sealed class KeybindingsCatalogTests
         Assert.Equal("Override", LayoutRow(keymap, "toggle_split").Status);
     }
 
-    // upstream a2552826: the two membership editors, keyless; ae558e69: the companion action
+    // upstream a2552826: the two membership editors, keyless; ae558e69: the companion action;
+    // 078c2829: the top-level session action
     [Theory]
+    [InlineData("new_root_session", "New Top-Level Session", "Sessions")]
     [InlineData("new_companion", "New Companion", "Sessions")]
     [InlineData("duplicate_companion", "Duplicate as Companion", "Sessions")]
     [InlineData("edit_flagged_sessions", "Edit Flagged Sessions…", "Sessions")]

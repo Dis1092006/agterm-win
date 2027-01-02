@@ -3,7 +3,7 @@ name: agterm
 description: >
   Drive agterm-win, a terminal app for Windows, programmatically via its agtermctl CLI and a local
   control named pipe. Use when running inside an agterm-win session and asked to control the terminal:
-  create, rename, close, select, tint, or reorder sessions, companions and workspaces; split panes; toggle the
+  create, rename, close, select, tint, or reorder sessions, companions, workspaces and top-level sessions; split panes; toggle the
   per-session scratch terminal; open, close, hide or show overlay terminals and read their exit status; type
   into a session, copy its selection, or search its scrollback; post desktop notifications; message other panes; manage windows (new, list,
   select, close, resize, move); change font size; or reload and edit the keymap and the app
@@ -15,7 +15,7 @@ description: >
 when_to_use: >
   Trigger on: agterm, agterm-win, agtermctl, agterm control socket, session.new, session.close, session.type,
   session.split, session.split.close, session.swap, session.scratch, session.focus, session.resize, surface.zoom, surface.cursor, dashboard, session.go, session.copy, session.paste, session.selectall, session.text, session.search, session.status,
-  session.flag, session.context, session.info, show status or activity under a session in the sidebar, session.tint, session.seen, session.reveal, session.duplicate, session.companion.duplicate, duplicate as companion, session.companion.new, companion session, keep a program next to a session, session.companion.page, page companion, keep a web page next to a session, session.collapse, session.expand, session.background, session.overlay, workspace.new, workspace.select, workspace.go, workspace.move, workspace.focus, workspace.filter, workspace.flag, flag every session in a workspace, workspace.tint, tint a session or workspace row a color, window.new, window.list,
+  session.flag, session.context, session.info, show status or activity under a session in the sidebar, session.tint, session.seen, session.reveal, session.duplicate, session.companion.duplicate, duplicate as companion, session.companion.new, companion session, keep a program next to a session, session.companion.page, page companion, keep a web page next to a session, session.collapse, session.expand, session.background, session.overlay, workspace.new, workspace.select, workspace.go, workspace.move, workspace.focus, workspace.filter, workspace.flag, flag every session in a workspace, workspace.tint, tint a session or workspace row a color, put a session outside any workspace, make a top-level session, new_root_session, window.new, window.list,
   window.select, window.go, window.resize, window.move, window.zoom, window.fullscreen, window.minimize, quick terminal, sidebar, sidebar.mode, sidebar.flagged-layout, flagged view layout, sidebar.expand, sidebar.collapse, sidebar.width, version, flagged, notify, font.inc, keymap.reload, keymap.list, keymap.run, config.reload,
   theme.set, theme.list, events, events.read, event subscription, pane.focused, app.launched, session wait, wait for session status,
   recent.list, recent.open, recent.clear, recently closed sessions, reopen closed session, clipboard set, select theme, edit keymap,
@@ -135,7 +135,9 @@ Remove-Item Env:AGTERM_ENABLED, Env:AGTERM_PANE, Env:AGTERM_PANE_ID, Env:AGTERM_
 ## The model
 
 A **window** is the top level: a named bundle rendered in its own top-level Windows window. Each window
-holds a tree of **workspaces**, each holding **sessions**. A session has a primary shell and can also
+holds a tree of **workspaces**, each holding **sessions**, plus its **top-level sessions**: sessions outside any
+workspace, listed first in the sidebar (for now without a header row). In `tree` they are the one workspace node with
+`root: true` and an empty name, listed last. A session has a primary shell and can also
 have: a **split** pane (a second shell side by side), a **scratch** terminal (a third full-coverage
 shell, toggled like the split), and an ephemeral **overlay** (runs one program on top, then vanishes).
 The app also has one **quick terminal**, a detached floating panel with its own shell and renderer, outside every window's tree. A human summon hides on focus loss; `quick show` pins it until hidden. Its shell survives hides and ordinary-window closes.
@@ -168,8 +170,12 @@ Settings > Agent Status can auto-follow the oldest blocked session after 5, 10, 
 
 Commands that target a session or workspace take `--target` (default `active`):
 
-- `active` — the selected session / current workspace. For a workspace, one just created in the
-  foreground comes first; see reference.md "Addressing".
+- `active` — the selected session / current workspace, the container a new session lands in, which can be the
+  top-level sessions. For a workspace, one just created in the foreground comes first; see reference.md "Addressing".
+- `root` — the top-level sessions, wherever a workspace is expected: `session new --workspace root`,
+  `session move root`, `msg send --all --workspace root`, and `--target root` on `workspace focus`/`workspace flag`.
+  The commands acting on one named workspace (rename, delete, select, move, collapse, expand, tint, theme and icon)
+  refuse it (`top-level sessions are not a workspace`); `workspace go` skips it.
 - a full UUID (case-insensitive), or a unique **prefix** of one (git-style). Zero matches → `notFound`
   error; two or more → `ambiguous` error listing candidates.
 
@@ -274,7 +280,7 @@ opens: the browser, or a browsing `--persistent` overlay over the pane's session
 no mode it prints the current one, the tree's `linkOpenMode`). App-global, no target or `--window`.
 
 **workspace** — `new [name] [--collapsed] [--tint COLOR [--tint-on PARTS]]` (`--collapsed` creates it closed in the sidebar so you can fill
-it with `session new --no-select` without it opening; `--tint` creates it tinted) · `rename <name>` · `delete` · `select` ·
+it with `session new --no-select` without it opening; `--tint` creates it tinted) · `rename <name>` · `delete` (the last workspace too; the top-level sessions stay) · `select` ·
 `move --to up|down|top|bottom` ·
 `tint <COLOR|clear> [--on PARTS]` (tint the workspace's OWN row, as `session tint` does; its sessions keep their own tints; read back as the workspace node's `tint`/`tintOn`) ·
 `theme [NAME]` (the workspace's own terminal theme; no name clears it) · `icon [NAME]` (the workspace's own sidebar icon, a Segoe Fluent Icons name or the path of an .ico, .png or .svg file such as a project's favicon; no name clears it; `agtermctl icon list` prints the names) ·

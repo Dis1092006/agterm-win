@@ -496,6 +496,17 @@ public sealed class SidebarController : IDisposable
         });
     }
 
+    // upstream AppActions.newRootSession: New Session's path, into the top-level sessions
+    public void NewSessionInRoot()
+    {
+        var settings = _settings();
+        Mutate(store =>
+        {
+            if (store.RootWorkspace is { } root)
+                AddNewSession(store, root.Id, null, settings);
+        });
+    }
+
     public void CloseActiveSession() => Mutate(store =>
     {
         if (store.SelectedSessionId is { } id) store.CloseSession(id);

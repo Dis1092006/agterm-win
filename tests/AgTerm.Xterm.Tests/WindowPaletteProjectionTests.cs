@@ -167,6 +167,18 @@ public sealed class WindowPaletteProjectionTests
         Assert.Equal("Quit agterm-win", quit.Title);
     }
 
+    // upstream 078c2829: the action palette offers New Top-Level Session
+    [Fact]
+    public void Commands_offer_new_top_level_session()
+    {
+        var snapshot = WindowPaletteProjection.Create(
+            WindowPaletteMode.Commands, TestStores.Scratch(), Keymap.Empty,
+            StateProvider(enabled: [BuiltinAction.NewRootSession]));
+
+        var item = Assert.Single(snapshot.Items, item => item.Id == BuiltinAction.NewRootSession.WireName());
+        Assert.Equal("New Top-Level Session", item.Title);
+    }
+
     [Fact]
     public void Commands_end_with_the_app_rows_and_the_installer_items_whatever_the_router_state()
     {
@@ -441,7 +453,7 @@ public sealed class WindowPaletteProjectionTests
         }
         Assert.Null(WindowPaletteProjection.ParseInstallerCommand(BuiltinAction.ToggleSplit.WireName()));
         Assert.Null(WindowPaletteProjection.ParseInstallerCommand("app:something-else"));
-        Assert.Equal(56, BuiltinActions.All.Count);
+        Assert.Equal(57, BuiltinActions.All.Count);
     }
 
     [Fact]

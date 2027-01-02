@@ -217,7 +217,8 @@
     { "wire": "next_workspace", "upstream": "3624dd05" },
     { "wire": "toggle_workspace_collapse", "upstream": "3624dd05" },
     { "wire": "previous_window", "upstream": "99c8c50d" },
-    { "wire": "next_window", "upstream": "99c8c50d" }
+    { "wire": "next_window", "upstream": "99c8c50d" },
+    { "wire": "new_root_session", "upstream": "078c2829" }
   ],
   "keymapChords": [
     { "wire": "dashboard", "upstream": "eb29d556" }

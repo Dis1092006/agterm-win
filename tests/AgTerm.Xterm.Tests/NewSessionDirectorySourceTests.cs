@@ -15,6 +15,16 @@ public sealed class NewSessionDirectorySourceTests
         Assert.Contains("settings: () => _settings", call, StringComparison.Ordinal);
     }
 
+    // the palette and the keymap both run an action through this map
+    [Fact]
+    public void Main_window_runs_new_root_session_through_the_sidebar_controller()
+    {
+        var window = File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "AgTerm.App", "MainWindow.xaml.cs"));
+
+        Assert.Contains("[BuiltinAction.NewRootSession] = Sync(() => true, () => sidebar.NewSessionInRoot()),",
+            window, StringComparison.Ordinal);
+    }
+
     private static string FindRepoRoot()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory);

@@ -636,6 +636,28 @@ public sealed class SidebarControllerTests : IDisposable
     private Guid[] SessionIds() =>
         Latest.Rows.Where(row => row.Kind == SidebarRowKind.Session).Select(row => row.Id).ToArray();
 
+    // upstream testNewTopLevelSessionLandsSelectedInTheRootWithTheNewSessionDirectory
+    [Fact]
+    public async Task New_top_level_session_lands_selected_in_the_root_with_the_new_session_directory()
+    {
+        var custom = Directory.CreateDirectory(Path.Combine(_stateDir, "custom")).FullName;
+        var settings = new AppSettings { NewSessionDirectory = "custom", NewSessionCustomDirectory = custom };
+        using var controller = new SidebarController(
+            _coordinator, runOnUi: work => work(), settings: () => settings);
+        var named = Latest.SelectedSessionId!.Value;
+
+        controller.NewSessionInRoot();
+
+        var (created, cwd, namedInRoot) = await _coordinator.ReadAsync(store =>
+        {
+            var session = Assert.Single(store.RootWorkspace!.Sessions);
+            return (session.Id, session.InitialCwd, store.WorkspaceForSession(named)!.IsRoot);
+        });
+        Assert.Equal(created, Latest.SelectedSessionId);
+        Assert.Equal(custom, cwd);
+        Assert.False(namedInRoot);
+    }
+
     [Fact]
     public async Task An_explicit_directory_wins_over_the_new_session_directory_setting()
     {

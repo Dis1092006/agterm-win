@@ -1250,6 +1250,7 @@ public sealed partial class MainWindow : Window
                         currentWorkspaceId.Value, CurrentSidebarCloseOptions().GraceUndo);
                 }),
             [BuiltinAction.NewSession] = Sync(() => true, () => sidebar.NewSessionInActiveWorkspace()),
+            [BuiltinAction.NewRootSession] = Sync(() => true, () => sidebar.NewSessionInRoot()),
             [BuiltinAction.OpenDirectory] = Async(() => true, OpenDirectoryIntoActiveAsync),
             [BuiltinAction.RenameSession] = Sync(HasSelectedSession, Sidebar.BeginRenameSelected),
             [BuiltinAction.DuplicateSession] = Sync(HasSelectedSession, sidebar.DuplicateActiveSession),
