@@ -211,6 +211,25 @@ public class AppStoreRootTests
         Assert.Equal(top.Id, store.ReselectionTarget(location));
     }
 
+    [Fact]
+    public void ClosingTheLastTopLevelSessionUnderAFocusFilterSelectsTheNextOneInDisplayOrder()
+    {
+        var store = Rooted("one", "two");
+        var root = store.RootWorkspace!;
+        var first = store.AddSession(store.NamedWorkspaces[0].Id, "/one", select: false)!;
+        _ = store.AddSession(store.NamedWorkspaces[1].Id, "/two", select: false)!;
+        var top = store.AddSession(root.Id, "/top")!;
+        foreach (var workspace in store.Workspaces) store.SetFocusMembership(workspace.Id, member: true);
+        store.SetFocusEnabled(true);
+        Assert.True(store.FocusEnabled);
+        Assert.Equal(new[] { top.Id }, store.SessionRecency.Items);
+
+        store.CloseSession(top.Id);
+
+        Assert.Equal(first.Id, store.SelectedSessionId);
+        Assert.True(store.FocusEnabled);
+    }
+
     // upstream selects a remote session; the port has none, so a page companion stands in: neither is persisted
     [Fact]
     public void ADroppedSelectionPersistsTheFirstSessionInDisplayOrder()
