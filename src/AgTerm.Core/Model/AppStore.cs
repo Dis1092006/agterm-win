@@ -1211,7 +1211,7 @@ public sealed partial class AppStore
         if (SelectedSessionId is not { } selected) return null;
         if (saved.Contains(selected)) return selected;
         return recency.Length > 0 ? recency[0]
-            : Workspaces.SelectMany(w => w.Sessions).FirstOrDefault(s => saved.Contains(s.Id))?.Id;
+            : DisplayWorkspaces.SelectMany(w => w.Sessions).FirstOrDefault(s => saved.Contains(s.Id))?.Id;
     }
 
     private Guid[]? FlaggedOrderReadbackIds(HashSet<Guid> saved)

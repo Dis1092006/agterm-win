@@ -211,6 +211,21 @@ public class AppStoreRootTests
         Assert.Equal(top.Id, store.ReselectionTarget(location));
     }
 
+    // upstream selects a remote session; the port has none, so a page companion stands in: neither is persisted
+    [Fact]
+    public void ADroppedSelectionPersistsTheFirstSessionInDisplayOrder()
+    {
+        var store = Rooted("one");
+        var root = store.RootWorkspace!;
+        var named = store.AddSession(store.NamedWorkspaces[0].Id, "/one", select: false)!;
+        var top = store.AddSession(root.Id, "/top", select: false)!;
+        var page = store.AddPageCompanion(top.Id, new HtmlOverlay(new HtmlSource.File("/tmp/p.html", null)), select: false)!;
+        foreach (var id in new[] { named.Id, top.Id, page.Id }) store.SessionRecency.Remove(id);
+        store.SelectedSessionId = page.Id;
+
+        Assert.Equal(top.Id, store.Snapshot().SelectedSessionId);
+    }
+
     [Fact]
     public void TheFocusFilterHidesRootSessionsUnlessTheRootIsAMember()
     {
