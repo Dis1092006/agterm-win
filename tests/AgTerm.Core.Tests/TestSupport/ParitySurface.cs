@@ -29,7 +29,7 @@ public static class ParitySurface
 
     /// <summary>The builtin keymap actions the newest upstream snapshot declares, with their default chords.</summary>
     public static IReadOnlyList<(string Wire, string? DefaultChord)> UpstreamKeymapActions() =>
-        Load("docs/upstream/surface-v0.40.0.json").GetProperty("keymap").GetProperty("actions").EnumerateArray()
+        Load("docs/upstream/surface-v0.51.1.json").GetProperty("keymap").GetProperty("actions").EnumerateArray()
             .Select(a => (a.GetProperty("wire").GetString()!,
                 a.GetProperty("defaultChord").ValueKind == JsonValueKind.Null
                     ? null
@@ -40,9 +40,9 @@ public static class ParitySurface
         Load("docs/upstream/surface-v0.36.0.json").GetProperty("persistence").GetProperty(section)
             .EnumerateArray().Select(e => e.GetProperty("name").GetString()!).ToList();
 
-    /// <summary>Persistence fields of the newest upstream snapshot (v0.40.0), for fields adopted after v0.36.0.</summary>
+    /// <summary>Persistence fields of the newest upstream snapshot (v0.51.1), for fields adopted after v0.36.0.</summary>
     public static IReadOnlyList<string> LatestUpstreamPersistence(string section) =>
-        Load("docs/upstream/surface-v0.40.0.json").GetProperty("persistence").GetProperty(section)
+        Load("docs/upstream/surface-v0.51.1.json").GetProperty("persistence").GetProperty(section)
             .EnumerateArray().Select(e => e.GetProperty("name").GetString()!).ToList();
 
     public static IReadOnlyList<string> UpstreamSettings() =>
@@ -51,7 +51,7 @@ public static class ParitySurface
 
     /// <summary>Whether any string value in the newest upstream snapshot equals <paramref name="text"/>.
     /// The snapshot has no list of bindable keys, so a key is declared when it appears as a value.</summary>
-    public static bool UpstreamDeclares(string text) => Declares(Load("docs/upstream/surface-v0.40.0.json"), text);
+    public static bool UpstreamDeclares(string text) => Declares(Load("docs/upstream/surface-v0.51.1.json"), text);
 
     private static bool Declares(JsonElement element, string text) => element.ValueKind switch
     {

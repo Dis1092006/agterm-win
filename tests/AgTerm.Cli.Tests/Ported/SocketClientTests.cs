@@ -510,6 +510,23 @@ public class SocketClientTests
     }
 
     [Fact]
+    public void FormatTreePrintsTheRootBlockFirstUnderItsLabel()
+    {
+        var session = ControlJson.Deserialize<ControlSessionNode>(
+            "{\"id\":\"s\",\"name\":\"shell\",\"cwd\":\"/top\",\"active\":true,\"split\":false,\"overlay\":false,\"scratch\":false,\"flagged\":false}")!;
+        var tree = new ControlTree
+        {
+            Workspaces = new[]
+            {
+                new ControlWorkspaceNode { Id = "w", Name = "work", Active = false, Sessions = Array.Empty<ControlSessionNode>() },
+                new ControlWorkspaceNode { Id = "r", Name = "", Active = true, Root = true, Sessions = new[] { session } },
+            },
+        };
+        var output = ClientOutput.FormatResponse(new ControlResponse { Ok = true, Result = new ControlResult { Tree = tree } });
+        Assert.Equal("* Top-Level Sessions  [r]\n  * shell  [s]  /top\n  work  [w]", output);
+    }
+
+    [Fact]
     public void FormatResponseWindows()
     {
         var windows = new[]

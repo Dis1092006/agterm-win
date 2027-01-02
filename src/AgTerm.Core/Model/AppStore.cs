@@ -426,6 +426,7 @@ public sealed partial class AppStore
                 Collapsed = workspace.IsExpanded ? null : true,
                 Tint = workspace.Tint?.ColorName,
                 TintOn = workspace.Tint?.PartNames,
+                Root = workspace.IsRoot ? true : null,
                 Sessions = sessions,
                 Theme = workspace.ThemeName,
                 Icon = workspace.IconName,

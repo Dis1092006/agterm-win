@@ -191,7 +191,7 @@ public class SnapshotTests
         var workspace = new WorkspaceSnapshot
         {
             Id = WorkspaceId, Name = "w", Sessions = Array.Empty<SessionSnapshot>(),
-            Collapsed = true, Tint = new SidebarTint(TintColor.Red), Theme = "Nord", Icon = "MapPin",
+            Collapsed = true, Tint = new SidebarTint(TintColor.Red), Root = true, Theme = "Nord", Icon = "MapPin",
         };
         using var doc = JsonDocument.Parse(ControlJson.Serialize(workspace));
         // the pin plus what adopted.json takes, in upstream order, then the Windows-only fields

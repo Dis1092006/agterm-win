@@ -385,6 +385,27 @@ public class AppStoreRootTests
     }
 
     [Fact]
+    public void TheTreeMarksTheRootInStoredOrderWithItsFocusAndActiveState()
+    {
+        var store = Rooted("one");
+        var root = store.RootWorkspace!;
+        var top = store.AddSession(root.Id, "/top")!;
+        store.SelectSession(top.Id);
+        store.SetFocusMembership(root.Id, true);
+
+        var nodes = store.ControlTree().Workspaces;
+
+        Assert.Equal(new bool?[] { null, true }, nodes.Select(n => n.Root));
+        var node = nodes[^1];
+        Assert.Equal(root.Id.ToString("D").ToUpperInvariant(), node.Id);
+        Assert.Empty(node.Name);
+        Assert.True(node.Active);
+        Assert.True(node.Focused);
+        Assert.Equal(new[] { top.Id.ToString("D").ToUpperInvariant() }, node.Sessions.Select(s => s.Id));
+        Assert.DoesNotContain("\"root\"", ControlJson.Serialize(nodes[0]));
+    }
+
+    [Fact]
     public void ReopeningAClosedWorkspacePlacesItBeforeTheRoot()
     {
         var (store, recentClosed, _) = AppStoreFixtures.MakeStoreWithRecentClosed();

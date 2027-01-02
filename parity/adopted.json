@@ -178,7 +178,8 @@
   ],
   "workspaceNode": [
     { "name": "tint", "upstream": "f3fea57b" },
-    { "name": "tintOn", "upstream": "f3fea57b" }
+    { "name": "tintOn", "upstream": "f3fea57b" },
+    { "name": "root", "upstream": "078c2829" }
   ],
   "windowNode": [
     { "name": "minimized", "upstream": "28cad2c1" }
@@ -201,7 +202,8 @@
     { "name": "collapsed", "upstream": "ae558e69" }
   ],
   "workspaceSnapshot": [
-    { "name": "tint", "upstream": "f3fea57b" }
+    { "name": "tint", "upstream": "f3fea57b" },
+    { "name": "root", "upstream": "078c2829" }
   ],
   "keymapActions": [
     { "wire": "toggle_workspace_filter", "upstream": "6722755a" },

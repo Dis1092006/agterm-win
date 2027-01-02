@@ -88,7 +88,7 @@ public class TreeNodeTests
         var node = new ControlWorkspaceNode
         {
             Id = "i", Name = "n", Active = true, Focused = true, Collapsed = true, Tint = "red", TintOn = ["icon"],
-            Sessions = new[] { FullSessionNode() }, Theme = "Nord", Icon = "MapPin",
+            Root = true, Sessions = new[] { FullSessionNode() }, Theme = "Nord", Icon = "MapPin",
         };
         Assert.All(ParitySurface.Adopted("workspaceNode"), name => Assert.Contains(name, ParitySurface.Upstream("workspaceNode")));
         Assert.Equal(

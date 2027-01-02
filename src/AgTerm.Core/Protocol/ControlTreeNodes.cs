@@ -357,6 +357,10 @@ public sealed record ControlWorkspaceNode
     [JsonPropertyName("tintOn")]
     public string[]? TintOn { get; init; }
 
+    /// <summary>True on the root container's node; absent on a named workspace.</summary>
+    [JsonPropertyName("root")]
+    public bool? Root { get; init; }
+
     [JsonPropertyName("sessions")]
     public required ControlSessionNode[] Sessions { get; init; }
 
