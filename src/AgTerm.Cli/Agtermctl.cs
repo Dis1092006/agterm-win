@@ -12,7 +12,7 @@ internal sealed class CommandBindings
     public void Register(Command command, Func<ParseResult, IRequestCommand> bind) =>
         _binders[command] = bind;
 
-    /// <summary>Registers a command that never touches the control pipe (clipboard set).</summary>
+    /// <summary>Registers a command that never touches the control pipe (clipboard set, keymap check).</summary>
     public void RegisterLocal(Command command, Func<ParseResult, ILocalCommand> bind) =>
         _localBinders[command] = bind;
 

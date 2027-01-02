@@ -21,6 +21,20 @@ internal interface ILocalCommand
     int Execute(CliEnvironment env);
 }
 
+/// <summary>Without `--` before it, a dash-leading argument is an unknown option, as in ArgumentParser.
+/// System.CommandLine takes it as the argument.</summary>
+internal static class DashLeadingArgument
+{
+    public static bool AfterTerminator(ParseResult result) =>
+        result.Tokens.SkipWhile(token => token.Type != TokenType.DoubleDash).Skip(1).Any();
+
+    public static void Refuse(string? argument)
+    {
+        if (argument is { Length: > 1 } && argument[0] == '-')
+            throw new CliValidationException($"Unknown option '{argument}'");
+    }
+}
+
 internal static class TerminalClipboard
 {
     /// <summary>Upstream's limit on the base64 form of the text, kept so the same text is refused on
@@ -168,7 +182,7 @@ internal static class ClipboardCommands
         bindings.RegisterLocal(set, result => new Set
         {
             Text = result.GetValue(text),
-            AfterTerminator = result.Tokens.Any(token => token.Type == TokenType.DoubleDash),
+            AfterTerminator = DashLeadingArgument.AfterTerminator(result),
         });
         group.Subcommands.Add(set);
         return group;
@@ -178,14 +192,12 @@ internal static class ClipboardCommands
     {
         public string? Text { get; init; }
 
-        /// <summary>Whether `--` came before the text; without it a dash-leading text is an unknown
-        /// option, as in ArgumentParser.</summary>
+        /// <summary>Whether `--` came before the text.</summary>
         public bool AfterTerminator { get; init; }
 
         public void Validate()
         {
-            if (!AfterTerminator && Text is { Length: > 1 } text && text[0] == '-')
-                throw new CliValidationException($"Unknown option '{text}'");
+            if (!AfterTerminator) DashLeadingArgument.Refuse(Text);
         }
 
         public Func<Stream> StdinStream { get; init; } = Console.OpenStandardInput;

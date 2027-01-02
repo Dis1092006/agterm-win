@@ -6,7 +6,22 @@ namespace AgTerm.Core.Keymap;
 /// </summary>
 public static class WindowsChordShadowing
 {
-    public static IReadOnlyList<KeymapDiagnostic> Diagnostics(Keymap keymap)
+    /// <summary>Everything a loaded keymap reports: the parser diagnostics, then the Windows chord ones.</summary>
+    public static IEnumerable<KeymapDiagnostic> WithParserDiagnostics(
+        Keymap keymap, IReadOnlyList<KeymapDiagnostic> parserDiagnostics) =>
+        parserDiagnostics.Concat(Diagnostics(keymap));
+
+    /// <summary>The conflicts between the default chords of actions the keymap does not bind, so the
+    /// keymap file did not cause them.</summary>
+    public static IEnumerable<KeymapDiagnostic> Inherited(Keymap keymap) =>
+        Shadowed(Keymap.Empty)
+            .Where(item => !keymap.BuiltinOverrides.ContainsKey(item.Action))
+            .Select(item => item.Diagnostic);
+
+    public static IReadOnlyList<KeymapDiagnostic> Diagnostics(Keymap keymap) =>
+        Shadowed(keymap).Select(item => item.Diagnostic).ToArray();
+
+    private static List<(BuiltinAction Action, KeymapDiagnostic Diagnostic)> Shadowed(Keymap keymap)
     {
         ArgumentNullException.ThrowIfNull(keymap);
 
@@ -33,7 +48,7 @@ public static class WindowsChordShadowing
         }
 
         var hotkeys = new HotkeyRouter(keymap);
-        var diagnostics = new List<KeymapDiagnostic>();
+        var diagnostics = new List<(BuiltinAction Action, KeymapDiagnostic Diagnostic)>();
 
         foreach (var physical in physicalOrder)
         {
@@ -55,9 +70,9 @@ public static class WindowsChordShadowing
                     continue;
                 }
 
-                diagnostics.Add(new KeymapDiagnostic(
+                diagnostics.Add((action, new KeymapDiagnostic(
                     0,
-                    $"effective Windows chord '{physicalText}' resolves to built-in '{winnerWire}'; built-in '{action.WireName()}' is shadowed"));
+                    $"effective Windows chord '{physicalText}' resolves to built-in '{winnerWire}'; built-in '{action.WireName()}' is shadowed")));
             }
         }
 
@@ -67,9 +82,9 @@ public static class WindowsChordShadowing
             {
                 var first = WindowsChordDecoder.Effective(sequence[0]);
                 if (hotkeys.Handle(first) is not { } winner || (winner == action && sequence.Length == 1)) continue;
-                diagnostics.Add(new KeymapDiagnostic(
+                diagnostics.Add((action, new KeymapDiagnostic(
                     0,
-                    $"effective Windows chord '{Spelling(first)}' resolves to built-in '{winner.WireName()}'; built-in '{action.WireName()}' chord '{Keybinds.DisplayString(sequence)}' is shadowed"));
+                    $"effective Windows chord '{Spelling(first)}' resolves to built-in '{winner.WireName()}'; built-in '{action.WireName()}' chord '{Keybinds.DisplayString(sequence)}' is shadowed")));
             }
         }
 
