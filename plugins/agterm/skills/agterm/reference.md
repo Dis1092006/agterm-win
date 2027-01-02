@@ -1719,6 +1719,23 @@ bad `--target`, and `NAME did not start: REASON`, for example `session is no lon
 the shell does not start. A session directory that is gone does not stop the command. A start failure also shows the `Command failed` bar in the window.
 A command cannot run from the session of an HTML page, because agterm-win has no HTML overlays.
 
+`agtermctl keymap check FILE` — check a keymap file without loading it. It runs in the CLI: no wire command, no
+`--socket` or `--json`, and the app does not have to run. Use it on a changed copy before it replaces the live
+`keymap.conf`, because a reload applies the valid lines and skips the invalid ones. It prints the diagnostics
+`keymap list` would show for the file, the Windows shadowing ones included, one per line (`line N: MESSAGE`, or
+`MESSAGE` alone for the whole file).
+
+- Exit 0: the file causes no diagnostic, and the last line is `ok`. The default keymap itself has two shadowing
+  diagnostics, for `ctrl+alt+up` (`previous_attention_session`) and `ctrl+alt+down` (`next_attention_session`).
+  They are printed before `ok` while the file leaves those two actions alone. A `map` line that binds one of them
+  to its losing chord causes the diagnostic, so the exit is 1.
+- Exit 1: the file causes a diagnostic, or it is missing, unreadable or not UTF-8 (`could not read FILE: REASON`
+  on stderr).
+
+```powershell
+agtermctl keymap check "$HOME\.agterm-win\keymap.new.conf"
+```
+
 A second `command` line with a name that is already taken is skipped with the diagnostic
 `command '<name>' is already defined; command skipped`, so a name addresses at most one command.
 
@@ -1830,7 +1847,7 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 `first_session`, `last_session`, `previous_attention_session`, `next_attention_session`,
 `previous_workspace`, `next_workspace`, `toggle_workspace_collapse`, `previous_window`, `next_window` (these five have no default chord),
 `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
-`keymap.conf` in an editor, then `agtermctl keymap reload`.
+`keymap.conf` in an editor, run `agtermctl keymap check FILE` on it, then `agtermctl keymap reload`.
 
 `new_root_session` opens a shell among the top-level sessions, in the directory `newSessionDirectory` picks and at the place `newSessionPlacement` picks, the way `new_session` opens one in the current workspace. It runs from a chord the user binds or from the command palette, as New Top-Level Session. Over the wire, `session new --workspace root` creates a session there.
 

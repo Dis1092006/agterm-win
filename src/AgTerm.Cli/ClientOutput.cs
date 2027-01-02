@@ -205,11 +205,14 @@ internal static class ClientOutput
         {
             lines.Add("");
             lines.Add("diagnostics:");
-            // Line 0 stands for the whole file, not a real line, so no number is printed for it.
-            lines.AddRange(keymap.Diagnostics.Select(d => d.Line > 0 ? $"    line {d.Line}: {d.Message}" : $"    {d.Message}"));
+            lines.AddRange(keymap.Diagnostics.Select(d => "    " + KeymapDiagnosticLine(d.Line, d.Message)));
         }
         return string.Join("\n", lines);
     }
+
+    /// <summary>Line 0 stands for the whole file, not a real line, so no number is printed for it.</summary>
+    public static string KeymapDiagnosticLine(int line, string message) =>
+        line > 0 ? $"line {line}: {message}" : message;
 
     private static string CommandRow(ControlKeymapCommand command)
     {

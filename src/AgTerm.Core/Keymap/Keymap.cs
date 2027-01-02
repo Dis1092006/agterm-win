@@ -92,13 +92,7 @@ public sealed class KeymapStore
     {
         try
         {
-            // strict UTF-8 (no BOM sniffing, invalid bytes throw), matching Swift's
-            // String(contentsOf:encoding:) — an unreadable file must become a line-0 diagnostic,
-            // not silently decode with replacement characters.
-            var strictUtf8 = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false,
-                throwOnInvalidBytes: true);
-            using var reader = new StreamReader(Path, strictUtf8, detectEncodingFromByteOrderMarks: false);
-            return KeymapParser.Parse(reader.ReadToEnd());
+            return ParseFile(Path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException
                                       or System.Text.DecoderFallbackException)
@@ -110,5 +104,17 @@ public sealed class KeymapStore
                 new(0, $"could not read keymap.conf: {e.Message}"),
             });
         }
+    }
+
+    /// <summary>Reads and parses one keymap file. A missing, unreadable or non-UTF-8 file throws.</summary>
+    public static (Keymap Keymap, List<KeymapDiagnostic> Diagnostics) ParseFile(string path)
+    {
+        // strict UTF-8 (no BOM sniffing, invalid bytes throw), matching Swift's
+        // String(contentsOf:encoding:) — an unreadable file must fail, not silently decode with
+        // replacement characters.
+        var strictUtf8 = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false,
+            throwOnInvalidBytes: true);
+        using var reader = new StreamReader(path, strictUtf8, detectEncodingFromByteOrderMarks: false);
+        return KeymapParser.Parse(reader.ReadToEnd());
     }
 }

@@ -227,5 +227,8 @@
     { "name": "status", "upstream": "dc1110bf" },
     { "name": "statusColor", "upstream": "dc1110bf" },
     { "name": "statusShape", "upstream": "dc1110bf" }
+  ],
+  "cli": [
+    { "name": "keymap check", "upstream": "03affdeb" }
   ]
 }

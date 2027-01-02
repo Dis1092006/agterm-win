@@ -171,7 +171,7 @@ These extend the second catalog, section 2.
 
 ## 10. Keymap and keyboard
 
-- `agtermctl keymap check FILE` checks a file with no running app and exits 1 on a diagnostic #1163. Port: not done.
+- `agtermctl keymap check FILE` checks a file with no running app and exits 1 on a diagnostic #1163. Port: done (upstream `03affdeb`).
 - A `#` after an escaped quote or space no longer cuts a keymap command #1163. Port: done in agterm-win #180 (upstream `03affdeb`).
 - `keymap.conf` can bind Ctrl-1 and Ctrl-2; unbound, they still focus a pane #1463. Port: not done: both are reserved.
 - A held shortcut for navigation or font size repeats #1343, #1461. Port: done before upstream: the page sends a built-in chord on every key repeat.

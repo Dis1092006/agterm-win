@@ -99,8 +99,7 @@ public static class ControlKeymapProjection
                     Repeats = c.Repeats,
                 })
                 .ToArray(),
-            Diagnostics = parserDiagnostics
-                .Concat(WindowsChordShadowing.Diagnostics(keymap))
+            Diagnostics = WindowsChordShadowing.WithParserDiagnostics(keymap, parserDiagnostics)
                 .Select(d => new ControlKeymapDiagnostic { Line = d.Line, Message = d.Message })
                 .ToArray(),
         };

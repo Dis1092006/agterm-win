@@ -1,4 +1,5 @@
 using System.CommandLine;
+using AgTerm.Core.Keymap;
 using AgTerm.Core.Model;
 using AgTerm.Core.Protocol;
 using WireCommand = AgTerm.Core.Protocol.Command;
@@ -46,13 +47,70 @@ internal static class KeymapCommands
         };
     }
 
+    internal sealed class Check : ILocalCommand
+    {
+        public required string File { get; init; }
+        public required bool AfterTerminator { get; init; }
+
+        public void Validate()
+        {
+            if (!AfterTerminator) DashLeadingArgument.Refuse(File);
+        }
+
+        public int Execute(CliEnvironment env)
+        {
+            var (keymap, parserDiagnostics) = Parse();
+            var diagnostics = WindowsChordShadowing.WithParserDiagnostics(keymap, parserDiagnostics).ToList();
+            foreach (var diagnostic in diagnostics)
+                env.Out.WriteLine(ClientOutput.KeymapDiagnosticLine(diagnostic.Line, diagnostic.Message));
+            if (diagnostics.Except(WindowsChordShadowing.Inherited(keymap)).Any()) return 1;
+            env.Out.WriteLine("ok");
+            return 0;
+        }
+
+        private (Keymap Keymap, List<KeymapDiagnostic> Diagnostics) Parse()
+        {
+            try
+            {
+                return KeymapStore.ParseFile(File);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                throw new CliValidationException($"could not read {File}: {e.Message}");
+            }
+        }
+    }
+
     public static System.CommandLine.Command Build(CommandBindings bindings)
     {
         var keymap = new System.CommandLine.Command("keymap", "Keymap commands.");
         keymap.Subcommands.Add(BuildReload(bindings));
         keymap.Subcommands.Add(BuildList(bindings));
         keymap.Subcommands.Add(BuildRun(bindings));
+        keymap.Subcommands.Add(BuildCheck(bindings));
         return keymap;
+    }
+
+    private static System.CommandLine.Command BuildCheck(CommandBindings bindings)
+    {
+        var cmd = new System.CommandLine.Command("check",
+            "Check a keymap file for errors without loading it.\n\n"
+            + "Parses FILE with the parser agterm-win itself uses and prints each diagnostic `keymap list` would "
+            + "show for it, the Windows chord conflicts included. Exits 1 on any diagnostic FILE causes, and when "
+            + "FILE is missing, unreadable or not UTF-8. Otherwise the last line is `ok`, also after the conflicts "
+            + "the default keymap already has. The running app is neither needed nor touched, so a change can be "
+            + "checked before it replaces the live keymap.conf.");
+        var file = new Argument<string>("file")
+        {
+            Description = "The keymap file to check.",
+        };
+        cmd.Arguments.Add(file);
+        bindings.RegisterLocal(cmd, result => new Check
+        {
+            File = result.GetValue(file)!,
+            AfterTerminator = DashLeadingArgument.AfterTerminator(result),
+        });
+        return cmd;
     }
 
     private static System.CommandLine.Command BuildReload(CommandBindings bindings)
