@@ -1,3 +1,4 @@
+using System.Globalization;
 using AgTerm.Core.Protocol;
 
 namespace AgTerm.Core.Model;
@@ -7,7 +8,8 @@ namespace AgTerm.Core.Model;
 /// parameter (defaulting to the agterm state dir) so tests can point it at a temp dir.
 ///
 /// Recovery contract: a missing file, corrupt JSON, or a version mismatch all resolve to a default
-/// empty Snapshot — Load() never throws or crashes out to the caller. Save() writes atomically
+/// empty Snapshot — Load() never throws or crashes out to the caller; a file that does not decode is renamed
+/// aside so the empty tree saved next does not replace it. Save() writes atomically
 /// (temp file then replace).
 /// </summary>
 public sealed class PersistenceStore
@@ -76,36 +78,109 @@ public sealed class PersistenceStore
                 || name.StartsWith("Microsoft.TestPlatform", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>How long a read or a rename waits for another process to let go of the file.</summary>
+    internal TimeSpan HeldTimeout { get; init; } = AtomicFile.DefaultTimeout;
+
+    /// <summary>Set when LoadForUpdate left behind a file it could not read or decode, so the next Save must
+    /// move that file aside before it writes.</summary>
+    private bool _mustSetAside;
+
     /// <summary>Loads the snapshot, recovering a default empty snapshot on any failure (missing file,
-    /// unreadable data, corrupt JSON, or version mismatch).</summary>
-    public Snapshot Load()
+    /// unreadable data, corrupt JSON, or version mismatch). The file is left as it is.</summary>
+    public Snapshot Load() => Read(out _) ?? Empty();
+
+    /// <summary>Load for the owner of the file, which saves its tree to this path next, at the latest when the
+    /// app quits. A file that is there but does not load is renamed aside first; if it cannot be, the next Save
+    /// tries again and writes nothing until it succeeds.</summary>
+    public Snapshot LoadForUpdate()
     {
-        Snapshot? snapshot;
+        var snapshot = Read(out var failed);
+        if (failed) _mustSetAside = TrySetAside() != SetAsideResult.Moved;
+        return snapshot ?? Empty();
+    }
+
+    /// <summary>The snapshot, or null; <paramref name="failed"/> is false only when it decoded or the file is not there.
+    /// An error that is not a missing file counts as a file that is there: File.Exists is false for one it cannot query.</summary>
+    private Snapshot? Read(out bool failed)
+    {
+        failed = false;
+        Snapshot? snapshot = null;
         try
         {
-            snapshot = ControlJson.Deserialize<Snapshot>(File.ReadAllText(FilePath));
+            snapshot = ControlJson.Deserialize<Snapshot>(AtomicFile.ReadAllText(FilePath, HeldTimeout));
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException
                                       or System.Text.Json.JsonException or NotSupportedException)
         {
-            snapshot = null;
         }
-        if (snapshot is null || snapshot.Version != Snapshot.CurrentVersion) return Empty();
-        return snapshot;
+        if (snapshot is not null && snapshot.Version == Snapshot.CurrentVersion) return snapshot;
+        failed = true;
+        return null;
+    }
+
+    /// <summary>Renames the file to <c>{name}.unreadable-{local time}</c>, adding a counter when that name is
+    /// taken. SourceNotFound does not prove the file is gone: File.Move checks existence first, and that check is
+    /// false for a file Windows cannot query.</summary>
+    private SetAsideResult TrySetAside()
+    {
+        var stem = $"{FilePath}.unreadable-{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}";
+        var target = stem;
+        for (var n = 2; File.Exists(target); n++) target = $"{stem}-{n}";
+        try
+        {
+            AtomicFile.Move(FilePath, target, HeldTimeout);
+            return SetAsideResult.Moved;
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return SetAsideResult.SourceNotFound;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return SetAsideResult.Failed;
+        }
     }
 
     /// <summary>
     /// Writes the snapshot atomically: encodes to a temp file in the same directory and renames it
     /// into place, so a crashed write never leaves a half-written destination. Creates the directory
-    /// if needed.
+    /// if needed. Throws IOException, writing nothing, while a file LoadForUpdate could not load is still
+    /// in the way.
     /// </summary>
     public void Save(Snapshot snapshot)
     {
+        var aside = _mustSetAside ? TrySetAside() : SetAsideResult.Moved;
+        if (aside == SetAsideResult.Failed) throw new IOException($"{FilePath} did not load and could not be set aside");
         Directory.CreateDirectory(_directory);
         var temp = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         File.WriteAllText(temp, ControlJson.Serialize(snapshot));
-        AtomicFile.Replace(temp, FilePath);
+        if (aside == SetAsideResult.SourceNotFound)
+            PlaceNew(temp);
+        else
+            AtomicFile.Replace(temp, FilePath);
+        _mustSetAside = false;
     }
+
+    /// <summary>Renames the temp file to a path that must still be empty, so a file that was only out of reach
+    /// and is back is not replaced.</summary>
+    private void PlaceNew(string temp)
+    {
+        try
+        {
+            AtomicFile.Move(temp, FilePath, TimeSpan.Zero);
+        }
+        catch
+        {
+            File.Delete(temp);
+            throw;
+        }
+    }
+
+    private enum SetAsideResult { Moved, SourceNotFound, Failed }
 
     private static Snapshot Empty() => new() { Workspaces = Array.Empty<WorkspaceSnapshot>() };
 }

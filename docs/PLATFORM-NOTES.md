@@ -409,6 +409,14 @@ Nothing in this app opens those files twice. The holder is outside it, a virus s
 
 `AtomicFile.Replace` retries the rename for 2 seconds, backing off from 10ms to 100ms, and rethrows if the lock outlasts that. A caller that could not store its state has to hear about it: `RecentClosed` already swallows these exceptions by design (upstream does too), while the other three propagate.
 
+## A window file that does not load
+
+Each window keeps its tree in `windows/<id>.json` (the headless host in `workspaces.json`). `PersistenceStore.LoadForUpdate` reads it with the retry `AtomicFile.Replace` uses for a rename, for the same holder: a virus scanner or the search indexer that opens the file for a moment. A file that still does not load (broken JSON, a `version` of another build, `null`) is renamed to `<name>.unreadable-<yyyyMMdd-HHmmss>` in the same folder, with `-2`, `-3` when that name is taken, and the window opens empty or seeded as for a missing file.
+
+The rename is there because the window saves over the path soon after: the seed, a sidebar that auto-hides in an inactive window, and at the latest the save of every window when the app quits. Upstream (`078c2829`, `anUndecodableWindowFileSurvivesTheLoadByteForByte`) keeps the file in place and only skips the save made during the load, so its next save replaces the file.
+
+A file still held after 2 seconds, or one that could not be renamed, stays where it is, and the next save of that window renames it first and writes nothing until it can. Only the window that owns the file renames it: reading the file of a closed window, for the font size reset, leaves it in place. An older build renames a file a newer build wrote with a higher `version`; to go back to the newer build, rename the file back by hand.
+
 ## Clipboard chords
 
 Upstream has no clipboard entry among the builtin actions, and `parity/surface.json` confirms it: copy and paste exist only as the control commands `session.copy` and `session.paste`. On macOS the chords belong to Ghostty, which agterm runs inside. Here there is no such host, so a pane received no clipboard chord at all: Ctrl+V, Ctrl+Shift+C/V, Ctrl+Insert and Shift+Insert were dropped, and only Ctrl+C did anything, by sending 0x03.
