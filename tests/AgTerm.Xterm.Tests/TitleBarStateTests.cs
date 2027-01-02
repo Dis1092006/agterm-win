@@ -127,6 +127,20 @@ public sealed class TitleBarStateTests
         Assert.Equal($"main · {second.SubtitleDetail}", recent[0].Subtitle);
     }
 
+    // until the rows word the root their own way, a top-level session shows no blank workspace
+    [Fact]
+    public void A_recent_top_level_session_names_the_root_by_its_label()
+    {
+        var root = new Workspace("", isRoot: true);
+        _store.Workspaces.Add(root);
+        var top = Add(@"C:\top", root);
+        Add(@"C:\b");
+
+        var recent = TitleBarState.Project(_store).RecentSessions;
+
+        Assert.Equal($"Top-Level Sessions · {top.SubtitleDetail}", recent.Single(r => r.Id == top.Id).Subtitle);
+    }
+
     [Fact]
     public void Recent_sessions_are_capped_like_the_switcher()
     {

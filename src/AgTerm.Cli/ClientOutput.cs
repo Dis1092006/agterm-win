@@ -257,10 +257,11 @@ internal static class ClientOutput
     public static string FormatTree(ControlTree tree)
     {
         var lines = new List<string>();
-        foreach (var workspace in tree.Workspaces)
+        foreach (var workspace in tree.Workspaces.Where(w => w.Root == true).Concat(tree.Workspaces.Where(w => w.Root != true)))
         {
             var mark = workspace.Active ? "*" : " ";
-            lines.Add($"{mark} {workspace.Name}  [{workspace.Id}]");
+            var label = workspace.Root == true ? ControlWorkspaceNode.RootLabel : workspace.Name;
+            lines.Add($"{mark} {label}  [{workspace.Id}]");
             foreach (var session in workspace.Sessions)
             {
                 var smark = session.Active ? "*" : " ";

@@ -162,17 +162,21 @@ public class AppStoreSidebarWidthAndWorkspaceStepTests
         Assert.Null(store.NavigateWorkspace(WorkspaceNavigation.Previous));
     }
 
-    // a current workspace outside the visible set: the step enters it from the end it comes from
+    // a current workspace outside the visible set: the step enters it from the end it comes from. Two
+    // members, because a sole focused workspace is itself current (CurrentWorkspaceId rung 2)
     [Fact]
     public void NavigateWorkspaceFromOutsideTheVisibleSetLandsOnTheEndTheStepComesFrom()
     {
         var store = AppStoreFixtures.MakeStore();
         var a = store.AddWorkspace("a");
-        store.AddWorkspace("b");
-        store.SetFocusedWorkspace(a.Id);
+        var b = store.AddWorkspace("b");
+        store.AddWorkspace("c");
+        store.SetFocusMembership(a.Id, true);
+        store.SetFocusMembership(b.Id, true);
+        store.SetFocusEnabled(true);
 
         Assert.True(store.CanStepWorkspaces);
-        Assert.NotEqual(a.Id, store.CurrentWorkspaceId);
+        Assert.DoesNotContain(store.CurrentWorkspaceId!.Value, new[] { a.Id, b.Id });
         Assert.Equal(a.Id, store.NavigateWorkspace(WorkspaceNavigation.Next));
     }
 
@@ -181,9 +185,12 @@ public class AppStoreSidebarWidthAndWorkspaceStepTests
     {
         var store = AppStoreFixtures.MakeStore();
         var a = store.AddWorkspace("a");
-        store.AddWorkspace("b");
-        store.SetFocusedWorkspace(a.Id);
+        var b = store.AddWorkspace("b");
+        store.AddWorkspace("c");
+        store.SetFocusMembership(a.Id, true);
+        store.SetFocusMembership(b.Id, true);
+        store.SetFocusEnabled(true);
 
-        Assert.Equal(a.Id, store.NavigateWorkspace(WorkspaceNavigation.Previous));
+        Assert.Equal(b.Id, store.NavigateWorkspace(WorkspaceNavigation.Previous));
     }
 }

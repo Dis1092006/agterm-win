@@ -163,4 +163,17 @@ public class KeymapCommandTests
         Assert.Contains("    Grow  ctrl+a>x  --repeat\n", text);
         Assert.Contains("    Loud  ctrl+a>y  --repeat  --error-hud --error-position center\n", text);
     }
+
+    // upstream 078c2829 KeymapFormatterTests: new_root_session lists after new_session, keyless
+    [Fact]
+    public void FormatKeymap_lists_new_root_session_after_new_session_without_a_key()
+    {
+        var keymap = ControlKeymapProjection.Project(AgTerm.Core.Keymap.Keymap.Empty, [], "p");
+
+        var lines = ClientOutput.FormatKeymap(keymap).Split('\n').Select(line => line.Trim()).ToList();
+        var newSession = lines.FindIndex(line => line.StartsWith("new_session ", StringComparison.Ordinal));
+
+        Assert.True(newSession >= 0, "no new_session line");
+        Assert.Matches(@"^new_root_session +-$", lines[newSession + 1]);
+    }
 }

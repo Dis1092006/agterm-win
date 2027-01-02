@@ -58,7 +58,25 @@ public class BuiltinActionTests
         var expected = SurfaceActions().Select(a => a.Wire).OrderBy(w => w, StringComparer.Ordinal);
         var actual = BuiltinActions.All.Select(a => a.WireName()).OrderBy(w => w, StringComparer.Ordinal);
         Assert.Equal(expected, actual);
-        Assert.Equal(56, BuiltinActions.All.Count);
+        Assert.Equal(57, BuiltinActions.All.Count);
+    }
+
+    // upstream 078c2829: File ▸ New Top-Level Session, keyless, listed right after new_session
+    [Fact]
+    public void New_root_session_is_adopted_from_upstream_and_ships_without_a_chord()
+    {
+        Assert.True(BuiltinActions.TryParse("new_root_session", out var action));
+        Assert.Equal(BuiltinAction.NewRootSession, action);
+        Assert.Null(action.DefaultChord());
+        Assert.Null(WindowsDefaultChords.ShippedFor(action));
+        Assert.Contains(("new_root_session", (string?)null), ParitySurface.UpstreamKeymapActions());
+        var all = BuiltinActions.All.ToList();
+        Assert.Equal(all.IndexOf(BuiltinAction.NewSession) + 1, all.IndexOf(action));
+
+        using var doc = JsonDocument.Parse(File.ReadAllText(Repo.File("parity/adopted.json")));
+        var entry = Assert.Single(doc.RootElement.GetProperty("keymapActions").EnumerateArray(),
+            e => e.GetProperty("wire").GetString() == "new_root_session");
+        Assert.Equal("078c2829", entry.GetProperty("upstream").GetString());
     }
 
     [Fact]

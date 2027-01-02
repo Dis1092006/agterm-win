@@ -17,10 +17,10 @@ public sealed partial class AppStore
 
     private List<Guid> _flaggedOrder = [];
 
-    /// <summary>Every flagged session in tree order: the flagged tree's rows and what membership
+    /// <summary>Every flagged session in display order: the flagged tree's rows and what membership
     /// readers count.</summary>
     public List<Session> FlaggedSessions =>
-        Workspaces.SelectMany(w => w.Sessions).Where(s => s.Flagged).ToList();
+        DisplayWorkspaces.SelectMany(w => w.Sessions).Where(s => s.Flagged).ToList();
 
     /// <summary>The flat and plain layouts' rows: saved ids still flagged and in the tree, then any
     /// flagged session the order lacks, in tree order.</summary>

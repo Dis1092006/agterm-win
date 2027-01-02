@@ -110,7 +110,7 @@ forever on an app that does not answer. A missing pipe means the app quit and ex
 - `--target` defaults to `active` (the selected session / current workspace). Accepts a full UUID
   (case-insensitive) or a unique prefix. Zero matches → `no such <noun>: <target>`; ambiguous prefix →
   `ambiguous <noun> prefix '<target>' → <ids>` (the error lists candidates).
-- For a WORKSPACE, `active` is where a new session lands: one created in the foreground (the GUI's New Workspace, or `workspace new` without `--collapsed`) until the selection CHANGES — to a different session or to none at all, as when you close the last one — or `workspace select` names another, it is deleted, or focusing another workspace hides it. Hiding drops it for good, so `workspace focus off` does not restore it. Reselecting the already-selected session does not count: `session select`, `overlay open --follow` and single-session `session go` leave it in place. `workspace select` on an EMPTY workspace has no session to select, so it takes the target instead (and unfocuses another focused workspace to reveal it). Else the selected session's workspace, else the last one. A background create (`workspace new --collapsed`, `session new --create-workspace --no-select`) never takes it. The tree workspace node's `active` flag reads the SELECTED session's workspace only, so right after a foreground create it can name a different workspace than `--target active` resolves to; address by id when the two must agree.
+- For a WORKSPACE, `active` is where a new session lands: one created in the foreground (the GUI's New Workspace, or `workspace new` without `--collapsed`) until the selection CHANGES — to a different session or to none at all, as when you close the last one — or `workspace select` names another, it is deleted, or focusing another workspace hides it. Hiding drops it for good, so `workspace focus off` does not restore it. Reselecting the already-selected session does not count: `session select`, `overlay open --follow` and single-session `session go` leave it in place. `workspace select` on an EMPTY workspace has no session to select, so it takes the target instead (and unfocuses another focused workspace to reveal it). Else, in the sidebar tree while the applied focus filter shows exactly one workspace and the selected session is outside it or nothing is selected, that one; else the selected session's workspace (the top-level sessions when the selected session is one of them), else the last named workspace, else the top-level sessions. A background create (`workspace new --collapsed`, `session new --create-workspace --no-select`) never takes it. The tree workspace node's `active` flag reads the SELECTED session's workspace only, so right after a foreground create it can name a different workspace than `--target active` resolves to; address by id when the two must agree.
 - **For an agent, `active` is the USER's GUI-selected session, not yours.** Your shell is
   `$AGTERM_SESSION_ID`; the user is usually on a different session while you work. Pass
   `--target "$AGTERM_SESSION_ID"` on any session-scoped command (`overlay open`, `scratch`, `type`,
@@ -222,7 +222,9 @@ SELECTED workspace; omitted unless marked, so it is absent entirely when the set
 and `collapsed` (whether this workspace is COLLAPSED in the sidebar tree — the read side of
 `workspace collapse`/`workspace expand` and `workspace new --collapsed`; `true` when collapsed, omitted
 when expanded, so an all-expanded tree carries no `collapsed` keys), and `tint`/`tintOn` (the workspace
-row's own tint, the read side of `workspace tint`; both omitted when untinted).
+row's own tint, the read side of `workspace tint`; both omitted when untinted), and `root` (`true` on the one node holding the
+window's top-level sessions, the sessions outside any workspace: its `name` is empty, it comes last in `workspaces` and
+shows first in the sidebar; omitted on every named workspace).
 
 The tree object itself carries these top-level read-only fields: `workspaceFilter` (whether the sidebar focus filter is applied over the marked set — the read side of `workspace filter`; always reported, `false` when off), `idleMs` (milliseconds since the last
 user input in the window, omitted before any activity), `autoFollowMs` (the window's Auto-follow
@@ -253,6 +255,12 @@ All are read-only projections of GUI state.
 
 ## workspace
 
+Each window also holds its top-level sessions, the sessions outside any workspace, in one container the sidebar lists
+first (for now without a header row). `root` names it wherever a workspace is expected: `session new --workspace`,
+`session move <workspace>`, `msg send --all --workspace`, and `--target` on `workspace focus` and `workspace flag`;
+`active` resolves to it when it is the current container (Addressing above). The commands that act on one named
+workspace (rename, delete, select, move, collapse, expand, tint, theme and icon) refuse it, by `root`, id, prefix or `active`, with `top-level sessions are not a workspace`.
+
 - `workspace new [name] [--collapsed] [--tint COLOR [--tint-on PARTS]] [--window W]` — create a workspace; returns its id. Wire:
   `workspace.new`. Name defaults
   to an auto-generated one. `--collapsed` creates it CLOSED in the sidebar tree so a script can build a
@@ -264,20 +272,19 @@ All are read-only projections of GUI state.
 - `workspace theme [name] [--target] [--window W]`: Windows-only. Set the workspace's own terminal theme; a missing or blank name clears it, and the workspace shows the global theme again. An unknown name returns `unknown theme: <name>`, the string `theme.set` uses. Answers `{"id":...}`, as `workspace.rename` does. The tree's workspace node reports `theme` with the stored name. Wire: `workspace.theme`.
 - `workspace icon [name] [--target] [--window W]`: Windows-only. Set the workspace's own sidebar icon, a Segoe Fluent Icons name such as `MapPin`. A missing or blank name clears it, and the row shows the default icon again. An unknown name returns `unknown icon: <name>`, with the name trimmed. Names match exactly, including case: `mappin` is unknown. Answers `{"id":...}`. The tree's workspace node reports `icon` with the stored name. On a machine whose fonts lack the glyph (Windows 10), an accepted name draws as the default icon. The name can instead be the path of an `.ico`, `.png` or `.svg` file (any value with a character other than a letter or a digit is a path); the row draws it at 16 px in its own colors. A relative path is resolved against agtermctl's current directory. Errors: `icon file not found: <path>`, `unsupported icon file: <path>`, and, for a relative path sent over the wire, `icon file path must be absolute: <path>`. The path is stored, not the file; a file that is gone later draws the default icon. Wire: `workspace.icon`.
 - `icon list`: Windows-only. List the icon names `workspace icon` accepts: the 1533 Segoe Fluent Icons names in code-point order. Returns `result.icons`; human output prints one name per line. Wire: `icon.list`.
-- `workspace delete [--target] [--window W]` — keep-at-least-one; deleting the last workspace errors.
+- `workspace delete [--target] [--window W]` — deletes the last named workspace too, which leaves only the top-level sessions.
   Wire: `workspace.delete`.
 - `workspace select [--target] [--window W]`. Wire: `workspace.select`.
-- `workspace go --to next|prev [--window W]` — step the CURRENT workspace one place through the visible workspaces, wrapping, and select its first session; answers `{"id":...}` with the workspace now current. Relative to the current one, so it takes no `--target` (the shape `session go` has; `workspace move` is the verb that reorders). While a workspace is focused it has nowhere to step. Errors: `workspace.go requires --to next|prev` for a missing or unknown direction; `no other workspace to navigate to` in flagged mode, with no workspace rows, or when the current one is the only visible one. Wire: `workspace.go`.
+- `workspace go --to next|prev [--window W]` — step the CURRENT workspace one place through the visible workspaces, wrapping, and select its first session; answers `{"id":...}` with the workspace now current. Relative to the current one, so it takes no `--target` (the shape `session go` has; `workspace move` is the verb that reorders). When the only visible workspace is already current there is nowhere to step, with one exception: it is the only one marked in the applied focus filter, it has sessions, and the selected session is not in it (or nothing is selected). Then the step enters it. Errors: `workspace.go requires --to next|prev` for a missing or unknown direction; `no other workspace to navigate to` in flagged mode, with no workspace rows, or when the only visible one is already current, outside that exception. The top-level sessions are never a stop: from one of them `next` enters the first visible workspace and `prev` the last, even when only one is visible. Wire: `workspace.go`.
 - `workspace move --to up|down|top|bottom [--target] [--window W]` — reorder among siblings. Wire:
   `workspace.move`. Missing
-  or invalid `--to` errors. Note: `--target active` resolves to the current workspace — a
-  foreground-created workspace that still holds the target, else the selected session's, else
-  the last one; address a specific workspace by id to step the same one.
-- `workspace focus [on|off|toggle|add] [--target] [--window W]` — mark ONE workspace in the sidebar's focus set, which the sidebar can show alone (the filter); returns the workspace id. Wire:
+  or invalid `--to` errors. Note: `--target active` resolves to the current container (Addressing above),
+  which can change between calls; address a specific workspace by id to step the same one.
+- `workspace focus [on|off|toggle|add] [--target] [--window W]` — mark ONE workspace, or the top-level sessions with `--target root`, in the sidebar's focus set, which the sidebar can show alone (the filter); returns the workspace id. Wire:
   `workspace.focus`. `on` marks the target alone and applies the filter. `off` unmarks it (the filter switches off when the set empties). `toggle` (default) replaces the set with the target and applies the filter, or clears when the target is the only marked one and the filter is applied. `add` marks the target alongside the others and leaves the filter flag alone, so a set is built one workspace at a time with the whole tree on screen. Per-window and persisted; orthogonal to `sidebar mode` (the flagged flat list ignores the filter).
   While the filter is applied, `session go` and `workspace go` are scoped to the marked workspaces (and to the flagged set in flagged mode), a new workspace joins the set, and closing the current session reselects inside the visible set. An explicit `session select` or `workspace select` outside the set turns the filter off and keeps the set. An unknown mode errors.
 - `workspace filter [on|off|toggle] [--window W]` — apply or lift the filter over the marked set, keeping the set; answers `{"ok":true}`. Wire: `workspace.filter`. It acts on the whole window, so it takes no `--target`. Read the state back from the tree's top-level `workspaceFilter`; the marked set is each workspace node's `focused` flag. `on` with an empty set shows the full tree.
-- `workspace flag [on|off|toggle] [--target W] [--window W]` — flag or unflag EVERY session of one workspace as one value, including those the flagged tree layout hides; the control twin of the workspace row's Flag All Sessions. `toggle` (default) unflags only when every session is flagged and otherwise flags them all, so it is not a per-session invert. `on`/`off` are idempotent; an empty workspace changes nothing; returns the workspace id. Wire: `workspace.flag`. Read back from each session's `flagged`. Unflagging can move the selection like `session flag off`.
+- `workspace flag [on|off|toggle] [--target W] [--window W]` — flag or unflag EVERY session of one workspace as one value, including those the flagged tree layout hides; the control twin of the workspace row's Flag All Sessions. `--target root` flags the top-level sessions. `toggle` (default) unflags only when every session is flagged and otherwise flags them all, so it is not a per-session invert. `on`/`off` are idempotent; an empty workspace changes nothing; returns the workspace id. Wire: `workspace.flag`. Read back from each session's `flagged`. Unflagging can move the selection like `session flag off`.
 - `workspace tint <COLOR|clear> [--on PARTS] [--target W] [--window W]` — tint the workspace's OWN sidebar
   row, with the same colors, `--on` and refusals as `session tint`, except that a workspace row has no flag:
   `--on` is `icon`, `name` or `icon,name`, a `flag` part errors `--on must list icon and/or name, comma-separated`
@@ -302,7 +309,7 @@ All are read-only projections of GUI state.
   — create a session and focus it; returns the new id. Wire: `session.new`. `--cwd` sets the start
   directory (default the user's home directory). The destination workspace is addressed one of two
   mutually-exclusive ways: `--workspace`
-  (id / unique prefix / `active`, the default) or `--workspace-name` (the sidebar label) — the latter
+  (id / unique prefix / `active`, the default, or `root` for the top-level sessions) or `--workspace-name` (the sidebar label) — the latter
   errors if no workspace has that name unless `--create-workspace` is also passed, which reuses an
   existing one or creates it when absent (idempotent). `--command` runs that command as the session's
   process instead of the default shell (no echoed command line; the session closes when the command
@@ -469,7 +476,7 @@ All are read-only projections of GUI state.
   sessions needing attention (status blocked/completed, plus active when the tree reports
   `attentionIncludesActive: true`), wrapping, always within the addressed window. Returns the newly selected id.
 - `session move <workspace> [--target] [--window W]` — relocate the session to another workspace
-  (appends). Wire: `session.move`. OR `session move --to up|down|top|bottom [--target]` — reorder
+  (appends), `root` among the top-level sessions. Wire: `session.move`. OR `session move --to up|down|top|bottom [--target]` — reorder
   within its workspace. OR
   `session move --after SID | --before SID [--target]` — place the session directly after / before an
   anchor session (id / unique prefix / `active`). The anchor CARRIES ITS OWN WORKSPACE (resolved across
@@ -1568,7 +1575,7 @@ is drawn on screen.
   pane id (`surfaces[].paneID` from `tree --json`) or `left` (alias `primary`, `top`), `right` (`split`,
   `bottom`) or `scratch`, resolved once at send time; a bare session is an error. Aliases of one pane are
   delivered once. `--all` reaches every live pane in every open window except the sender; `--workspace`
-  narrows it. A pane whose terminal is not created yet (a session restored
+  narrows it (`root` for the top-level sessions). A pane whose terminal is not created yet (a session restored
   but not started) is not a live pane. The reply carries `messageID` (shared by every copy), `delivered`
   (canonical `SESSION:PANE-ID` addresses) and `rejected` (`{address, reason}`, reason `mailbox full` or
   `unknown pane`). The CLI prints the id, one stderr line per rejection, and exits 1 when anything was
@@ -1650,7 +1657,7 @@ later, so right after `keymap reload` the list already shows the new file. `--js
 ```
 
 - `path` is the `keymap.conf` the keymap was loaded from, the file `keymap reload` reads.
-- `actions[]` has every one of the 56 built-in actions, bound or not, in the app's order. `chord` is the Windows
+- `actions[]` has every one of the 57 built-in actions, bound or not, in the app's order. `chord` is the Windows
   spelling of the `keymap.conf` syntax: the modifiers `ctrl`, `alt`, `shift` in that order, then the key.
   `cmd` and `ctrl` both mean Ctrl, so `new_window` shows `ctrl+alt+n`. The string can be pasted into a `map` line.
   `chord` is left out for an action with no single chord. `alternates[]` has the other binds of the action, a
@@ -1833,7 +1840,7 @@ environment form for any of them:
 - Plus `AGT_SESSION_ID`, `AGT_WORKSPACE_ID`, `AGT_WORKSPACE_NAME`, `AGT_WINDOW_ID`, `AGT_WINDOW_NAME`
   and `AGT_SOCKET`, as tokens and environment variables.
 
-Built-in action names for `map` include: `new_window`, `new_workspace`, `new_session`,
+Built-in action names for `map` include: `new_window`, `new_workspace`, `new_session`, `new_root_session` (no default chord),
 `open_directory`, `rename_session`, `duplicate_session`, `new_companion` (no default chord), `duplicate_companion` (no default chord), `close_session`, `reopen_recent`, `undo_close`, `clear_status`, `increase_font_size`,
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `toggle_sidebar`, `quick_terminal`,
 `session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `edit_flagged_sessions`, `edit_focused_workspaces` (no default chord), `convert_layout` and `revert_layout` (default chords `pause` and `shift+pause`), `quit` (no default chord), and the navigation actions (`previous_session`, `next_session`,
@@ -1841,6 +1848,8 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 `previous_workspace`, `next_workspace`, `toggle_workspace_collapse`, `previous_window`, `next_window` (these five have no default chord),
 `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
 `keymap.conf` in an editor, run `agtermctl keymap check FILE` on it, then `agtermctl keymap reload`.
+
+`new_root_session` opens a shell among the top-level sessions, in the directory `newSessionDirectory` picks and at the place `newSessionPlacement` picks, the way `new_session` opens one in the current workspace. It runs from a chord the user binds or from the command palette, as New Top-Level Session. Over the wire, `session new --workspace root` creates a session there.
 
 `quit` closes every window and ends every running program, and the next launch opens all the windows again. It asks in a dialog first, unless the setting `confirmQuit` is off (on when absent). Closing windows one by one does not do that, because each closed window stays closed. `quit` runs from a chord the user binds (`map ctrl+shift+q quit`) or from the command palette. It has no wire command or CLI flag, and `keymap run` does not run it.
 

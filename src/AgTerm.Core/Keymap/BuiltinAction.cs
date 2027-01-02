@@ -7,7 +7,8 @@ namespace AgTerm.Core.Keymap;
 /// toggle_horizontal_split from eb29d556, which also moved dashboard from cmd+shift+d to cmd+shift+g;
 /// edit_flagged_sessions and edit_focused_workspaces (keyless) from a2552826; toggle_overlay from 7f450d17;
 /// new_companion and duplicate_companion (keyless) from ae558e69; the workspace steps and
-/// toggle_workspace_collapse (keyless) from 3624dd05, the window steps (keyless) from 99c8c50d.
+/// toggle_workspace_collapse (keyless) from 3624dd05, the window steps (keyless) from 99c8c50d,
+/// new_root_session (keyless) from 078c2829.
 /// convert_layout and revert_layout are Windows-only (parity/windows-only.json): upstream has no such
 /// action, so the surface gives them no chord and <see cref="WindowsDefaultChords"/> ships theirs.
 /// quit is Windows-only too and ships without a chord (upstream quits from the macOS app menu).
@@ -16,7 +17,7 @@ public enum BuiltinAction
 {
     NewWindow, RenameWindow, DeleteWindow, PreviousWindow, NextWindow,
     NewWorkspace, RenameWorkspace, DeleteWorkspace,
-    NewSession, OpenDirectory, RenameSession, DuplicateSession, NewCompanion, DuplicateCompanion,
+    NewSession, NewRootSession, OpenDirectory, RenameSession, DuplicateSession, NewCompanion, DuplicateCompanion,
     CloseSession, ReopenRecent, UndoClose, ClearStatus,
     IncreaseFontSize, DecreaseFontSize, ResetFontSize,
     ToggleSplit, ToggleHorizontalSplit, ToggleScratch, ToggleTerminalZoom, ToggleOverlay, ToggleSearch,
@@ -48,6 +49,7 @@ public static class BuiltinActions
         (BuiltinAction.RenameWorkspace, "rename_workspace"),
         (BuiltinAction.DeleteWorkspace, "delete_workspace"),
         (BuiltinAction.NewSession, "new_session"),
+        (BuiltinAction.NewRootSession, "new_root_session"),
         (BuiltinAction.OpenDirectory, "open_directory"),
         (BuiltinAction.RenameSession, "rename_session"),
         (BuiltinAction.DuplicateSession, "duplicate_session"),

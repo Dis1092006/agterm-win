@@ -15,12 +15,13 @@ public sealed partial class AppStore
         return true;
     }
 
-    /// <summary>Replaces a workspace's own tint (null clears) and persists, with the session form's
-    /// no-op rule. The workspace's sessions keep their own tints.</summary>
+    /// <summary>Replaces a named workspace's own tint (null clears) and persists, with the session form's
+    /// no-op rule. The workspace's sessions keep their own tints. The root takes no tint.</summary>
     public bool SetWorkspaceTint(Guid workspaceId, SidebarTint? tint)
     {
         tint = SidebarTint.ForWorkspace(tint);
-        if (Workspaces.Find(w => w.Id == workspaceId) is not { } workspace || workspace.Tint == tint) return false;
+        if (NamedWorkspaceIndex(workspaceId) is not { } index || Workspaces[index].Tint == tint) return false;
+        var workspace = Workspaces[index];
         workspace.Tint = tint;
         Save();
         ScheduleTreeChanged();

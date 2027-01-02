@@ -278,22 +278,25 @@ public sealed partial class AppStore
     public Session? ActiveSession =>
         SelectedSessionId is { } id ? SessionWithId(id) : null;
 
-    /// <summary>The workspace a new session should land in: a freshly created workspace, else the
-    /// selected session's workspace, else the last workspace (null when there are no workspaces).</summary>
+    /// <summary>The workspace a new session should land in: a freshly created workspace, else in the
+    /// tree view the sole focused workspace when the selection sits outside it, else the selected
+    /// session's workspace (the root included), else the last named workspace, else the root (null
+    /// when there are no workspaces).</summary>
     public Guid? CurrentWorkspaceId
     {
         get
         {
             if (_freshWorkspaceId is { } fresh && Workspaces.Any(w => w.Id == fresh))
                 return fresh;
-            if (SelectedSessionId is { } id && WorkspaceForSession(id) is { } workspace)
-                return workspace.Id;
-            return Workspaces.Count > 0 ? Workspaces[^1].Id : null;
+            var selected = SelectedSessionId is { } id ? WorkspaceForSession(id)?.Id : null;
+            if (SidebarMode == SidebarMode.Tree && SoleFocusedWorkspaceId is { } sole && sole != selected)
+                return sole;
+            return selected ?? NamedWorkspaces.LastOrDefault()?.Id ?? RootWorkspace?.Id;
         }
     }
 
     /// <summary>The auto-generated name for the next new workspace (workspace 1, workspace 2, …).</summary>
-    public string DefaultWorkspaceName => $"workspace {Workspaces.Count + 1}";
+    public string DefaultWorkspaceName => $"workspace {NamedWorkspaces.Count + 1}";
 
     private static string[]? ProgramArgv(PaneForeground? pane) =>
         pane is { IsIdleShell: false, Argv: { } argv } ? [.. argv] : null;
@@ -423,6 +426,7 @@ public sealed partial class AppStore
                 Collapsed = workspace.IsExpanded ? null : true,
                 Tint = workspace.Tint?.ColorName,
                 TintOn = workspace.Tint?.PartNames,
+                Root = workspace.IsRoot ? true : null,
                 Sessions = sessions,
                 Theme = workspace.ThemeName,
                 Icon = workspace.IconName,
@@ -480,8 +484,9 @@ public sealed partial class AppStore
         _ => throw new ArgumentOutOfRangeException(nameof(shape)),
     };
 
-    /// <summary>Creates a workspace and appends it. When revealNewWorkspace (the default) and the
-    /// focus filter is on, the new (empty) workspace joins the marked set so it is immediately
+    /// <summary>Creates a workspace and inserts it after the other named workspaces, before the root.
+    /// When revealNewWorkspace (the default) and the focus filter is on, the new (empty) workspace
+    /// joins the marked set so it is immediately
     /// visible. Pass collapsed: true to create it already collapsed in the sidebar (backs
     /// workspace.new --collapsed). An optional tint is set before the first save (workspace.new
     /// --tint). The new workspace becomes the current one until the selection
@@ -490,7 +495,7 @@ public sealed partial class AppStore
                                   SidebarTint? tint = null)
     {
         var workspace = new Workspace(TerminalText.Sanitized(name), isExpanded: !collapsed) { Tint = tint };
-        Workspaces.Add(workspace);
+        Workspaces.Insert(NamedEndIndex, workspace);
         if (revealNewWorkspace) RevealNewFocusMember(workspace.Id);
         if (holdsTarget ?? revealNewWorkspace) _freshWorkspaceId = workspace.Id;
         ScheduleTreeChanged();
@@ -501,10 +506,12 @@ public sealed partial class AppStore
     /// <summary>Backs workspace.select. A workspace with sessions selects its first one and takes
     /// the target back from a fresh workspace (the first session may already be the selection, which
     /// alone would not move it). An empty workspace has nothing to select: it joins the marked set
-    /// while the focus filter is on, so it is not hidden, and it becomes the target.</summary>
+    /// while the focus filter is on, so it is not hidden, and it becomes the target. The root is not
+    /// a workspace here.</summary>
     public bool SelectWorkspace(Guid workspaceId)
     {
-        if (Workspaces.FirstOrDefault(w => w.Id == workspaceId) is not { } workspace) return false;
+        if (NamedWorkspaceIndex(workspaceId) is not { } index) return false;
+        var workspace = Workspaces[index];
         if (workspace.Sessions.FirstOrDefault() is { } first)
         {
             SelectSession(first.Id);
@@ -519,28 +526,32 @@ public sealed partial class AppStore
     }
 
     /// <summary>Whether a workspace step has somewhere to go: false in flagged mode, whatever its
-    /// layout, and with no visible workspace. A lone visible workspace is a dead end only while it is
-    /// already current: when the current one is filtered out, entering the sole survivor is the point.</summary>
+    /// layout, and with no visible named workspace. The root is never a step target. A lone visible
+    /// workspace is a dead end only while it is already current and the selection is inside it: when
+    /// the current one is filtered out, or the sole focused one holds sessions the selection is not
+    /// on, entering it is the point.</summary>
     public bool CanStepWorkspaces
     {
         get
         {
             if (SidebarMode != SidebarMode.Tree) return false;
-            var visible = VisibleWorkspaces;
-            if (visible.Count == 0) return false;
-            if (CurrentWorkspaceId is not { } current || !visible.Any(w => w.Id == current)) return true;
-            return visible.Count > 1;
+            var ids = VisibleWorkspaces.Where(w => !w.IsRoot).Select(w => w.Id).ToList();
+            if (ids.Count == 0) return false;
+            if (CurrentWorkspaceId is not { } current || !ids.Contains(current)) return true;
+            if (!(ids.Count == 1 && current == SoleFocusedWorkspaceId)) return ids.Count > 1;
+            var selected = SelectedSessionId is { } id ? WorkspaceForSession(id)?.Id : null;
+            return selected != current && Workspaces.Any(w => w.Id == current && w.Sessions.Count > 0);
         }
     }
 
-    /// <summary>Steps the current workspace one place through VisibleWorkspaces, wrapping, via
-    /// SelectWorkspace, so a focus filter confines it. Collapse state is not a term. A current
-    /// workspace outside the visible set lands on the end the step comes from. Returns the workspace
-    /// it landed on, or null when there is nowhere to step. Backs wire workspace.go.</summary>
+    /// <summary>Steps the current workspace one place through the named VisibleWorkspaces, wrapping,
+    /// via SelectWorkspace, so a focus filter confines it. Collapse state is not a term. A current
+    /// workspace outside that set (the root included) lands on the end the step comes from. Returns
+    /// the workspace it landed on, or null when there is nowhere to step. Backs wire workspace.go.</summary>
     public Guid? NavigateWorkspace(WorkspaceNavigation direction)
     {
         if (!CanStepWorkspaces) return null;
-        var ids = VisibleWorkspaces.Select(w => w.Id).ToList();
+        var ids = VisibleWorkspaces.Where(w => !w.IsRoot).Select(w => w.Id).ToList();
         Guid target;
         var index = CurrentWorkspaceId is { } current ? ids.IndexOf(current) : -1;
         if (index >= 0)
@@ -755,19 +766,16 @@ public sealed partial class AppStore
         return new CheckedSessionClose(closing, CloseSession(sessionId));
     }
 
-    /// <summary>Whether a workspace may be removed: one workspace is always kept, so removal is
-    /// allowed only when more than one exists.</summary>
-    public bool CanRemoveWorkspace => Workspaces.Count > 1;
+    /// <summary>Whether a named workspace may be removed: the last one may go too, leaving the root.</summary>
+    public bool CanRemoveWorkspace => NamedWorkspaces.Count > 0;
 
-    /// <summary>Removes a workspace and every session in it, tearing down each session's surfaces
-    /// and pruning them from the recency stack. No-ops unless more than one workspace exists. If
+    /// <summary>Removes a named workspace and every session in it, tearing down each session's surfaces
+    /// and pruning them from the recency stack. No-op for the root or an unknown id. If
     /// the active session lived in the removed workspace, reselects the first session of a
     /// remaining workspace, or null when no sessions remain.</summary>
     public void RemoveWorkspace(Guid workspaceId)
     {
-        if (!CanRemoveWorkspace) return;
-        var index = Workspaces.FindIndex(w => w.Id == workspaceId);
-        if (index < 0) return;
+        if (NamedWorkspaceIndex(workspaceId) is not { } index) return;
         var workspace = Workspaces[index];
         foreach (var session in workspace.Sessions)
         {
@@ -814,28 +822,27 @@ public sealed partial class AppStore
         Save();
     }
 
-    /// <summary>Moves a workspace to index among its siblings, mirroring MoveSession's
-    /// remove/clamp/insert/save shape. No-op on an unknown id.</summary>
+    /// <summary>Moves a named workspace to index among the named workspaces, mirroring MoveSession's
+    /// remove/clamp/insert/save shape; the root stays last. No-op on the root or an unknown id.</summary>
     public void MoveWorkspace(Guid id, int at)
     {
-        var current = Workspaces.FindIndex(w => w.Id == id);
-        if (current < 0) return;
+        if (NamedWorkspaceIndex(id) is not { } current) return;
         var before = Workspaces.Select(w => w.Id).ToArray();
         var workspace = Workspaces[current];
         Workspaces.RemoveAt(current);
-        var dest = Math.Max(0, Math.Min(at, Workspaces.Count));
+        var dest = Math.Max(0, Math.Min(at, NamedEndIndex));
         Workspaces.Insert(dest, workspace);
         if (!before.SequenceEqual(Workspaces.Select(w => w.Id))) ScheduleTreeChanged();
         Save();
     }
 
-    /// <summary>Reorders a workspace one relative step among its siblings, reusing MoveWorkspace.
-    /// No-op (no write) on an unknown id or when the move would leave order unchanged.</summary>
+    /// <summary>Reorders a named workspace one relative step among the named workspaces, reusing
+    /// MoveWorkspace. No-op (no write) on the root, an unknown id, or when the move would leave order
+    /// unchanged.</summary>
     public void ReorderWorkspace(Guid id, ReorderDirection direction)
     {
-        var current = Workspaces.FindIndex(w => w.Id == id);
-        if (current < 0) return;
-        if (direction.DestinationIndex(current, Workspaces.Count) is not { } dest) return;
+        if (NamedWorkspaceIndex(id) is not { } current) return;
+        if (direction.DestinationIndex(current, NamedWorkspaces.Count) is not { } dest) return;
         MoveWorkspace(id, dest);
     }
 
@@ -991,13 +998,12 @@ public sealed partial class AppStore
     }
 
 
-    /// <summary>Sets one workspace's expand/collapse state and persists it. Clean no-op (no write)
-    /// for an unknown id or when unchanged. A collapse also folds a workspace the sidebar reveal
+    /// <summary>Sets one named workspace's expand/collapse state and persists it. Clean no-op (no write)
+    /// for the root, an unknown id or when unchanged. A collapse also folds a workspace the sidebar reveal
     /// opened, which changes the rows but saves nothing.</summary>
     public void SetWorkspaceExpanded(Guid id, bool expanded)
     {
-        var index = Workspaces.FindIndex(w => w.Id == id);
-        if (index < 0) return;
+        if (NamedWorkspaceIndex(id) is not { } index) return;
         var folded = !expanded && ForgetRevealedWorkspace(id);
         if (Workspaces[index].IsExpanded == expanded)
         {
@@ -1008,14 +1014,14 @@ public sealed partial class AppStore
         Save();
     }
 
-    /// <summary>Marks each workspace expanded iff its id is in expandedIds and persists the collapse
-    /// state. One Save for the whole diff; a clean no-op (no write) when nothing changed. The sidebar
-    /// reveal keeps open only the workspaces in the set.</summary>
+    /// <summary>Marks each named workspace expanded iff its id is in expandedIds and persists the
+    /// collapse state; the root is left alone. One Save for the whole diff; a clean no-op (no write)
+    /// when nothing changed. The sidebar reveal keeps open only the workspaces in the set.</summary>
     public void SetWorkspacesExpanded(IReadOnlySet<Guid> expandedIds)
     {
         var changed = false;
         var folded = KeepRevealedWorkspaces(expandedIds);
-        foreach (var workspace in Workspaces)
+        foreach (var workspace in NamedWorkspaces)
         {
             var expanded = expandedIds.Contains(workspace.Id);
             if (workspace.IsExpanded != expanded)
@@ -1178,6 +1184,7 @@ public sealed partial class AppStore
             // all-expanded tree serializes identically to a legacy snapshot.
             Collapsed = workspace.IsExpanded ? null : true,
             Tint = workspace.Tint,
+            Root = workspace.IsRoot ? true : null,
             Theme = workspace.ThemeName,
             Icon = workspace.IconName,
         }).ToArray();
@@ -1205,7 +1212,7 @@ public sealed partial class AppStore
         if (SelectedSessionId is not { } selected) return null;
         if (saved.Contains(selected)) return selected;
         return recency.Length > 0 ? recency[0]
-            : Workspaces.SelectMany(w => w.Sessions).FirstOrDefault(s => saved.Contains(s.Id))?.Id;
+            : DisplayWorkspaces.SelectMany(w => w.Sessions).FirstOrDefault(s => saved.Contains(s.Id))?.Id;
     }
 
     private Guid[]? FlaggedOrderReadbackIds(HashSet<Guid> saved)
@@ -1239,8 +1246,8 @@ public sealed partial class AppStore
     {
         _freshWorkspaceId = null;
         ForgetSidebarReveal();
-        // fold workspaces sharing an id into the first occurrence, and keep only the first snapshot
-        // of any repeated session id, wherever it sits: a file written by a build that could
+        // fold workspaces sharing an id, and a second root, into the first occurrence, and keep only
+        // the first snapshot of any repeated session id, wherever it sits: a file written by a build that could
         // duplicate either stays unreachable past the first match otherwise, and re-saves the corruption.
         var seenSessionIds = new HashSet<Guid>();
         var restored = new List<Workspace>();
@@ -1250,7 +1257,8 @@ public sealed partial class AppStore
                 .Where(s => seenSessionIds.Add(s.Id))
                 .Select(s => SessionFrom(s, launchRestore))
                 .ToList();
-            var existing = restored.FindIndex(w => w.Id == workspaceSnapshot.Id);
+            var isRoot = workspaceSnapshot.Root == true;
+            var existing = restored.FindIndex(w => w.Id == workspaceSnapshot.Id || (isRoot && w.IsRoot));
             if (existing >= 0)
             {
                 restored[existing].Sessions.AddRange(sessions);
@@ -1258,7 +1266,7 @@ public sealed partial class AppStore
             }
             // absent/null collapsed → expanded (back-compat with snapshots written before the field existed).
             restored.Add(new Workspace(workspaceSnapshot.Id, workspaceSnapshot.Name, sessions,
-                isExpanded: !(workspaceSnapshot.Collapsed ?? false))
+                isExpanded: !(workspaceSnapshot.Collapsed ?? false), isRoot: isRoot)
             {
                 Tint = workspaceSnapshot.Tint,
                 ThemeName = workspaceSnapshot.Theme,
@@ -1368,11 +1376,11 @@ public sealed partial class AppStore
     }
 
     private List<Guid> OrderedSessionIds(IReadOnlySet<Guid> matching) =>
-        Workspaces.SelectMany(w => w.Sessions).Select(s => s.Id).Where(matching.Contains).ToList();
+        DisplayWorkspaces.SelectMany(w => w.Sessions).Select(s => s.Id).Where(matching.Contains).ToList();
 
     /// <summary>Picks the next selection after removing the session at location. Prefers the
     /// session that shifted into the removed slot, then the previous one in that workspace, then
-    /// the first session of any remaining workspace.</summary>
+    /// the first session of any remaining workspace in display order.</summary>
     internal Guid? ReselectionTarget((int WorkspaceIndex, int SessionIndex) after)
     {
         var sessions = Workspaces[after.WorkspaceIndex].Sessions;
@@ -1381,7 +1389,7 @@ public sealed partial class AppStore
         {
             return sessions[Math.Min(after.SessionIndex - 1, sessions.Count - 1)].Id;
         }
-        foreach (var workspace in Workspaces)
+        foreach (var workspace in DisplayWorkspaces)
         {
             if (workspace.Sessions.FirstOrDefault() is { } first) return first.Id;
         }

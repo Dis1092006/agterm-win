@@ -167,6 +167,18 @@ public sealed class WindowPaletteProjectionTests
         Assert.Equal("Quit agterm-win", quit.Title);
     }
 
+    // upstream 078c2829: the action palette offers New Top-Level Session
+    [Fact]
+    public void Commands_offer_new_top_level_session()
+    {
+        var snapshot = WindowPaletteProjection.Create(
+            WindowPaletteMode.Commands, TestStores.Scratch(), Keymap.Empty,
+            StateProvider(enabled: [BuiltinAction.NewRootSession]));
+
+        var item = Assert.Single(snapshot.Items, item => item.Id == BuiltinAction.NewRootSession.WireName());
+        Assert.Equal("New Top-Level Session", item.Title);
+    }
+
     [Fact]
     public void Commands_end_with_the_app_rows_and_the_installer_items_whatever_the_router_state()
     {
@@ -441,7 +453,7 @@ public sealed class WindowPaletteProjectionTests
         }
         Assert.Null(WindowPaletteProjection.ParseInstallerCommand(BuiltinAction.ToggleSplit.WireName()));
         Assert.Null(WindowPaletteProjection.ParseInstallerCommand("app:something-else"));
-        Assert.Equal(56, BuiltinActions.All.Count);
+        Assert.Equal(57, BuiltinActions.All.Count);
     }
 
     [Fact]
@@ -704,6 +716,23 @@ public sealed class WindowPaletteProjectionTests
         Assert.Null(oneRow.Status);
         Assert.True(snapshot.PreserveInputOrderForEmptyQuery);
         Assert.True(snapshot.KeepsOpenOnAccept);
+    }
+
+    // until the palette words the root its own way, no list shows it as a blank workspace
+    [Fact]
+    public void The_session_and_editor_lists_name_the_root_by_its_label()
+    {
+        var store = TestStores.Scratch();
+        store.EnsureRoot();
+        var root = store.RootWorkspace!;
+        var top = store.AddSession(root.Id, @"C:\top", select: false)!;
+        PaletteItemViewModel Row(WindowPaletteMode mode, Guid id) =>
+            WindowPaletteProjection.Create(mode, store, Keymap.Empty, StateProvider())
+                .Items.Single(item => item.Id == id.ToString("D"));
+
+        Assert.Equal(@"Top-Level Sessions · C:\top", Row(WindowPaletteMode.Sessions, top.Id).Subtitle);
+        Assert.Equal("Top-Level Sessions", Row(WindowPaletteMode.FlaggedEditor, top.Id).Subtitle);
+        Assert.Equal("Top-Level Sessions", Row(WindowPaletteMode.FocusEditor, root.Id).Title);
     }
 
     [Theory]

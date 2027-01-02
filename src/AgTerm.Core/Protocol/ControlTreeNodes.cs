@@ -326,6 +326,12 @@ public sealed record ControlHtmlOverlayNode
 /// <summary>A workspace and its sessions as projected into the tree response.</summary>
 public sealed record ControlWorkspaceNode
 {
+    /// <summary>The root container's label in the CLI tree listing and the sidebar.</summary>
+    public const string RootLabel = "Top-Level Sessions";
+
+    /// <summary>The workspace target that names the root container.</summary>
+    public const string RootTarget = "root";
+
     [JsonPropertyName("id")]
     public required string Id { get; init; }
 
@@ -350,6 +356,10 @@ public sealed record ControlWorkspaceNode
     /// <summary>Which parts the workspace tint colors (icon, name); null when untinted.</summary>
     [JsonPropertyName("tintOn")]
     public string[]? TintOn { get; init; }
+
+    /// <summary>True on the root container's node; absent on a named workspace.</summary>
+    [JsonPropertyName("root")]
+    public bool? Root { get; init; }
 
     [JsonPropertyName("sessions")]
     public required ControlSessionNode[] Sessions { get; init; }

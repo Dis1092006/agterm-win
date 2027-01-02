@@ -268,6 +268,7 @@ public sealed class HeadlessHost : IDisposable
                 if (snapshot.Workspaces.Length > 0)
                 {
                     Store.Restore(snapshot, launchRestore: true);
+                    Store.EnsureRoot();
                     Store.SaveArmedLaunch();
                 }
                 else
@@ -281,6 +282,8 @@ public sealed class HeadlessHost : IDisposable
                     Store.SurfaceRealizer = null;
                     try
                     {
+                        // the seed saves itself, so the root has to be there first
+                        Store.EnsureRoot();
                         var workspace = Store.AddWorkspace(Store.DefaultWorkspaceName);
                         Store.AddSession(workspace.Id, home);
                     }

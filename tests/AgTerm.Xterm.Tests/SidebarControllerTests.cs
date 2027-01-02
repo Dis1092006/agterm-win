@@ -1,5 +1,6 @@
 using AgTerm.ControlServer;
 using AgTerm.Core.Model;
+using AgTerm.Core.Protocol;
 using AgTerm.Xterm;
 
 namespace AgTerm.Xterm.Tests;
@@ -53,6 +54,10 @@ public sealed class SidebarControllerTests : IDisposable
 
     private SidebarSnapshot Latest => _snapshots[^1];
 
+    // the snapshot lists the root too; these tests count the named workspaces
+    private IReadOnlyList<SidebarWorkspaceInfo> NamedWorkspaceInfos =>
+        Latest.Workspaces.Where(w => w.Id != _host.Store.RootWorkspace?.Id).ToList();
+
     private void Mutate(Action<AppStore> action) =>
         _coordinator.MutateAsync(action).GetAwaiter().GetResult();
 
@@ -62,6 +67,17 @@ public sealed class SidebarControllerTests : IDisposable
         Assert.Null(_host.Store.ControlTree().IdleMs);
         _controller.Select(Latest.SelectedSessionId!.Value);
         Assert.NotNull(_host.Store.ControlTree().IdleMs);
+    }
+
+    // Move to ▸ lists the root, a place a session can go, and no entry shows a blank name
+    [Fact]
+    public void The_menu_workspaces_name_the_root_by_its_label()
+    {
+        var rootId = _host.Store.RootWorkspace?.Id;
+
+        Assert.NotNull(rootId);
+        Assert.Equal(ControlWorkspaceNode.RootLabel, Latest.Workspaces.Single(w => w.Id == rootId).Name);
+        Assert.DoesNotContain(Latest.Workspaces, w => w.Name.Length == 0);
     }
 
     [Fact]
@@ -168,8 +184,8 @@ public sealed class SidebarControllerTests : IDisposable
         Assert.Equal(Latest.SelectedSessionId, row.Id);
         Assert.True(Latest.SidebarVisible);
         Assert.Equal(SidebarMode.Tree, Latest.Mode);
-        Assert.Single(Latest.Workspaces);
-        Assert.False(Latest.CanRemoveWorkspace);
+        Assert.Single(NamedWorkspaceInfos);
+        Assert.True(Latest.CanRemoveWorkspace);
     }
 
     [Fact]
@@ -210,7 +226,7 @@ public sealed class SidebarControllerTests : IDisposable
         var before = _snapshots.Count;
         Mutate(store => store.AddWorkspace("w2"));
         Assert.True(_snapshots.Count > before);
-        Assert.Equal(2, Latest.Workspaces.Count);
+        Assert.Equal(2, NamedWorkspaceInfos.Count);
         Assert.True(Latest.CanRemoveWorkspace);
     }
 
@@ -452,7 +468,7 @@ public sealed class SidebarControllerTests : IDisposable
     [Fact]
     public void Mark_for_attention_completes_idle_sessions_and_leaves_statused_ones()
     {
-        var w1 = Latest.Workspaces.Single().Id;
+        var w1 = NamedWorkspaceInfos.Single().Id;
         _controller.NewSession(w1);
         var ids = Latest.Rows.Where(r => r.Kind == SidebarRowKind.Session).Select(r => r.Id).ToList();
         Assert.True(ids.Count >= 2);
@@ -469,7 +485,7 @@ public sealed class SidebarControllerTests : IDisposable
     [Fact]
     public void New_duplicate_close_and_delete_follow_the_upstream_paths()
     {
-        var w1 = Latest.Workspaces.Single().Id;
+        var w1 = NamedWorkspaceInfos.Single().Id;
         var initial = Latest.SelectedSessionId!.Value;
 
         _controller.NewSession(w1);
@@ -495,14 +511,14 @@ public sealed class SidebarControllerTests : IDisposable
     [Fact]
     public async Task ImportDirectories_adds_one_ordered_session_per_request()
     {
-        var workspaceId = Latest.Workspaces.Single().Id;
+        var workspaceId = NamedWorkspaceInfos.Single().Id;
         var first = Directory.CreateDirectory(Path.Combine(_stateDir, "first")).FullName;
         var second = Directory.CreateDirectory(Path.Combine(_stateDir, "second")).FullName;
         var requests = DirectoryImportPolicy.CreateRequests(workspaceId, new[] { first, second });
 
         _controller.ImportDirectories(requests);
 
-        var importedCwds = await _coordinator.ReadAsync(store => store.Workspaces.Single().Sessions
+        var importedCwds = await _coordinator.ReadAsync(store => store.NamedWorkspaces.Single().Sessions
             .Skip(1).Select(session => session.InitialCwd).ToArray());
         Assert.Equal(new[] { first, second }, importedCwds);
     }
@@ -518,7 +534,7 @@ public sealed class SidebarControllerTests : IDisposable
         var settings = new AppSettings();
         using var controller = new SidebarController(
             _coordinator, runOnUi: work => work(), homeDirectory: home, settings: () => settings);
-        var workspace = Latest.Workspaces.Single().Id;
+        var workspace = NamedWorkspaceInfos.Single().Id;
 
         controller.NewSession(workspace);
         settings = new AppSettings { NewSessionDirectory = "custom", NewSessionCustomDirectory = custom };
@@ -527,7 +543,7 @@ public sealed class SidebarControllerTests : IDisposable
         Mutate(store => store.ActiveSession!.CurrentCwd = current);
         controller.NewSessionInActiveWorkspace();
 
-        var cwds = await _coordinator.ReadAsync(store => store.Workspaces.Single().Sessions
+        var cwds = await _coordinator.ReadAsync(store => store.NamedWorkspaces.Single().Sessions
             .Skip(1).Select(session => session.InitialCwd).ToArray());
         Assert.Equal(new[] { home, custom, current }, cwds);
     }
@@ -611,7 +627,7 @@ public sealed class SidebarControllerTests : IDisposable
     private (Guid Workspace, Guid First, Guid Last) TwoSessionsFirstSelected()
     {
         var first = Latest.SelectedSessionId!.Value;
-        var workspace = Latest.Workspaces.Single().Id;
+        var workspace = NamedWorkspaceInfos.Single().Id;
         Guid last = default;
         Mutate(store => last = store.AddSession(workspace, _stateDir, select: false)!.Id);
         return (workspace, first, last);
@@ -619,6 +635,28 @@ public sealed class SidebarControllerTests : IDisposable
 
     private Guid[] SessionIds() =>
         Latest.Rows.Where(row => row.Kind == SidebarRowKind.Session).Select(row => row.Id).ToArray();
+
+    // upstream testNewTopLevelSessionLandsSelectedInTheRootWithTheNewSessionDirectory
+    [Fact]
+    public async Task New_top_level_session_lands_selected_in_the_root_with_the_new_session_directory()
+    {
+        var custom = Directory.CreateDirectory(Path.Combine(_stateDir, "custom")).FullName;
+        var settings = new AppSettings { NewSessionDirectory = "custom", NewSessionCustomDirectory = custom };
+        using var controller = new SidebarController(
+            _coordinator, runOnUi: work => work(), settings: () => settings);
+        var named = Latest.SelectedSessionId!.Value;
+
+        controller.NewSessionInRoot();
+
+        var (created, cwd, namedInRoot) = await _coordinator.ReadAsync(store =>
+        {
+            var session = Assert.Single(store.RootWorkspace!.Sessions);
+            return (session.Id, session.InitialCwd, store.WorkspaceForSession(named)!.IsRoot);
+        });
+        Assert.Equal(created, Latest.SelectedSessionId);
+        Assert.Equal(custom, cwd);
+        Assert.False(namedInRoot);
+    }
 
     [Fact]
     public async Task An_explicit_directory_wins_over_the_new_session_directory_setting()
@@ -629,10 +667,10 @@ public sealed class SidebarControllerTests : IDisposable
         using var controller = new SidebarController(
             _coordinator, runOnUi: work => work(), settings: () => settings);
 
-        controller.NewSession(Latest.Workspaces.Single().Id, picked);
+        controller.NewSession(NamedWorkspaceInfos.Single().Id, picked);
         controller.NewSessionInActiveWorkspace(picked);
 
-        var cwds = await _coordinator.ReadAsync(store => store.Workspaces.Single().Sessions
+        var cwds = await _coordinator.ReadAsync(store => store.NamedWorkspaces.Single().Sessions
             .Skip(1).Select(session => session.InitialCwd).ToArray());
         Assert.Equal(new[] { picked, picked }, cwds);
     }
@@ -752,11 +790,11 @@ public sealed class SidebarControllerTests : IDisposable
         Mutate(store => w2 = store.AddWorkspace("w2", revealNewWorkspace: false).Id);
         var count = _snapshots.Count;
         _controller.DropWorkspace(w2, slot: 2); // already last → no-op, no reorder broadcastworthy
-        Assert.Equal(new[] { w1, w2 }, Latest.Workspaces.Select(w => w.Id));
+        Assert.Equal(new[] { w1, w2 }, NamedWorkspaceInfos.Select(w => w.Id));
         _ = count;
 
         _controller.DropWorkspace(w2, slot: 0);
-        Assert.Equal(new[] { w2, w1 }, Latest.Workspaces.Select(w => w.Id));
+        Assert.Equal(new[] { w2, w1 }, NamedWorkspaceInfos.Select(w => w.Id));
     }
 
     [Fact]
@@ -824,7 +862,19 @@ public sealed class SidebarControllerTests : IDisposable
         // slot 0 is above the first rendered row: w4 lands just before w2, not before the hidden w1
         _controller.DropWorkspace(w4, slot: 0);
 
-        Assert.Equal([w1, w4, w2, w3], Latest.Workspaces.Select(w => w.Id));
+        Assert.Equal([w1, w4, w2, w3], NamedWorkspaceInfos.Select(w => w.Id));
+    }
+
+    // the root has no row yet, so a slot counts the named rows only
+    [Fact]
+    public void Workspace_drop_above_the_first_row_lands_first_with_the_root_present()
+    {
+        Guid w1 = Latest.Workspaces[0].Id, w2 = default;
+        Mutate(store => w2 = store.AddWorkspace("w2", revealNewWorkspace: false).Id);
+
+        _controller.DropWorkspace(w2, slot: 0);
+
+        Assert.Equal([w2, w1], _host.Store.NamedWorkspaces.Select(w => w.Id));
     }
 
     [Fact]

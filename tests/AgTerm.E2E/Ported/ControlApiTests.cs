@@ -34,9 +34,11 @@ public class ControlApiTests : ControlApiTestCase, IDisposable
         var result = Assert.IsType<JsonObject>(response["result"]);
         var tree = Assert.IsType<JsonObject>(result["tree"]);
         var workspaces = Assert.IsType<JsonArray>(tree["workspaces"]);
-        Assert.Single(workspaces);
+        var named = workspaces.Where(w => w!["root"] is null).ToList();
+        Assert.Single(named);
+        Assert.Single(workspaces, w => w!["root"]?.GetValue<bool>() == true);
 
-        var workspace = (JsonObject)workspaces[0]!;
+        var workspace = (JsonObject)named[0]!;
         Assert.False(string.IsNullOrEmpty(workspace["id"]?.GetValue<string>()), "workspace should have an id");
         var sessions = Assert.IsType<JsonArray>(workspace["sessions"]);
         Assert.Single(sessions);
@@ -685,16 +687,22 @@ public class ControlApiTests : ControlApiTestCase, IDisposable
         Assert.Equal(new[] { "workspace 1", "renamed ws" }, WorkspaceNames(SendCommand("""{"cmd":"tree"}""")));
     }
 
-    // workspace.delete of the last workspace returns the keep-one error and leaves it present.
+    // upstream 078c2829: the last named workspace goes and the root stays; the next session lands in the root.
     [Fact]
-    public void WorkspaceDeleteLastErrors()
+    public void TheLastNamedWorkspaceIsDeletedLeavingTheRoot()
     {
-        Assert.Equal(new[] { "workspace 1" }, WorkspaceNames(SendCommand("""{"cmd":"tree"}""")));
+        var only = WorkspacesIn(SendCommand("""{"cmd":"tree"}""")).Single(w => w!["root"] is null)!["id"]!.GetValue<string>();
 
-        var response = SendCommand("""{"cmd":"workspace.delete","target":"active"}""");
-        Assert.False(response["ok"]!.GetValue<bool>(), "deleting the last workspace should fail");
-        Assert.Equal("cannot delete last workspace", response["error"]!.GetValue<string>());
-        Assert.Equal(new[] { "workspace 1" }, WorkspaceNames(SendCommand("""{"cmd":"tree"}""")));
+        var response = SendCommand($$$"""{"cmd":"workspace.delete","target":"{{{only}}}"}""");
+        Assert.True(response["ok"]!.GetValue<bool>(), response.ToJsonString());
+        Assert.Empty(WorkspaceNames(SendCommand("""{"cmd":"tree"}""")));
+
+        var created = SendCommand("""{"cmd":"session.new"}""");
+        Assert.True(created["ok"]!.GetValue<bool>(), created.ToJsonString());
+        var root = Assert.Single(WorkspacesIn(SendCommand("""{"cmd":"tree"}""")))!;
+        Assert.True(root["root"]!.GetValue<bool>());
+        Assert.Contains(created["result"]!["id"]!.GetValue<string>(),
+            root["sessions"]!.AsArray().Select(s => s!["id"]!.GetValue<string>()));
     }
 
     // a command with an unknown target returns a structured "no such …" error.
@@ -1788,11 +1796,11 @@ public class ControlApiTests : ControlApiTestCase, IDisposable
 
     /// <summary>Per-workspace sidebar names in order — the pollWorkspaceNames oracle, off the tree.</summary>
     private static string[] WorkspaceNames(JsonObject response) =>
-        WorkspacesIn(response).Select(w => w!["name"]!.GetValue<string>()).ToArray();
+        WorkspacesIn(response).Where(w => w!["root"] is null).Select(w => w!["name"]!.GetValue<string>()).ToArray();
 
     /// <summary>Per-workspace session counts in order — the pollSessionCount(s) oracle, off the tree.</summary>
     private static int[] SessionCounts(JsonObject response) =>
-        WorkspacesIn(response).Select(w => ((JsonArray)w!["sessions"]!).Count).ToArray();
+        WorkspacesIn(response).Where(w => w!["root"] is null).Select(w => ((JsonArray)w!["sessions"]!).Count).ToArray();
 
     /// <summary>Session ids (uppercase) in sidebar order for one workspace — the pollSessionOrder oracle.</summary>
     private static string[] SessionOrder(JsonObject response, int workspaceIndex = 0) =>
@@ -1805,6 +1813,7 @@ public class ControlApiTests : ControlApiTestCase, IDisposable
     {
         var json = JsonNode.Parse(File.ReadAllText(Path.Combine(StateDir, "workspaces.json")))!;
         return ((JsonArray)json["workspaces"]!)
+            .Where(w => w!["root"] is null)
             .Select(w => ((JsonArray)w!["sessions"]!).Count).ToArray();
     }
 

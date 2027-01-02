@@ -84,6 +84,33 @@ public class SkillTextTests
         Assert.Contains("`quit`", ReadSkill("SKILL.md"));
     }
 
+    // upstream 078c2829 rewrote SKILL.md and reference.md for the top-level sessions
+    [Fact]
+    public void Skill_names_the_top_level_sessions_and_the_root_target()
+    {
+        var skill = ReadSkill("SKILL.md").ReplaceLineEndings(" ");
+        Assert.Contains("**top-level sessions**", skill);
+        Assert.Contains("`root: true`", skill);
+        Assert.Contains("`root` — the top-level sessions", skill);
+        Assert.Contains($"`{AppStore.RootRefusalError}`", skill);
+
+        var reference = ReadSkill("reference.md");
+        var tree = reference[reference.IndexOf("## tree", StringComparison.Ordinal)..];
+        tree = tree[..tree.IndexOf("## workspace", StringComparison.Ordinal)].ReplaceLineEndings(" ");
+        Assert.Contains("`root` (`true` on the one node holding the window's top-level sessions", tree);
+        var workspace = reference[reference.IndexOf("## workspace", StringComparison.Ordinal)..];
+        workspace = workspace[..workspace.IndexOf("## session", StringComparison.Ordinal)].ReplaceLineEndings(" ");
+        Assert.Contains($"`{AppStore.RootRefusalError}`", workspace);
+        Assert.Contains("deletes the last named workspace too, which leaves only the top-level sessions", workspace);
+        Assert.Contains("`--target root`", workspace);
+        Assert.DoesNotContain("deleting the last workspace errors", reference.ReplaceLineEndings(" "));
+        Assert.Contains("`root` for the top-level sessions", reference.ReplaceLineEndings(" "));
+
+        var names = reference[reference.IndexOf("Built-in action names for `map`", StringComparison.Ordinal)..];
+        names = names[..names.IndexOf("## config", StringComparison.Ordinal)];
+        Assert.Contains("`new_root_session` (no default chord)", names);
+    }
+
     [Fact]
     public void Ask_documents_the_choice_list_and_its_answer()
     {
@@ -127,7 +154,7 @@ public class SkillTextTests
         Assert.Contains("For a WORKSPACE, `active`", addressing);
         Assert.Contains("`workspace new` without `--collapsed`", addressing);
         Assert.Contains("`workspace select`", addressing);
-        Assert.Contains("else the last one", addressing);
+        Assert.Contains("else the last named workspace, else the top-level sessions", addressing);
 
         var examples = ReadSkill("examples.md");
         var focus = examples[examples.IndexOf("## Focus a set of workspaces", StringComparison.Ordinal)..];

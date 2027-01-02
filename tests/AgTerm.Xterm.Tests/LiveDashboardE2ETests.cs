@@ -100,7 +100,7 @@ public sealed class LiveDashboardE2ETests
             host.Host.RunLocked(() =>
             {
                 var first = Assert.IsType<Session>(host.Host.Store.ActiveSession);
-                var workspace = Assert.Single(host.Host.Store.Workspaces);
+                var workspace = Assert.Single(host.Host.Store.NamedWorkspaces);
                 var second = host.Host.Store.AddSession(
                     workspace.Id,
                     stateDir,
@@ -163,7 +163,7 @@ public sealed class LiveDashboardE2ETests
             host.Host.RunLocked(() =>
             {
                 var first = Assert.IsType<Session>(host.Host.Store.ActiveSession);
-                var workspace = Assert.Single(host.Host.Store.Workspaces);
+                var workspace = Assert.Single(host.Host.Store.NamedWorkspaces);
                 var second = host.Host.Store.AddSession(workspace.Id, stateDir, select: false)!;
                 firstId = first.Id;
                 secondId = second.Id;
@@ -227,7 +227,7 @@ public sealed class LiveDashboardE2ETests
             host.Host.RunLocked(() =>
             {
                 var first = Assert.IsType<Session>(host.Host.Store.ActiveSession);
-                var workspace = Assert.Single(host.Host.Store.Workspaces);
+                var workspace = Assert.Single(host.Host.Store.NamedWorkspaces);
                 var second = host.Host.Store.AddSession(workspace.Id, stateDir, select: false)!;
                 firstId = first.Id;
                 secondId = second.Id;
@@ -290,7 +290,7 @@ public sealed class LiveDashboardE2ETests
             host.Host.RunLocked(() =>
             {
                 var first = Assert.IsType<Session>(host.Host.Store.ActiveSession);
-                var workspace = Assert.Single(host.Host.Store.Workspaces);
+                var workspace = Assert.Single(host.Host.Store.NamedWorkspaces);
                 var second = host.Host.Store.AddSession(workspace.Id, stateDir, select: false)!;
                 firstId = first.Id;
                 secondId = second.Id;
@@ -347,7 +347,7 @@ public sealed class LiveDashboardE2ETests
             host.Host.RunLocked(() =>
             {
                 var first = Assert.IsType<Session>(host.Host.Store.ActiveSession);
-                var workspace = Assert.Single(host.Host.Store.Workspaces);
+                var workspace = Assert.Single(host.Host.Store.NamedWorkspaces);
                 var second = host.Host.Store.AddSession(workspace.Id, stateDir, select: false)!;
                 firstId = first.Id;
                 secondId = second.Id;
@@ -404,7 +404,7 @@ public sealed class LiveDashboardE2ETests
             host.Host.RunLocked(() =>
             {
                 var first = Assert.IsType<Session>(host.Host.Store.ActiveSession);
-                var workspace = Assert.Single(host.Host.Store.Workspaces);
+                var workspace = Assert.Single(host.Host.Store.NamedWorkspaces);
                 var second = host.Host.Store.AddSession(workspace.Id, stateDir, select: false)!;
                 firstId = first.Id;
                 secondId = second.Id;
@@ -455,7 +455,7 @@ public sealed class LiveDashboardE2ETests
             host.Host.RunLocked(() =>
             {
                 var first = Assert.IsType<Session>(host.Host.Store.ActiveSession);
-                var workspace = Assert.Single(host.Host.Store.Workspaces);
+                var workspace = Assert.Single(host.Host.Store.NamedWorkspaces);
                 var second = host.Host.Store.AddSession(workspace.Id, stateDir, select: false)!;
                 firstId = first.Id;
                 secondId = second.Id;
@@ -494,7 +494,7 @@ public sealed class LiveDashboardE2ETests
             host.Host.RunLocked(() =>
             {
                 var first = Assert.IsType<Session>(host.Host.Store.ActiveSession);
-                var workspace = Assert.Single(host.Host.Store.Workspaces);
+                var workspace = Assert.Single(host.Host.Store.NamedWorkspaces);
                 var second = host.Host.Store.AddSession(workspace.Id, stateDir, select: false)!;
                 firstId = first.Id;
                 secondId = second.Id;
@@ -546,7 +546,7 @@ public sealed class LiveDashboardE2ETests
             host.Host.RunLocked(() =>
             {
                 var first = Assert.IsType<Session>(host.Host.Store.ActiveSession);
-                var workspace = Assert.Single(host.Host.Store.Workspaces);
+                var workspace = Assert.Single(host.Host.Store.NamedWorkspaces);
                 var second = host.Host.Store.AddSession(workspace.Id, stateDir, select: false)!;
                 firstId = first.Id;
                 secondId = second.Id;
@@ -810,7 +810,7 @@ public sealed class LiveDashboardE2ETests
         var ids = new List<Guid>(count);
         host.Host.RunLocked(() =>
         {
-            var workspace = Assert.Single(host.Host.Store.Workspaces);
+            var workspace = Assert.Single(host.Host.Store.NamedWorkspaces);
             var first = Assert.IsType<Session>(host.Host.Store.ActiveSession);
             for (var index = 0; index < count; index++)
             {

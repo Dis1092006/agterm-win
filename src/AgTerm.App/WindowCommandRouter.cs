@@ -36,6 +36,7 @@ public sealed class WindowCommandRouter
             [BuiltinAction.RenameWorkspace] = true,
             [BuiltinAction.DeleteWorkspace] = true,
             [BuiltinAction.NewSession] = true,
+            [BuiltinAction.NewRootSession] = true,
             [BuiltinAction.OpenDirectory] = true,
             [BuiltinAction.RenameSession] = true,
             [BuiltinAction.DuplicateSession] = true,

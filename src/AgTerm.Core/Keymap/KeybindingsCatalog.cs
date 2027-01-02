@@ -118,6 +118,7 @@ public static class KeybindingsCatalog
         BuiltinAction.RenameWorkspace => "Rename Workspace",
         BuiltinAction.DeleteWorkspace => "Delete Workspace",
         BuiltinAction.NewSession => "New Session",
+        BuiltinAction.NewRootSession => "New Top-Level Session",
         BuiltinAction.OpenDirectory => "Open Directory…",
         BuiltinAction.RenameSession => "Rename Session",
         BuiltinAction.DuplicateSession => "Duplicate Session",

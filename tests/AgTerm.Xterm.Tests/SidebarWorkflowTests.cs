@@ -365,7 +365,7 @@ public sealed class SidebarWorkflowTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Empty_workspace_skips_confirmation_and_is_removed_only_when_another_exists(
+    public async Task Empty_workspace_skips_confirmation_and_is_removed_even_as_the_last_named_workspace(
         bool anotherWorkspaceExists)
     {
         Guid workspaceId = default;
@@ -385,9 +385,7 @@ public sealed class SidebarWorkflowTests : IDisposable
         await controller.DeleteWorkspaceAsync(workspaceId, graceUndo: true);
 
         Assert.Equal(0, confirmations);
-        Assert.Equal(
-            !anotherWorkspaceExists,
-            await _coordinator.ReadAsync(store => store.Workspaces.Any(w => w.Id == workspaceId)));
+        Assert.False(await _coordinator.ReadAsync(store => store.Workspaces.Any(w => w.Id == workspaceId)));
     }
 
     [Fact]
@@ -585,6 +583,30 @@ public sealed class SidebarWorkflowTests : IDisposable
         Assert.Null(await _coordinator.ReadAsync(store => store.PendingCloseSummary));
     }
 
+    // the store refuses to delete the root, so the prompt would ask about a blank name for nothing
+    [Fact]
+    public async Task Deleting_the_root_asks_nothing_and_keeps_its_sessions()
+    {
+        Guid? rootId = null;
+        await _coordinator.MutateAsync(store =>
+        {
+            rootId = store.RootWorkspace?.Id;
+            if (rootId is { } id) store.AddSession(id, _stateDir, select: false);
+        });
+        Assert.NotNull(rootId);
+        var asked = false;
+        using var controller = CreateController(_ =>
+        {
+            asked = true;
+            return Task.FromResult(true);
+        });
+
+        await controller.DeleteWorkspaceAsync(rootId.Value, graceUndo: false);
+
+        Assert.False(asked);
+        Assert.Single(await _coordinator.ReadAsync(store => store.RootWorkspace!.Sessions.ToList()));
+    }
+
     [Fact]
     public async Task Confirmed_workspace_delete_does_not_remove_a_replacement_when_the_target_is_stale()
     {
@@ -613,13 +635,13 @@ public sealed class SidebarWorkflowTests : IDisposable
         await delete.WaitAsync(TimeSpan.FromSeconds(2));
 
         var remainingIds = await _coordinator.ReadAsync(store =>
-            store.Workspaces.Select(workspace => workspace.Id).ToArray());
+            store.NamedWorkspaces.Select(workspace => workspace.Id).ToArray());
         Assert.Equal(new[] { firstSurvivorId, secondSurvivorId }, remainingIds);
         Assert.Null(await _coordinator.ReadAsync(store => store.PendingCloseSummary));
     }
 
     [Fact]
-    public async Task Confirmed_workspace_delete_leaves_the_target_when_it_becomes_the_last_workspace()
+    public async Task Confirmed_workspace_delete_removes_the_target_when_it_becomes_the_last_named_workspace()
     {
         Guid workspaceId = default;
         Guid otherWorkspaceId = default;
@@ -643,9 +665,13 @@ public sealed class SidebarWorkflowTests : IDisposable
         releasePrompt.SetResult(true);
         await delete.WaitAsync(TimeSpan.FromSeconds(2));
 
-        Assert.True(await _coordinator.ReadAsync(store =>
-            store.Workspaces.Any(w => w.Id == workspaceId)));
-        Assert.Null(await _coordinator.ReadAsync(store => store.PendingCloseSummary));
+        var state = await _coordinator.ReadAsync(store => new
+        {
+            TargetExists = store.Workspaces.Any(w => w.Id == workspaceId),
+            store.PendingCloseSummary,
+        });
+        Assert.False(state.TargetExists);
+        Assert.Equal(PendingCloseKind.Workspace, state.PendingCloseSummary?.Kind);
     }
 
     [Fact]

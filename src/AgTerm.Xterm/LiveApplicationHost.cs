@@ -1457,7 +1457,8 @@ public sealed partial class LiveApplicationHost : IDisposable
         else if (string.IsNullOrEmpty(target)
             && UsesWorkspaceTarget(request.Cmd)
             && request.Target is { } workspaceTarget
-            && workspaceTarget != "active")
+            && workspaceTarget != "active"
+            && workspaceTarget != ControlWorkspaceNode.RootTarget)
         {
             var owners = entries
                 .Where(entry => entry.IsOpen)

@@ -818,7 +818,7 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         Assert.Equal(new[] { newId }, windows.Opened);
         var newHost = application.GetOpenWindow(newId);
         Assert.NotSame(application.GetOpenWindow(originalId).Store, newHost.Store);
-        var workspace = Assert.Single(newHost.Store.Workspaces);
+        var workspace = Assert.Single(newHost.Store.NamedWorkspaces);
         Assert.Single(workspace.Sessions);
         Assert.Equal(_stateDir, workspace.Sessions[0].InitialCwd);
 
@@ -852,7 +852,7 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         Assert.Equal(secondId.ToString("D").ToUpperInvariant(), reopened.Result?.Id);
         Assert.Equal(new[] { secondId }, windows.Opened);
         Assert.True(application.Windows.Single(window => window.Id == secondId).IsOpen);
-        Assert.Equal("beta", Assert.Single(application.GetOpenWindow(secondId).Store.Workspaces).Name);
+        Assert.Equal("beta", Assert.Single(application.GetOpenWindow(secondId).Store.NamedWorkspaces).Name);
         Assert.Equal(secondId, application.ActiveWindowId);
 
         var selected = client.Send(new ControlRequest
@@ -1577,7 +1577,7 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         Assert.Equal(new[] { false, true }, restored.Windows.Select(window => window.IsOpen));
         Assert.Equal(secondId, restored.ActiveWindowId);
         var second = restored.GetOpenWindow(secondId);
-        Assert.Equal("second-only", second.Store.Workspaces[^1].Name);
+        Assert.Equal("second-only", second.Store.NamedWorkspaces[^1].Name);
         Assert.Throws<KeyNotFoundException>(() => restored.GetOpenWindow(firstId));
         Assert.Contains(
             "first-only",
@@ -1598,7 +1598,7 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         var client = new ControlPipeClient(application.PipeName);
         var firstId = Assert.Single(application.Windows).Id;
         var first = application.GetOpenWindow(firstId);
-        var session = Assert.Single(Assert.Single(first.Store.Workspaces).Sessions);
+        var session = Assert.Single(Assert.Single(first.Store.NamedWorkspaces).Sessions);
         application.FlushTreeEvents();
         var anchor = client.Send(new ControlRequest { Cmd = Command.EventsRead }).Result!.Events!;
 
@@ -1626,7 +1626,7 @@ public sealed class LiveWindowControlE2ETests : IDisposable
             Target = firstId.ToString("D"),
         }).Ok);
         var reopened = application.GetOpenWindow(firstId);
-        var restoredSession = Assert.Single(Assert.Single(reopened.Store.Workspaces).Sessions);
+        var restoredSession = Assert.Single(Assert.Single(reopened.Store.NamedWorkspaces).Sessions);
         Assert.Equal(session.Id, restoredSession.Id);
         var added = client.Send(new ControlRequest { Cmd = Command.SessionNew });
         Assert.True(added.Ok, added.Error);
@@ -2670,6 +2670,36 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         Assert.Equal(spare.ToString("D").ToUpperInvariant(), stepped.Result?.Id);
         Assert.Equal(spare, application.GetOpenWindow(firstId).Store.CurrentWorkspaceId);
         Assert.Equal("no other workspace to navigate to", refused.Error);
+    }
+
+    // upstream 078c2829 resolveWorkspace: "root" resolves in the scoped window, never by the cross-window id search
+    [Fact]
+    public void TheRootLiteralGoesToTheFrontmostWindowOrTheNamedOne()
+    {
+        var firstId = Guid.NewGuid(); var secondId = Guid.NewGuid();
+        WriteWindowSnapshot(firstId, "alpha"); WriteWindowSnapshot(secondId, "beta");
+        WriteIndex(firstId, new IndexEntry(firstId, "first", IsOpen: true), new IndexEntry(secondId, "second", IsOpen: true));
+        using var application = CreateApplication(new FakeWindowController());
+        application.Start();
+        var client = new ControlPipeClient(application.PipeName);
+        var firstRoot = application.GetOpenWindow(firstId).Store.RootWorkspace!.Id;
+        var secondRoot = application.GetOpenWindow(secondId).Store.RootWorkspace!.Id;
+
+        var frontmost = client.Send(new ControlRequest
+        {
+            Cmd = Command.WorkspaceFocus, Target = "root", Args = new ControlArgs { Mode = "on" },
+        });
+        var named = client.Send(new ControlRequest
+        {
+            Cmd = Command.WorkspaceFocus, Target = "root", Args = new ControlArgs { Mode = "on", Window = secondId.ToString("D") },
+        });
+
+        Assert.True(frontmost.Ok, frontmost.Error);
+        Assert.Equal(firstRoot.ToString("D").ToUpperInvariant(), frontmost.Result?.Id);
+        Assert.True(named.Ok, named.Error);
+        Assert.Equal(secondRoot.ToString("D").ToUpperInvariant(), named.Result?.Id);
+        Assert.Contains(firstRoot, application.GetOpenWindow(firstId).Store.FocusedWorkspaceIds);
+        Assert.Contains(secondRoot, application.GetOpenWindow(secondId).Store.FocusedWorkspaceIds);
     }
 
     private LiveApplicationHost CreateApplication(ILiveWindowController? windows = null, string? installedPath = null) =>

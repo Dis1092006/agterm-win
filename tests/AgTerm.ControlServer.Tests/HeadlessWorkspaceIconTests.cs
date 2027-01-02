@@ -54,7 +54,7 @@ public sealed class HeadlessWorkspaceIconTests : IDisposable
     {
         var tree = Send(new ControlRequest { Cmd = Command.Tree });
         Assert.True(tree.Ok, tree.Error);
-        return Assert.Single(tree.Result!.Tree!.Workspaces);
+        return Assert.Single(tree.Result!.Tree!.Workspaces, w => w.Root != true);
     }
 
     [Fact]

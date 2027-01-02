@@ -36,8 +36,8 @@ public sealed class LiveWindowHostLoadTests : IDisposable
             seedIfEmpty: true, launchRestore: true);
         host.Save();
 
-        Assert.Single(host.Store.Workspaces);
-        Assert.Single(new PersistenceStore(Windows, $"{_windowId:D}.json").Load().Workspaces);
+        Assert.Single(host.Store.NamedWorkspaces);
+        Assert.Single(new PersistenceStore(Windows, $"{_windowId:D}.json").Load().Workspaces, w => w.Root != true);
         Assert.Equal(garbage, File.ReadAllBytes(Assert.Single(Directory.GetFiles(Windows, $"{_windowId:D}.json.unreadable-*"))));
     }
 }

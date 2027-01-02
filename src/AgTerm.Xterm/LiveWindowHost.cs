@@ -93,6 +93,7 @@ public sealed class LiveWindowHost
         {
             Store.Restore(snapshot, launchRestore);
         }
+        Store.EnsureRoot();
         Store.SaveArmedLaunch();
         bootstrapping = false;
 

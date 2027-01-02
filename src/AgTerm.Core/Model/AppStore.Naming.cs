@@ -27,12 +27,11 @@ public sealed partial class AppStore
         return true;
     }
 
-    /// <summary>Renames a workspace. Blank and same-value names are structural no-ops.</summary>
+    /// <summary>Renames a named workspace. Blank and same-value names, and the root, are structural no-ops.</summary>
     public void RenameWorkspace(Guid workspaceId, string to)
     {
         if (Session.TrimmedOrNull(TerminalText.Sanitized(to)) is not { } trimmed) return;
-        var index = Workspaces.FindIndex(w => w.Id == workspaceId);
-        if (index < 0 || Workspaces[index].Name == trimmed) return;
+        if (NamedWorkspaceIndex(workspaceId) is not { } index || Workspaces[index].Name == trimmed) return;
         Workspaces[index].Name = trimmed;
         ScheduleTreeChanged();
         Save();

@@ -101,7 +101,7 @@ public sealed partial class LiveApplicationHost
             return named is null ? (null, new MessagePaneError(LiveWindowHost.WindowNotOpenError)) : (named, null);
         }
 
-        if (workspace.Trim() == "active")
+        if (workspace.Trim() is "active" or ControlWorkspaceNode.RootTarget)
             return active is null ? (null, new MessagePaneError("no such window: active")) : (active, null);
         var owners = windows
             .SelectMany(open => open.CaptureWorkspaceIds().Select(id => (Window: open, Workspace: id)))

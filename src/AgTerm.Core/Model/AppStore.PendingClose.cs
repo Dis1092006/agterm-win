@@ -176,13 +176,12 @@ public sealed partial class AppStore
         return true;
     }
 
-    /// <summary>Hide a workspace from the visible tree but keep all of its sessions alive for a
-    /// short undo window. The last workspace cannot be soft-closed, matching RemoveWorkspace.</summary>
+    /// <summary>Hide a named workspace from the visible tree but keep all of its sessions alive for a
+    /// short undo window. The root cannot be soft-closed; the last named workspace can, matching
+    /// RemoveWorkspace.</summary>
     public bool SoftRemoveWorkspace(Guid workspaceId, double grace = PendingCloseGraceInterval)
     {
-        if (!CanRemoveWorkspace) return false;
-        var index = Workspaces.FindIndex(w => w.Id == workspaceId);
-        if (index < 0) return false;
+        if (NamedWorkspaceIndex(workspaceId) is not { } index) return false;
         var visibleWorkspace = Workspaces[index];
         foreach (var session in visibleWorkspace.Sessions)
         {
@@ -545,7 +544,7 @@ public sealed partial class AppStore
         }
         else
         {
-            var insertWorkspaceAt = Math.Max(0, Math.Min(close.WorkspaceIndex, Workspaces.Count));
+            var insertWorkspaceAt = Math.Max(0, Math.Min(close.WorkspaceIndex, NamedEndIndex));
             Workspaces.Insert(insertWorkspaceAt, RebuiltWorkspaceShell(close.WorkspaceId, close.WorkspaceName));
             workspaceIndex = insertWorkspaceAt;
         }
@@ -595,7 +594,7 @@ public sealed partial class AppStore
         }
         else
         {
-            var insertAt = Math.Max(0, Math.Min(close.WorkspaceIndex, Workspaces.Count));
+            var insertAt = Math.Max(0, Math.Min(close.WorkspaceIndex, NamedEndIndex));
             Workspaces.Insert(insertAt, close.Workspace);
             foreach (var session in close.Workspace.Sessions)
             {

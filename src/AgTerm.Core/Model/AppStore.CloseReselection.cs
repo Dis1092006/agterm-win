@@ -61,15 +61,18 @@ public sealed partial class AppStore
         return null;
     }
 
-    /// <summary>ReselectionTarget's walk restricted to scope, over the tree FLATTENED in sidebar
+    /// <summary>ReselectionTarget's walk restricted to scope, over the tree FLATTENED in display
     /// order: the in-scope session that shifted into the removed slot, else the nearest one before
     /// it. The walk spans workspaces because the scope can.</summary>
     private Guid? NearestInScopeTarget((int WorkspaceIndex, int SessionIndex) after, IReadOnlySet<Guid> scope)
     {
-        var sessions = Workspaces[after.WorkspaceIndex].Sessions;
-        var before = Workspaces.Take(after.WorkspaceIndex).Sum(w => w.Sessions.Count);
-        var removedSlot = before + Math.Min(after.SessionIndex, sessions.Count);
-        var flattened = Workspaces.SelectMany(w => w.Sessions).ToList();
+        var display = DisplayWorkspaces;
+        var owner = Workspaces[after.WorkspaceIndex].Id;
+        var position = display.FindIndex(w => w.Id == owner);
+        if (position < 0) position = after.WorkspaceIndex;
+        var before = display.Take(position).Sum(w => w.Sessions.Count);
+        var removedSlot = before + Math.Min(after.SessionIndex, display[position].Sessions.Count);
+        var flattened = display.SelectMany(w => w.Sessions).ToList();
         for (var i = removedSlot; i < flattened.Count; i++)
         {
             if (scope.Contains(flattened[i].Id)) return flattened[i].Id;
