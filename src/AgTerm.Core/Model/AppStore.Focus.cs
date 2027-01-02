@@ -4,17 +4,18 @@ namespace AgTerm.Core.Model;
 
 public sealed partial class AppStore
 {
-    /// <summary>The workspaces the sidebar tree renders: the marked set while the filter is enabled,
-    /// else all. The empty-result fallback guards an invariant violation only (the mutators keep
-    /// enabled-with-an-empty-set out of reach); rendering the full tree beats stranding the user with
-    /// no rows.</summary>
+    /// <summary>The workspaces the sidebar tree renders, in display order (the root first): the
+    /// marked set while the filter is enabled, else all. The empty-result fallback guards an
+    /// invariant violation only (the mutators keep enabled-with-an-empty-set out of reach); rendering
+    /// the full tree beats stranding the user with no rows.</summary>
     public List<Workspace> VisibleWorkspaces
     {
         get
         {
-            if (!FocusEnabled) return Workspaces;
-            var visible = Workspaces.Where(w => FocusedWorkspaceIds.Contains(w.Id)).ToList();
-            return visible.Count == 0 ? Workspaces : visible;
+            var display = DisplayWorkspaces;
+            if (!FocusEnabled) return display;
+            var visible = display.Where(w => FocusedWorkspaceIds.Contains(w.Id)).ToList();
+            return visible.Count == 0 ? display : visible;
         }
     }
 
@@ -151,7 +152,7 @@ public sealed partial class AppStore
 
     /// <summary>The selection after the workspace holding the active session is removed: the most
     /// recent visible session, else the first visible one. The positional walk at index applies only
-    /// when nothing is visible.</summary>
+    /// when nothing is visible; its last resort is the first session in display order.</summary>
     internal Guid? WorkspaceRemovalTarget(int index)
     {
         var visible = NavigableSessions;
@@ -160,6 +161,6 @@ public sealed partial class AppStore
         if (Workspaces.Count == 0) return null;
         var fallbackIndex = Math.Min(index, Workspaces.Count - 1);
         return Workspaces[fallbackIndex].Sessions.FirstOrDefault()?.Id
-            ?? Workspaces.FirstOrDefault(w => w.Sessions.Count > 0)?.Sessions[0].Id;
+            ?? DisplayWorkspaces.FirstOrDefault(w => w.Sessions.Count > 0)?.Sessions[0].Id;
     }
 }

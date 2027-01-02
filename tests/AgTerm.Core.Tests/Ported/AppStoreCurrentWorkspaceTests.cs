@@ -25,6 +25,79 @@ public class AppStoreCurrentWorkspaceTests
         Assert.Equal(fresh.Id, store.CurrentWorkspaceId);
     }
 
+    // Ported from AppStoreCurrentWorkspaceTests.swift (upstream 078c2829)
+    [Fact]
+    public void ASoleFocusedContainerTakesNewSessionsWhileTheSelectionIsHidden()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var work = store.AddWorkspace("work");
+        var empty = store.AddWorkspace("empty");
+        var session = store.AddSession(work.Id, "/a")!;
+        store.SelectSession(session.Id);
+        store.SetFocusedWorkspace(empty.Id);
+
+        Assert.Equal(session.Id, store.SelectedSessionId);
+        Assert.Equal(empty.Id, store.CurrentWorkspaceId);
+    }
+
+    [Fact]
+    public void ASoleFocusedContainerTakesNewSessionsWithNoSelection()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var first = store.AddWorkspace("first");
+        var work = store.AddWorkspace("work");
+        Assert.NotNull(store.AddSession(work.Id, "/a"));
+        store.SelectSession(null);
+        store.SetFocusMembership(first.Id, true);
+        store.SetFocusEnabled(true);
+
+        Assert.Equal(first.Id, store.CurrentWorkspaceId);
+    }
+
+    [Fact]
+    public void ASoleFocusedRootTakesNewSessionsWhileTheSelectionIsHidden()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var work = store.AddWorkspace("work");
+        var session = store.AddSession(work.Id, "/a")!;
+        store.EnsureRoot();
+        var root = store.RootWorkspace!;
+        store.SelectSession(session.Id);
+        store.SetFocusedWorkspace(root.Id);
+
+        Assert.Equal(root.Id, store.CurrentWorkspaceId);
+    }
+
+    [Fact]
+    public void TheFocusedContainerRungIsDormantInTheFlaggedView()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var work = store.AddWorkspace("work");
+        var empty = store.AddWorkspace("empty");
+        var session = store.AddSession(work.Id, "/a")!;
+        store.SelectSession(session.Id);
+        store.SetFocusedWorkspace(empty.Id);
+        store.SetSidebarMode(SidebarMode.Flagged);
+
+        Assert.Equal(work.Id, store.CurrentWorkspaceId);
+    }
+
+    [Fact]
+    public void AFilterOfSeveralContainersLeavesTheSelectedSessionsContainerCurrent()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var work = store.AddWorkspace("work");
+        var one = store.AddWorkspace("one");
+        var two = store.AddWorkspace("two");
+        var session = store.AddSession(work.Id, "/a")!;
+        store.SelectSession(session.Id);
+        store.SetFocusMembership(one.Id, true);
+        store.SetFocusMembership(two.Id, true);
+        store.SetFocusEnabled(true);
+
+        Assert.Equal(work.Id, store.CurrentWorkspaceId);
+    }
+
     [Fact]
     public void ReselectingTheActiveSessionKeepsTheFreshWorkspaceCurrent()
     {

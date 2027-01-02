@@ -278,18 +278,20 @@ public sealed partial class AppStore
     public Session? ActiveSession =>
         SelectedSessionId is { } id ? SessionWithId(id) : null;
 
-    /// <summary>The workspace a new session should land in: a freshly created workspace, else the
-    /// selected session's workspace, else the last named workspace, else the root (null when there
-    /// are no workspaces).</summary>
+    /// <summary>The workspace a new session should land in: a freshly created workspace, else in the
+    /// tree view the sole focused workspace when the selection sits outside it, else the selected
+    /// session's workspace (the root included), else the last named workspace, else the root (null
+    /// when there are no workspaces).</summary>
     public Guid? CurrentWorkspaceId
     {
         get
         {
             if (_freshWorkspaceId is { } fresh && Workspaces.Any(w => w.Id == fresh))
                 return fresh;
-            if (SelectedSessionId is { } id && WorkspaceForSession(id) is { } workspace)
-                return workspace.Id;
-            return NamedWorkspaces.LastOrDefault()?.Id ?? RootWorkspace?.Id;
+            var selected = SelectedSessionId is { } id ? WorkspaceForSession(id)?.Id : null;
+            if (SidebarMode == SidebarMode.Tree && SoleFocusedWorkspaceId is { } sole && sole != selected)
+                return sole;
+            return selected ?? NamedWorkspaces.LastOrDefault()?.Id ?? RootWorkspace?.Id;
         }
     }
 
@@ -523,28 +525,32 @@ public sealed partial class AppStore
     }
 
     /// <summary>Whether a workspace step has somewhere to go: false in flagged mode, whatever its
-    /// layout, and with no visible workspace. A lone visible workspace is a dead end only while it is
-    /// already current: when the current one is filtered out, entering the sole survivor is the point.</summary>
+    /// layout, and with no visible named workspace. The root is never a step target. A lone visible
+    /// workspace is a dead end only while it is already current and the selection is inside it: when
+    /// the current one is filtered out, or the sole focused one holds sessions the selection is not
+    /// on, entering it is the point.</summary>
     public bool CanStepWorkspaces
     {
         get
         {
             if (SidebarMode != SidebarMode.Tree) return false;
-            var visible = VisibleWorkspaces;
-            if (visible.Count == 0) return false;
-            if (CurrentWorkspaceId is not { } current || !visible.Any(w => w.Id == current)) return true;
-            return visible.Count > 1;
+            var ids = VisibleWorkspaces.Where(w => !w.IsRoot).Select(w => w.Id).ToList();
+            if (ids.Count == 0) return false;
+            if (CurrentWorkspaceId is not { } current || !ids.Contains(current)) return true;
+            if (!(ids.Count == 1 && current == SoleFocusedWorkspaceId)) return ids.Count > 1;
+            var selected = SelectedSessionId is { } id ? WorkspaceForSession(id)?.Id : null;
+            return selected != current && Workspaces.Any(w => w.Id == current && w.Sessions.Count > 0);
         }
     }
 
-    /// <summary>Steps the current workspace one place through VisibleWorkspaces, wrapping, via
-    /// SelectWorkspace, so a focus filter confines it. Collapse state is not a term. A current
-    /// workspace outside the visible set lands on the end the step comes from. Returns the workspace
-    /// it landed on, or null when there is nowhere to step. Backs wire workspace.go.</summary>
+    /// <summary>Steps the current workspace one place through the named VisibleWorkspaces, wrapping,
+    /// via SelectWorkspace, so a focus filter confines it. Collapse state is not a term. A current
+    /// workspace outside that set (the root included) lands on the end the step comes from. Returns
+    /// the workspace it landed on, or null when there is nowhere to step. Backs wire workspace.go.</summary>
     public Guid? NavigateWorkspace(WorkspaceNavigation direction)
     {
         if (!CanStepWorkspaces) return null;
-        var ids = VisibleWorkspaces.Select(w => w.Id).ToList();
+        var ids = VisibleWorkspaces.Where(w => !w.IsRoot).Select(w => w.Id).ToList();
         Guid target;
         var index = CurrentWorkspaceId is { } current ? ids.IndexOf(current) : -1;
         if (index >= 0)
@@ -1369,11 +1375,11 @@ public sealed partial class AppStore
     }
 
     private List<Guid> OrderedSessionIds(IReadOnlySet<Guid> matching) =>
-        Workspaces.SelectMany(w => w.Sessions).Select(s => s.Id).Where(matching.Contains).ToList();
+        DisplayWorkspaces.SelectMany(w => w.Sessions).Select(s => s.Id).Where(matching.Contains).ToList();
 
     /// <summary>Picks the next selection after removing the session at location. Prefers the
     /// session that shifted into the removed slot, then the previous one in that workspace, then
-    /// the first session of any remaining workspace.</summary>
+    /// the first session of any remaining workspace in display order.</summary>
     internal Guid? ReselectionTarget((int WorkspaceIndex, int SessionIndex) after)
     {
         var sessions = Workspaces[after.WorkspaceIndex].Sessions;
@@ -1382,7 +1388,7 @@ public sealed partial class AppStore
         {
             return sessions[Math.Min(after.SessionIndex - 1, sessions.Count - 1)].Id;
         }
-        foreach (var workspace in Workspaces)
+        foreach (var workspace in DisplayWorkspaces)
         {
             if (workspace.Sessions.FirstOrDefault() is { } first) return first.Id;
         }

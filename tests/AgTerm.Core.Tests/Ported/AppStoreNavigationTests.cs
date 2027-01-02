@@ -33,6 +33,65 @@ public sealed class AppStoreNavigationTests
         return (store, new List<Guid> { a.Id, b.Id, c.Id, d.Id });
     }
 
+    /// <summary>Three workspaces (work: a, b; personal: c; scratch: d) so a step's landing session is unambiguous.</summary>
+    private static (AppStore Store, List<Guid> Workspaces, List<Guid> Sessions) MakeWorkspaceNavTree()
+    {
+        var store = AppStoreFixtures.MakeStore();
+        var work = store.AddWorkspace("work");
+        var personal = store.AddWorkspace("personal");
+        var scratch = store.AddWorkspace("scratch");
+        var a = store.AddSession(work.Id, "/a")!;
+        var b = store.AddSession(work.Id, "/b")!;
+        var c = store.AddSession(personal.Id, "/c")!;
+        var d = store.AddSession(scratch.Id, "/d")!;
+        return (store, [work.Id, personal.Id, scratch.Id], [a.Id, b.Id, c.Id, d.Id]);
+    }
+
+    [Fact]
+    public void NavigateWorkspaceEntersTheSoleFocusedWorkspaceWithNothingSelected()
+    {
+        var (store, workspaces, sessions) = MakeWorkspaceNavTree();
+        store.SetFocusMembership(workspaces[0], true);
+        store.SetFocusEnabled(true);
+        store.SelectSession(null);
+        Assert.Equal(new[] { workspaces[0] }, store.VisibleWorkspaces.Select(w => w.Id));
+        Assert.Equal(workspaces[0], store.CurrentWorkspaceId); // with nothing selected the sole visible workspace is current
+
+        Assert.True(store.CanStepWorkspaces); // the menu item must not go dead on a reachable workspace
+        Assert.Equal(workspaces[0], store.NavigateWorkspace(WorkspaceNavigation.Next));
+        Assert.Equal(sessions[0], store.SelectedSessionId); // the step lands on its first session
+        Assert.False(store.CanStepWorkspaces); // and once inside the sole workspace there is nowhere left to step
+    }
+
+    [Fact]
+    public void NavigateWorkspaceEntersASoleFocusedWorkspaceFilledInTheBackground()
+    {
+        var (store, _, sessions) = MakeWorkspaceNavTree();
+        store.SelectSession(sessions[2]);
+        var empty = store.AddWorkspace("empty", revealNewWorkspace: false);
+        store.SetFocusedWorkspace(empty.Id);
+        Assert.Equal(sessions[2], store.SelectedSessionId);
+        var filled = store.AddSession(empty.Id, "/e", select: false)!;
+        Assert.Equal(empty.Id, store.CurrentWorkspaceId);
+
+        Assert.True(store.CanStepWorkspaces);
+        Assert.Equal(empty.Id, store.NavigateWorkspace(WorkspaceNavigation.Next));
+        Assert.Equal(filled.Id, store.SelectedSessionId);
+        Assert.False(store.CanStepWorkspaces);
+    }
+
+    [Fact]
+    public void NavigateWorkspaceGoesNowhereInAnEmptySoleFocusedWorkspace()
+    {
+        var (store, _, _) = MakeWorkspaceNavTree();
+        var empty = store.AddWorkspace("empty");
+        store.SetFocusedWorkspace(empty.Id);
+        store.SelectSession(null);
+        Assert.Equal(empty.Id, store.CurrentWorkspaceId);
+        Assert.False(store.CanStepWorkspaces);
+        Assert.Null(store.NavigateWorkspace(WorkspaceNavigation.Next));
+    }
+
     [Fact]
     public void NavigateNextStepsForwardCrossingWorkspaces()
     {
