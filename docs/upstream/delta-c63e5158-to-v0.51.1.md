@@ -125,7 +125,7 @@ These extend the first catalog, section 3, and the second catalog, sections 2 an
 
 These extend the second catalog, section 2.
 
-- Top-level sessions outside workspaces #1069: `session new --workspace root`, `session move root`, the action `new_root_session` (no chord). `tree` lists the group as a workspace node with `root: true`; WorkspaceSnapshot `root`. The last named workspace can be deleted. Port: partly, in agterm-win #N: wire, tree and snapshot; the sidebar block and Recent Closed follow.
+- Top-level sessions outside workspaces #1069: `session new --workspace root`, `session move root`, the action `new_root_session` (no chord). `tree` lists the group as a workspace node with `root: true`; WorkspaceSnapshot `root`. The last named workspace can be deleted. Port: partly, in agterm-win #201: wire, tree and snapshot; the sidebar block and Recent Closed follow.
 - Convert to Companion #926: a fresh shell takes the session's place, and the session moves under it. `session convert --companion` sends `session.companion.convert`; the action `convert_companion` (no chord). Port: not done.
 - Move a companion under another session: `session move --parent SID [--index N]` sends `session.companion.move` (args `parent`, `index`) #1014. The same command makes a top-level session a companion, and `session move --top-level` sends `session.companion.promote` #1073. Several rows can be dragged at once #1227. Port: not done: a companion moves only among its siblings.
 - Reopening a closed workspace could put a companion after an unrelated session, and closing that session closed the companion too #1214. Port: not done. `RegroupCompanions` looks for the parent only among the sessions of the reopened workspace.
