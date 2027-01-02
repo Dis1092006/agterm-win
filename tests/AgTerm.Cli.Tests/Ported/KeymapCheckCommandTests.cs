@@ -52,6 +52,7 @@ public sealed class KeymapCheckCommandTests : IDisposable
     [InlineData("a.conf", "--socket", "s")]
     [InlineData("a.conf", "--json")]
     [InlineData("--json")]
+    [InlineData("--json", "--")]
     public void Check_takes_one_file_and_no_control_option(params string[] argv) =>
         Assert.Equal(64, Run(argv).Exit);
 
@@ -98,6 +99,27 @@ public sealed class KeymapCheckCommandTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Contains(Lines("effective Windows chord 'ctrl+shift+e' resolves to built-in 'toggle_scratch'; built-in 'toggle_split' is shadowed"), output);
         Assert.DoesNotContain(Lines("ok"), output);
+    }
+
+    // the conflict text is the shipped one, but here a line of the file asks for the chord that never fires
+    [Theory]
+    [InlineData("map ctrl+opt+up previous_attention_session\n")]
+    [InlineData("map f6|ctrl+opt+up previous_attention_session\n")]
+    public void Check_fails_when_the_file_itself_binds_the_shadowed_action(string text)
+    {
+        var (exit, output, _) = Run(KeymapFile(text));
+
+        Assert.Equal(1, exit);
+        Assert.Contains("built-in 'previous_attention_session'", output);
+        Assert.DoesNotContain(Lines("ok"), output);
+    }
+
+    [Fact]
+    public void Check_passes_when_the_file_restates_the_winning_default()
+    {
+        var file = KeymapFile("map cmd+opt+up previous_session\n");
+
+        Assert.Equal((0, Lines([.. Shipped, "ok"]), ""), Run(file));
     }
 
     [Fact]

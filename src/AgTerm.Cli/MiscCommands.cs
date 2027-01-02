@@ -63,7 +63,7 @@ internal static class KeymapCommands
             var diagnostics = WindowsChordShadowing.WithParserDiagnostics(keymap, parserDiagnostics).ToList();
             foreach (var diagnostic in diagnostics)
                 env.Out.WriteLine(ClientOutput.KeymapDiagnosticLine(diagnostic.Line, diagnostic.Message));
-            if (diagnostics.Except(WindowsChordShadowing.Shipped).Any()) return 1;
+            if (diagnostics.Except(WindowsChordShadowing.Inherited(keymap)).Any()) return 1;
             env.Out.WriteLine("ok");
             return 0;
         }

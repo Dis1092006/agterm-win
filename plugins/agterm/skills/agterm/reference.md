@@ -1719,8 +1719,9 @@ A command cannot run from the session of an HTML page, because agterm-win has no
 `MESSAGE` alone for the whole file).
 
 - Exit 0: the file causes no diagnostic, and the last line is `ok`. The default keymap itself has two shadowing
-  diagnostics, for `ctrl+alt+up` and `ctrl+alt+down`. They are printed before `ok` unless the file moves those
-  actions.
+  diagnostics, for `ctrl+alt+up` (`previous_attention_session`) and `ctrl+alt+down` (`next_attention_session`).
+  They are printed before `ok` while the file leaves those two actions alone. A `map` line that binds one of them
+  to its losing chord causes the diagnostic, so the exit is 1.
 - Exit 1: the file causes a diagnostic, or it is missing, unreadable or not UTF-8 (`could not read FILE: REASON`
   on stderr).
 

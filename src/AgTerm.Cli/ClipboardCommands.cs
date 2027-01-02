@@ -26,7 +26,7 @@ internal interface ILocalCommand
 internal static class DashLeadingArgument
 {
     public static bool AfterTerminator(ParseResult result) =>
-        result.Tokens.Any(token => token.Type == TokenType.DoubleDash);
+        result.Tokens.SkipWhile(token => token.Type != TokenType.DoubleDash).Skip(1).Any();
 
     public static void Refuse(string? argument)
     {

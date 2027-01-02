@@ -53,6 +53,7 @@ public class ClipboardCommandsTests
     public void SetTakesDashLeadingTextOnlyAfterATerminator(string text)
     {
         Assert.ThrowsAny<Exception>(() => Parse(text));
+        Assert.ThrowsAny<Exception>(() => Parse(text, "--"));
         Assert.Equal(text, Parse("--", text).Text);
     }
 
