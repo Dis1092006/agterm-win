@@ -491,12 +491,27 @@ public sealed partial class HeadlessControlActions : IControlActions
             "session", id => body(_store, id));
     }
 
+    /// <summary>Port of upstream resolveWorkspace: "root", an id, a prefix or "active" in this window's
+    /// store, the root included.</summary>
     private ControlResponse ResolveWorkspace(string? target, string? window,
                                              Func<AppStore, Guid, ControlResponse> body)
     {
         if (ResolveWindowGate(window) is { } error) return error;
-        return Resolve(target ?? "active", _store.Workspaces.Select(w => w.Id).ToArray(),
-            _store.CurrentWorkspaceId, "workspace", id => body(_store, id));
+        return ResolveWorkspaceIn(_store, target ?? "active", id => body(_store, id));
+    }
+
+    /// <summary>Port of upstream resolveNamedWorkspace: a workspace-only command refuses the root once
+    /// the target resolves to it, before its own checks.</summary>
+    private ControlResponse ResolveNamedWorkspace(string? target, string? window,
+                                                  Func<AppStore, Guid, ControlResponse> body) =>
+        ResolveWorkspace(target, window, (store, id) =>
+            store.RootRefusal(id) is { } refusal ? Err(refusal) : body(store, id));
+
+    private static ControlResponse ResolveWorkspaceIn(AppStore store, string target, Func<Guid, ControlResponse> body)
+    {
+        var resolution = store.ResolveWorkspaceTarget(target);
+        if (resolution.Kind == TargetResolution.Outcome.Resolved) return body(resolution.Id);
+        return Err(ControlResolve.ErrorMessage("workspace", target, resolution));
     }
 
     private ControlResponse ResolveWindowId(string? target, Func<Guid, ControlResponse> body)
@@ -631,10 +646,8 @@ public sealed partial class HeadlessControlActions : IControlActions
                     return Err($"no workspace named \"{name}\" (pass --create-workspace to add it)");
                 return MakeSessionResponse(store, workspace.Id, options, tint);
             }
-            // id addressing (default active): the canonical prefix/active resolver.
-            var target = options.Workspace ?? "active";
-            return Resolve(target, store.Workspaces.Select(w => w.Id).ToArray(),
-                store.CurrentWorkspaceId, "workspace",
+            // id addressing (default active): "root", the canonical prefix/active resolver.
+            return ResolveWorkspaceIn(store, options.Workspace ?? "active",
                 workspaceId => MakeSessionResponse(store, workspaceId, options, tint));
         });
     }
@@ -877,7 +890,7 @@ public sealed partial class HeadlessControlActions : IControlActions
 
     public ControlResponse SelectWorkspace(string? target, string? window)
     {
-        return ResolveWorkspace(target, window, (store, id) =>
+        return ResolveNamedWorkspace(target, window, (store, id) =>
         {
             store.SelectWorkspace(id);
             return OkId(id);
@@ -886,7 +899,7 @@ public sealed partial class HeadlessControlActions : IControlActions
 
     public ControlResponse RenameWorkspace(string? target, string? window, string name)
     {
-        return ResolveWorkspace(target, window, (store, id) =>
+        return ResolveNamedWorkspace(target, window, (store, id) =>
         {
             store.RenameWorkspace(id, name);
             return OkId(id);
@@ -894,11 +907,11 @@ public sealed partial class HeadlessControlActions : IControlActions
     }
 
     /// <summary>workspace.theme (Windows-only). The name is checked against the same list
-    /// theme.set uses, after the target resolves, so a missing workspace reports first.</summary>
+    /// theme.set uses, after the target resolves, so a missing workspace or the root reports first.</summary>
     public ControlResponse SetWorkspaceTheme(string? target, string? window, string? themeName)
     {
         var name = Trimmed(themeName);
-        return ResolveWorkspace(target, window, (store, id) =>
+        return ResolveNamedWorkspace(target, window, (store, id) =>
         {
             if (name is not null && !_availableThemes.Contains(name))
                 return Err($"unknown theme: {name}");
@@ -908,11 +921,11 @@ public sealed partial class HeadlessControlActions : IControlActions
     }
 
     /// <summary>workspace.icon (Windows-only). The icon is checked after the target resolves, so a
-    /// missing workspace reports first.</summary>
+    /// missing workspace or the root reports first.</summary>
     public ControlResponse SetWorkspaceIcon(string? target, string? window, string? iconName)
     {
         var name = Trimmed(iconName);
-        return ResolveWorkspace(target, window, (store, id) =>
+        return ResolveNamedWorkspace(target, window, (store, id) =>
         {
             if (name is not null && WorkspaceIconError(name) is { } error)
                 return Err(error);
@@ -928,10 +941,8 @@ public sealed partial class HeadlessControlActions : IControlActions
 
     public ControlResponse DeleteWorkspace(string? target, string? window)
     {
-        return ResolveWorkspace(target, window, (store, id) =>
+        return ResolveNamedWorkspace(target, window, (store, id) =>
         {
-            if (!store.CanRemoveWorkspace)
-                return Err("cannot delete last workspace");
             store.RemoveWorkspace(id);
             return OkId(id);
         });
@@ -939,7 +950,7 @@ public sealed partial class HeadlessControlActions : IControlActions
 
     public ControlResponse MoveWorkspace(string? target, string? window, ReorderDirection direction)
     {
-        return ResolveWorkspace(target, window, (store, id) =>
+        return ResolveNamedWorkspace(target, window, (store, id) =>
         {
             store.ReorderWorkspace(id, direction);
             return OkId(id);
@@ -966,7 +977,7 @@ public sealed partial class HeadlessControlActions : IControlActions
 
     public ControlResponse SetWorkspaceExpansion(string? target, string? window, bool expanded)
     {
-        return ResolveWorkspace(target, window, (store, id) =>
+        return ResolveNamedWorkspace(target, window, (store, id) =>
         {
             store.SetWorkspaceExpanded(id, expanded);
             return OkId(id);
@@ -1005,8 +1016,7 @@ public sealed partial class HeadlessControlActions : IControlActions
                 // the session and the destination workspace live in the same store: resolve the
                 // session first (fixing the store), then the workspace within it.
                 return ResolveSession(target, window, (store, sessionId) =>
-                    Resolve(workspace.Name, store.Workspaces.Select(w => w.Id).ToArray(),
-                        store.CurrentWorkspaceId, "workspace", workspaceId =>
+                    ResolveWorkspaceIn(store, workspace.Name, workspaceId =>
                         {
                             return store.MoveSession(sessionId, workspaceId)
                                 ? OkId(sessionId) : Err(CompanionMoveError);
@@ -1026,8 +1036,7 @@ public sealed partial class HeadlessControlActions : IControlActions
                 return Err("session.move --target can be repeated only with a workspace or --after/--before");
             case ControlSessionMove.Workspace workspace:
                 return ResolveBatchSessions(targets, window, (store, ids) =>
-                    Resolve(workspace.Name, store.Workspaces.Select(w => w.Id).ToArray(),
-                        store.CurrentWorkspaceId, "workspace", workspaceId =>
+                    ResolveWorkspaceIn(store, workspace.Name, workspaceId =>
                         {
                             var affected = store.MoveSessions(ids, workspaceId);
                             if (affected == 0 && RefusesCompanionMove(store, ids)) return Err(CompanionMoveError);
@@ -1205,7 +1214,7 @@ public sealed partial class HeadlessControlActions : IControlActions
 
     public ControlResponse SetWorkspaceTint(string? target, string? window, ControlTintUpdate update)
     {
-        return ResolveWorkspace(target, window, (store, id) =>
+        return ResolveNamedWorkspace(target, window, (store, id) =>
         {
             var current = store.Workspaces.FirstOrDefault(w => w.Id == id)?.Tint;
             store.SetWorkspaceTint(id, update.Resolved(current));

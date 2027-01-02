@@ -254,7 +254,7 @@ internal static class WorkspaceCommands
     private static System.CommandLine.Command BuildFocus(CommandBindings bindings)
     {
         var cmd = new System.CommandLine.Command("focus",
-            $"Mark a workspace in the sidebar focus set ({ControlWorkspaceFocusModes.ValidNamesList}).");
+            $"Mark a workspace in the sidebar focus set ({ControlWorkspaceFocusModes.ValidNamesList}); use --target root for the top-level sessions.");
         var mode = new Argument<string>("mode")
         {
             Description = $"Mode: {ControlWorkspaceFocusModes.HelpPhrase}.",
@@ -344,7 +344,7 @@ internal static class WorkspaceCommands
     private static System.CommandLine.Command BuildFlag(CommandBindings bindings)
     {
         var cmd = new System.CommandLine.Command("flag",
-            "Flag or unflag every session in a workspace (on|off|toggle).");
+            "Flag or unflag every session in a workspace (on|off|toggle); use --target root for the top-level sessions.");
         var mode = new Argument<string>("mode")
         {
             Description = "Mode: on, off, or toggle (default; unflags only when every session is flagged).",

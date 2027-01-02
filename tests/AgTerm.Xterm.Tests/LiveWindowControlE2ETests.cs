@@ -2672,6 +2672,36 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         Assert.Equal("no other workspace to navigate to", refused.Error);
     }
 
+    // upstream 078c2829 resolveWorkspace: "root" resolves in the scoped window, never by the cross-window id search
+    [Fact]
+    public void TheRootLiteralGoesToTheFrontmostWindowOrTheNamedOne()
+    {
+        var firstId = Guid.NewGuid(); var secondId = Guid.NewGuid();
+        WriteWindowSnapshot(firstId, "alpha"); WriteWindowSnapshot(secondId, "beta");
+        WriteIndex(firstId, new IndexEntry(firstId, "first", IsOpen: true), new IndexEntry(secondId, "second", IsOpen: true));
+        using var application = CreateApplication(new FakeWindowController());
+        application.Start();
+        var client = new ControlPipeClient(application.PipeName);
+        var firstRoot = application.GetOpenWindow(firstId).Store.RootWorkspace!.Id;
+        var secondRoot = application.GetOpenWindow(secondId).Store.RootWorkspace!.Id;
+
+        var frontmost = client.Send(new ControlRequest
+        {
+            Cmd = Command.WorkspaceFocus, Target = "root", Args = new ControlArgs { Mode = "on" },
+        });
+        var named = client.Send(new ControlRequest
+        {
+            Cmd = Command.WorkspaceFocus, Target = "root", Args = new ControlArgs { Mode = "on", Window = secondId.ToString("D") },
+        });
+
+        Assert.True(frontmost.Ok, frontmost.Error);
+        Assert.Equal(firstRoot.ToString("D").ToUpperInvariant(), frontmost.Result?.Id);
+        Assert.True(named.Ok, named.Error);
+        Assert.Equal(secondRoot.ToString("D").ToUpperInvariant(), named.Result?.Id);
+        Assert.Contains(firstRoot, application.GetOpenWindow(firstId).Store.FocusedWorkspaceIds);
+        Assert.Contains(secondRoot, application.GetOpenWindow(secondId).Store.FocusedWorkspaceIds);
+    }
+
     private LiveApplicationHost CreateApplication(ILiveWindowController? windows = null, string? installedPath = null) =>
         new(new LiveApplicationHostOptions
         {

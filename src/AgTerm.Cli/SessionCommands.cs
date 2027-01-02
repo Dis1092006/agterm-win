@@ -151,7 +151,7 @@ internal static class SessionCommands
         };
         var workspace = new Option<string?>("--workspace")
         {
-            Description = "Target workspace by id/prefix/active (defaults to the current one). Mutually exclusive with --workspace-name.",
+            Description = "Target workspace by id/prefix/active, or 'root' for top-level sessions (defaults to the current one). Excludes --workspace-name.",
         };
         var workspaceName = new Option<string?>("--workspace-name")
         {
@@ -586,7 +586,7 @@ internal static class SessionCommands
             "Move a session: to another workspace, reorder with --to, or place relative to an anchor with --after/--before.");
         var workspace = new Argument<string?>("workspace")
         {
-            Description = "Destination workspace id/prefix (relocate). Omit with --to or --after/--before.",
+            Description = "Destination workspace id/prefix, or root for the top-level sessions (relocate). Omit with --to or --after/--before.",
             Arity = ArgumentArity.ZeroOrOne,
         };
         var to = new Option<string?>("--to")

@@ -114,6 +114,21 @@ public sealed class HeadlessMessagesTests : IDisposable
         Assert.Contains("nope", response.Error);
     }
 
+    // upstream 078c2829: --workspace root narrows the broadcast to the top-level sessions
+    [Fact]
+    public void MsgSendAllToTheRootReachesTheTopLevelSessions()
+    {
+        LiveSession();
+        Guid root = default;
+        _host.RunLocked(() => root = _host.Store.RootWorkspace!.Id);
+        var top = LiveSession(Upper(root));
+
+        var response = Send(Command.MsgSend, new ControlArgs { Workspace = "root", Body = "hi", All = true });
+
+        Assert.True(response.Ok, response.Error);
+        Assert.Equal([Address(top)], response.Result!.Delivered!);
+    }
+
     [Fact]
     public void AliasesOfOnePaneAreDeliveredOnce()
     {

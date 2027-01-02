@@ -137,6 +137,35 @@ public sealed class LiveMessagesControlTests : IDisposable
     }
 
     [Fact]
+    public async Task The_root_workspace_narrows_the_broadcast_to_the_active_windows_top_level_sessions()
+    {
+        var (application, first, second) = await TwoWindowsAsync();
+        LiveSession(first);
+        LiveSession(second);
+        var nearTop = RootSession(first);
+        var farTop = RootSession(second);
+        Guid firstRoot = default;
+        first.RunLocked(() => firstRoot = first.Store.RootWorkspace!.Id);
+        var activeRoot = Send(application, Command.Tree).Result!.Tree!.Workspaces.Single(w => w.Root == true).Id;
+
+        var sent = Send(application, Command.MsgSend, new ControlArgs { Body = "hi", All = true, Workspace = "root" });
+
+        Assert.True(sent.Ok, sent.Error);
+        Assert.Equal([Address(activeRoot == Upper(firstRoot) ? nearTop : farTop)], sent.Result!.Delivered!);
+    }
+
+    private Session RootSession(LiveWindowHost window)
+    {
+        Session session = null!;
+        window.RunLocked(() =>
+        {
+            session = window.Store.AddSession(window.Store.RootWorkspace!.Id, _stateDir)!;
+            session.Surface = new FakeSurface(Guid.NewGuid().ToString("N"));
+        });
+        return session;
+    }
+
+    [Fact]
     public async Task The_message_event_carries_the_recipients_window()
     {
         var (application, _, second) = await TwoWindowsAsync();
