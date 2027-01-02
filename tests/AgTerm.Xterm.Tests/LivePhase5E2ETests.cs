@@ -331,7 +331,7 @@ public sealed class LivePhase5E2ETests
             var firstInitialSessionId = InitialSessionId(firstAttachment);
             var firstInitialWorkspaceId = ReadLocked(
                 firstAttachment,
-                () => Assert.Single(firstAttachment.Store.Workspaces).Id);
+                () => Assert.Single(firstAttachment.Store.NamedWorkspaces).Id);
             var firstInitialSurface = await WaitForSurfaceAsync(firstAttachment, firstInitialSessionId);
             realizedSurfaces.Add(firstInitialSurface);
             firstPresentation = await AttachPagePresentationAsync(firstAttachment, firstPage, stateDir);
@@ -346,7 +346,7 @@ public sealed class LivePhase5E2ETests
             var secondInitialSessionId = InitialSessionId(secondAttachment);
             var secondInitialWorkspaceId = ReadLocked(
                 secondAttachment,
-                () => Assert.Single(secondAttachment.Store.Workspaces).Id);
+                () => Assert.Single(secondAttachment.Store.NamedWorkspaces).Id);
             var secondInitialSurface = await WaitForSurfaceAsync(secondAttachment, secondInitialSessionId);
             realizedSurfaces.Add(secondInitialSurface);
             secondPresentation = await AttachPagePresentationAsync(secondAttachment, secondPage, stateDir);
@@ -2125,7 +2125,7 @@ public sealed class LivePhase5E2ETests
         Guid sessionId = default;
         host.Host.RunLocked(() =>
         {
-            var workspace = Assert.Single(host.Store.Workspaces);
+            var workspace = Assert.Single(host.Store.NamedWorkspaces);
             sessionId = Assert.Single(workspace.Sessions).Id;
         });
         return sessionId;
@@ -2333,7 +2333,7 @@ public sealed class LivePhase5E2ETests
     {
         host.Host.RunLocked(() =>
         {
-            Assert.Equal(2, host.Store.Workspaces.Count);
+            Assert.Equal(2, host.Store.NamedWorkspaces.Count);
             var workspace = host.Store.Workspaces.Single(item => item.Id == backgroundWorkspaceId);
             Assert.Equal(backgroundSessionId, Assert.Single(workspace.Sessions).Id);
             Assert.NotEqual(backgroundSessionId, host.Store.ActiveSession?.Id);
@@ -2348,11 +2348,11 @@ public sealed class LivePhase5E2ETests
         host.Host.RunLocked(() =>
         {
             Assert.Equal(expectedSelectedSessionId, host.Store.SelectedSessionId);
-            Assert.Equal(expectedWorkspaces.Length, host.Store.Workspaces.Count);
+            Assert.Equal(expectedWorkspaces.Length, host.Store.NamedWorkspaces.Count);
             for (var index = 0; index < expectedWorkspaces.Length; index++)
             {
                 var expected = expectedWorkspaces[index];
-                var actual = host.Store.Workspaces[index];
+                var actual = host.Store.NamedWorkspaces[index];
                 Assert.Equal(expected.Id, actual.Id);
                 Assert.Equal(expected.Name, actual.Name);
                 Assert.Equal(

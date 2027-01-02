@@ -818,7 +818,7 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         Assert.Equal(new[] { newId }, windows.Opened);
         var newHost = application.GetOpenWindow(newId);
         Assert.NotSame(application.GetOpenWindow(originalId).Store, newHost.Store);
-        var workspace = Assert.Single(newHost.Store.Workspaces);
+        var workspace = Assert.Single(newHost.Store.NamedWorkspaces);
         Assert.Single(workspace.Sessions);
         Assert.Equal(_stateDir, workspace.Sessions[0].InitialCwd);
 
@@ -852,7 +852,7 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         Assert.Equal(secondId.ToString("D").ToUpperInvariant(), reopened.Result?.Id);
         Assert.Equal(new[] { secondId }, windows.Opened);
         Assert.True(application.Windows.Single(window => window.Id == secondId).IsOpen);
-        Assert.Equal("beta", Assert.Single(application.GetOpenWindow(secondId).Store.Workspaces).Name);
+        Assert.Equal("beta", Assert.Single(application.GetOpenWindow(secondId).Store.NamedWorkspaces).Name);
         Assert.Equal(secondId, application.ActiveWindowId);
 
         var selected = client.Send(new ControlRequest
@@ -1577,7 +1577,7 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         Assert.Equal(new[] { false, true }, restored.Windows.Select(window => window.IsOpen));
         Assert.Equal(secondId, restored.ActiveWindowId);
         var second = restored.GetOpenWindow(secondId);
-        Assert.Equal("second-only", second.Store.Workspaces[^1].Name);
+        Assert.Equal("second-only", second.Store.NamedWorkspaces[^1].Name);
         Assert.Throws<KeyNotFoundException>(() => restored.GetOpenWindow(firstId));
         Assert.Contains(
             "first-only",
@@ -1598,7 +1598,7 @@ public sealed class LiveWindowControlE2ETests : IDisposable
         var client = new ControlPipeClient(application.PipeName);
         var firstId = Assert.Single(application.Windows).Id;
         var first = application.GetOpenWindow(firstId);
-        var session = Assert.Single(Assert.Single(first.Store.Workspaces).Sessions);
+        var session = Assert.Single(Assert.Single(first.Store.NamedWorkspaces).Sessions);
         application.FlushTreeEvents();
         var anchor = client.Send(new ControlRequest { Cmd = Command.EventsRead }).Result!.Events!;
 
@@ -1626,7 +1626,7 @@ public sealed class LiveWindowControlE2ETests : IDisposable
             Target = firstId.ToString("D"),
         }).Ok);
         var reopened = application.GetOpenWindow(firstId);
-        var restoredSession = Assert.Single(Assert.Single(reopened.Store.Workspaces).Sessions);
+        var restoredSession = Assert.Single(Assert.Single(reopened.Store.NamedWorkspaces).Sessions);
         Assert.Equal(session.Id, restoredSession.Id);
         var added = client.Send(new ControlRequest { Cmd = Command.SessionNew });
         Assert.True(added.Ok, added.Error);

@@ -24,7 +24,7 @@ public sealed class HeadlessLoadTests : IDisposable
         });
         _host.Bootstrap();
 
-        Assert.Single(_host.Store.Workspaces);
+        Assert.Single(_host.Store.NamedWorkspaces);
         Assert.True(File.Exists(Path.Combine(_dir, "workspaces.json")));
         Assert.Equal(garbage, File.ReadAllBytes(Assert.Single(Directory.GetFiles(_dir, "workspaces.json.unreadable-*"))));
     }

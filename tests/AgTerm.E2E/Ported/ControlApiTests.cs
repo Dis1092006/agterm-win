@@ -34,9 +34,11 @@ public class ControlApiTests : ControlApiTestCase, IDisposable
         var result = Assert.IsType<JsonObject>(response["result"]);
         var tree = Assert.IsType<JsonObject>(result["tree"]);
         var workspaces = Assert.IsType<JsonArray>(tree["workspaces"]);
-        Assert.Single(workspaces);
+        var named = workspaces.Where(w => w!["root"] is null).ToList();
+        Assert.Single(named);
+        Assert.Single(workspaces, w => w!["root"]?.GetValue<bool>() == true);
 
-        var workspace = (JsonObject)workspaces[0]!;
+        var workspace = (JsonObject)named[0]!;
         Assert.False(string.IsNullOrEmpty(workspace["id"]?.GetValue<string>()), "workspace should have an id");
         var sessions = Assert.IsType<JsonArray>(workspace["sessions"]);
         Assert.Single(sessions);
@@ -1788,11 +1790,11 @@ public class ControlApiTests : ControlApiTestCase, IDisposable
 
     /// <summary>Per-workspace sidebar names in order — the pollWorkspaceNames oracle, off the tree.</summary>
     private static string[] WorkspaceNames(JsonObject response) =>
-        WorkspacesIn(response).Select(w => w!["name"]!.GetValue<string>()).ToArray();
+        WorkspacesIn(response).Where(w => w!["root"] is null).Select(w => w!["name"]!.GetValue<string>()).ToArray();
 
     /// <summary>Per-workspace session counts in order — the pollSessionCount(s) oracle, off the tree.</summary>
     private static int[] SessionCounts(JsonObject response) =>
-        WorkspacesIn(response).Select(w => ((JsonArray)w!["sessions"]!).Count).ToArray();
+        WorkspacesIn(response).Where(w => w!["root"] is null).Select(w => ((JsonArray)w!["sessions"]!).Count).ToArray();
 
     /// <summary>Session ids (uppercase) in sidebar order for one workspace — the pollSessionOrder oracle.</summary>
     private static string[] SessionOrder(JsonObject response, int workspaceIndex = 0) =>
@@ -1805,6 +1807,7 @@ public class ControlApiTests : ControlApiTestCase, IDisposable
     {
         var json = JsonNode.Parse(File.ReadAllText(Path.Combine(StateDir, "workspaces.json")))!;
         return ((JsonArray)json["workspaces"]!)
+            .Where(w => w!["root"] is null)
             .Select(w => ((JsonArray)w!["sessions"]!).Count).ToArray();
     }
 

@@ -213,7 +213,7 @@ public sealed class LiveWindowRegistryTests : IDisposable
         Assert.Equal(window.Id, application.ActiveWindowId);
 
         var host = application.GetOpenWindow(window.Id);
-        var workspace = Assert.Single(host.Store.Workspaces);
+        var workspace = Assert.Single(host.Store.NamedWorkspaces);
         Assert.Single(workspace.Sessions);
         Assert.Equal(_stateDir, workspace.Sessions[0].InitialCwd);
 
@@ -264,8 +264,8 @@ public sealed class LiveWindowRegistryTests : IDisposable
         var first = application.GetOpenWindow(firstId);
         var second = application.GetOpenWindow(secondId);
         Assert.NotSame(first.Store, second.Store);
-        Assert.Equal("alpha", Assert.Single(first.Store.Workspaces).Name);
-        Assert.Equal("beta", Assert.Single(second.Store.Workspaces).Name);
+        Assert.Equal("alpha", Assert.Single(first.Store.NamedWorkspaces).Name);
+        Assert.Equal("beta", Assert.Single(second.Store.NamedWorkspaces).Name);
         Assert.Same(application.Ring, first.Ring);
         Assert.Same(application.Ring, second.Ring);
     }
@@ -333,8 +333,8 @@ public sealed class LiveWindowRegistryTests : IDisposable
         Assert.Equal(new[] { "window 1", "window 2" }, application.Windows.Select(window => window.Name));
         Assert.All(application.Windows, window => Assert.True(window.IsOpen));
         Assert.Equal(firstId, application.FrontmostWindowId);
-        Assert.Equal("alpha", Assert.Single(application.GetOpenWindow(firstId).Store.Workspaces).Name);
-        Assert.Equal("beta", Assert.Single(application.GetOpenWindow(secondId).Store.Workspaces).Name);
+        Assert.Equal("alpha", Assert.Single(application.GetOpenWindow(firstId).Store.NamedWorkspaces).Name);
+        Assert.Equal("beta", Assert.Single(application.GetOpenWindow(secondId).Store.NamedWorkspaces).Name);
     }
 
     [Fact]
@@ -349,9 +349,85 @@ public sealed class LiveWindowRegistryTests : IDisposable
         Assert.Equal("window 1", window.Name);
         Assert.True(window.IsOpen);
         Assert.Equal(window.Id, application.FrontmostWindowId);
-        Assert.Equal("legacy", Assert.Single(application.GetOpenWindow(window.Id).Store.Workspaces).Name);
+        Assert.Equal("legacy", Assert.Single(application.GetOpenWindow(window.Id).Store.NamedWorkspaces).Name);
         Assert.True(File.Exists(legacyPath));
         Assert.True(File.Exists(Path.Combine(_stateDir, "windows", $"{window.Id:D}.json")));
+    }
+
+    [Fact]
+    public void APreRootWindowFileGainsARootPersistedAtLoad()
+    {
+        var id = Guid.NewGuid();
+        var session = new SessionSnapshot { Id = Guid.NewGuid(), Cwd = _stateDir, ForegroundCommand = ["vim"] };
+        WriteWindowSnapshot(id, new Snapshot
+        {
+            Workspaces = [new WorkspaceSnapshot { Id = Guid.NewGuid(), Name = "work", Sessions = [session] }],
+        });
+        WriteIndex(id, new IndexEntry(id, "work", IsOpen: true));
+
+        Guid rootId;
+        using (var application = CreateApplication())
+        {
+            rootId = application.GetOpenWindow(id).Store.RootWorkspace!.Id;
+            var onDisk = WindowFile(id).Load();
+            Assert.Equal(new bool?[] { null, true }, onDisk.Workspaces.Select(w => w.Root));
+            Assert.Equal(rootId, onDisk.Workspaces[^1].Id);
+            Assert.All(onDisk.Workspaces.SelectMany(w => w.Sessions), s => Assert.Null(s.ForegroundCommand));
+        }
+
+        using var relaunched = CreateApplication();
+        Assert.Equal(rootId, relaunched.GetOpenWindow(id).Store.RootWorkspace?.Id);
+    }
+
+    [Fact]
+    public async Task ANewWindowAndAMigratedLegacyTreeEachGetOneRoot()
+    {
+        new PersistenceStore(_stateDir).Save(SnapshotWithWorkspace("legacy"));
+        using var application = new LiveApplicationHost(new LiveApplicationHostOptions
+        {
+            StateDir = _stateDir,
+            HomeDirectory = _stateDir,
+            PipeName = "agterm-window-registry-" + Guid.NewGuid().ToString("N"),
+            WindowController = new RecordingWindowController(),
+        });
+        var migrated = application.GetOpenWindow(Assert.Single(application.Windows).Id).Store;
+        Assert.Equal([false, true], migrated.Workspaces.Select(w => w.IsRoot));
+
+        Assert.True((await application.CreateWindowAsync("second")).Ok);
+
+        var store = application.GetOpenWindow(application.Windows[^1].Id).Store;
+        Assert.Equal([false, true], store.Workspaces.Select(w => w.IsRoot));
+        Assert.Equal(["workspace 1"], store.NamedWorkspaces.Select(w => w.Name));
+    }
+
+    [Fact]
+    public void AWindowHoldingOnlyTopLevelSessionsReopensAsSaved()
+    {
+        var id = Guid.NewGuid();
+        var rootId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        WriteWindowSnapshot(id, new Snapshot
+        {
+            SelectedSessionId = sessionId,
+            Workspaces =
+            [
+                new WorkspaceSnapshot
+                {
+                    Id = rootId,
+                    Name = "",
+                    Root = true,
+                    Sessions = [new SessionSnapshot { Id = sessionId, Cwd = _stateDir }],
+                },
+            ],
+        });
+        WriteIndex(id, new IndexEntry(id, "top", IsOpen: true));
+
+        using var application = CreateApplication();
+
+        var store = application.GetOpenWindow(id).Store;
+        Assert.Empty(store.NamedWorkspaces);
+        Assert.Equal(rootId, store.RootWorkspace?.Id);
+        Assert.Equal(sessionId, Assert.Single(store.RootWorkspace!.Sessions).Id);
     }
 
     [Fact]
@@ -506,8 +582,8 @@ public sealed class LiveWindowRegistryTests : IDisposable
             },
         });
         Assert.True(firstResponse.Ok, firstResponse.Error);
-        Assert.Equal(2, application.GetOpenWindow(firstId).Store.Workspaces.Count);
-        Assert.Single(application.GetOpenWindow(secondId).Store.Workspaces);
+        Assert.Equal(2, application.GetOpenWindow(firstId).Store.NamedWorkspaces.Count);
+        Assert.Single(application.GetOpenWindow(secondId).Store.NamedWorkspaces);
 
         var secondResponse = client.Send(new ControlRequest
         {
@@ -519,8 +595,8 @@ public sealed class LiveWindowRegistryTests : IDisposable
             },
         });
         Assert.True(secondResponse.Ok, secondResponse.Error);
-        Assert.Equal("first-only", application.GetOpenWindow(firstId).Store.Workspaces[^1].Name);
-        Assert.Equal("second-only", application.GetOpenWindow(secondId).Store.Workspaces[^1].Name);
+        Assert.Equal("first-only", application.GetOpenWindow(firstId).Store.NamedWorkspaces[^1].Name);
+        Assert.Equal("second-only", application.GetOpenWindow(secondId).Store.NamedWorkspaces[^1].Name);
     }
 
     [Fact]
@@ -941,10 +1017,10 @@ public sealed class LiveWindowRegistryTests : IDisposable
         });
 
         Assert.True(response.Ok, response.Error);
-        Assert.Equal("alpha", Assert.Single(application.GetOpenWindow(firstId).Store.Workspaces).Name);
+        Assert.Equal("alpha", Assert.Single(application.GetOpenWindow(firstId).Store.NamedWorkspaces).Name);
         Assert.Equal(
             "second-workspace",
-            Assert.Single(application.GetOpenWindow(secondId).Store.Workspaces).Name);
+            Assert.Single(application.GetOpenWindow(secondId).Store.NamedWorkspaces).Name);
     }
 
     [Fact]
@@ -971,7 +1047,7 @@ public sealed class LiveWindowRegistryTests : IDisposable
         });
 
         Assert.True(response.Ok, response.Error);
-        Assert.Null(Assert.Single(application.GetOpenWindow(secondId).Store.Workspaces).ThemeName);
+        Assert.Null(Assert.Single(application.GetOpenWindow(secondId).Store.NamedWorkspaces).ThemeName);
     }
 
     [Fact]
@@ -995,8 +1071,8 @@ public sealed class LiveWindowRegistryTests : IDisposable
 
         Assert.True(cleared.Ok, cleared.Error);
         Assert.Equal(secondWorkspaceId.ToString("D").ToUpperInvariant(), cleared.Result!.Id);
-        Assert.Null(Assert.Single(application.GetOpenWindow(secondId).Store.Workspaces).ThemeName);
-        Assert.Equal("Nord", Assert.Single(application.GetOpenWindow(firstId).Store.Workspaces).ThemeName);
+        Assert.Null(Assert.Single(application.GetOpenWindow(secondId).Store.NamedWorkspaces).ThemeName);
+        Assert.Equal("Nord", Assert.Single(application.GetOpenWindow(firstId).Store.NamedWorkspaces).ThemeName);
         Assert.False(refused.Ok);
         Assert.Equal("unknown theme: Dracula", refused.Error);
     }
@@ -1020,11 +1096,11 @@ public sealed class LiveWindowRegistryTests : IDisposable
         var refused = await application.SetWorkspaceIconAsync(secondId, secondWorkspaceId, "mappin");
 
         Assert.True(set.Ok, set.Error);
-        Assert.Equal("MapPin", Assert.Single(application.GetOpenWindow(secondId).Store.Workspaces).IconName);
-        Assert.Null(Assert.Single(application.GetOpenWindow(firstId).Store.Workspaces).IconName);
+        Assert.Equal("MapPin", Assert.Single(application.GetOpenWindow(secondId).Store.NamedWorkspaces).IconName);
+        Assert.Null(Assert.Single(application.GetOpenWindow(firstId).Store.NamedWorkspaces).IconName);
         Assert.False(refused.Ok);
         Assert.Equal("unknown icon: mappin", refused.Error);
-        Assert.Equal("MapPin", Assert.Single(application.GetOpenWindow(secondId).Store.Workspaces).IconName);
+        Assert.Equal("MapPin", Assert.Single(application.GetOpenWindow(secondId).Store.NamedWorkspaces).IconName);
     }
 
     [Fact]
@@ -1053,8 +1129,8 @@ public sealed class LiveWindowRegistryTests : IDisposable
         Assert.Equal(
             "ambiguous workspace prefix '0a' → 0A11AAAA, 0A22BBBB",
             response.Error);
-        Assert.Equal("alpha", Assert.Single(application.GetOpenWindow(firstId).Store.Workspaces).Name);
-        Assert.Equal("beta", Assert.Single(application.GetOpenWindow(secondId).Store.Workspaces).Name);
+        Assert.Equal("alpha", Assert.Single(application.GetOpenWindow(firstId).Store.NamedWorkspaces).Name);
+        Assert.Equal("beta", Assert.Single(application.GetOpenWindow(secondId).Store.NamedWorkspaces).Name);
     }
 
     [Fact]
@@ -1106,10 +1182,10 @@ public sealed class LiveWindowRegistryTests : IDisposable
         });
 
         Assert.True(response.Ok, response.Error);
-        Assert.Single(application.GetOpenWindow(firstId).Store.Workspaces);
+        Assert.Single(application.GetOpenWindow(firstId).Store.NamedWorkspaces);
         Assert.Equal(
             "frontmost-only",
-            application.GetOpenWindow(secondId).Store.Workspaces[^1].Name);
+            application.GetOpenWindow(secondId).Store.NamedWorkspaces[^1].Name);
     }
 
     [Fact]
@@ -1314,8 +1390,8 @@ public sealed class LiveWindowRegistryTests : IDisposable
             Args = new ControlArgs { Name = "Dracula" },
         }).Ok);
 
-        Assert.Null(Assert.Single(first.Store.Workspaces).Sessions[0].ForegroundCommand);
-        Assert.Null(Assert.Single(second.Store.Workspaces).Sessions[0].ForegroundCommand);
+        Assert.Null(Assert.Single(first.Store.NamedWorkspaces).Sessions[0].ForegroundCommand);
+        Assert.Null(Assert.Single(second.Store.NamedWorkspaces).Sessions[0].ForegroundCommand);
         Assert.Equal(1, firstConfigReloads);
         Assert.Equal(1, secondConfigReloads);
         Assert.Equal(1, firstKeymapReloads);
@@ -1442,7 +1518,7 @@ public sealed class LiveWindowRegistryTests : IDisposable
 
         Assert.False(response!.Ok);
         Assert.Equal("window not open — window.select it first", response.Error);
-        Assert.Single(captured.Store.Workspaces);
+        Assert.Single(captured.Store.NamedWorkspaces);
     }
 
     [Fact]
@@ -1732,6 +1808,9 @@ public sealed class LiveWindowRegistryTests : IDisposable
             Path.Combine(_stateDir, "windows"),
             $"{windowId:D}.json").Save(snapshot);
     }
+
+    private PersistenceStore WindowFile(Guid windowId) =>
+        new(Path.Combine(_stateDir, "windows"), $"{windowId:D}.json");
 
     private static Snapshot SnapshotWithWorkspace(string workspaceName) =>
         SnapshotWithWorkspace(workspaceName, Guid.NewGuid());

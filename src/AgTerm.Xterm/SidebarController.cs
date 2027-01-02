@@ -378,7 +378,7 @@ public sealed class SidebarController : IDisposable
             if (!store.CanRemoveWorkspace) return null;
 
             var target = store.Workspaces.FirstOrDefault(candidate => candidate.Id == workspaceId);
-            return target is null
+            return target is null || target.IsRoot
                 ? null
                 : new WorkspaceDeleteSnapshot(
                     target.Id,
@@ -473,7 +473,7 @@ public sealed class SidebarController : IDisposable
         {
             var current = store.Workspaces.FindIndex(w => w.Id == workspaceId);
             if (current < 0) return;
-            var visible = store.VisibleWorkspaces;
+            var visible = store.VisibleWorkspaces.Where(w => !w.IsRoot).ToList();
             var visibleIndices = new List<int>(visible.Count);
             foreach (var workspace in visible)
                 visibleIndices.Add(store.Workspaces.FindIndex(w => w.Id == workspace.Id));
@@ -670,7 +670,7 @@ public sealed class SidebarController : IDisposable
             Rows = SidebarProjection.Project(store),
             ShapeKey = SidebarProjection.ShapeKey(store),
             Workspaces = store.Workspaces
-                .Select(w => new SidebarWorkspaceInfo(w.Id, w.Name, w.Sessions.Count, store.AllSessionsFlagged(w.Id)))
+                .Select(w => new SidebarWorkspaceInfo(w.Id, w.Label, w.Sessions.Count, store.AllSessionsFlagged(w.Id)))
                 .ToList(),
             SurfaceStatuses = new ReadOnlyDictionary<Guid, SidebarSurfaceStatus>(surfaceStatuses),
             SelectedSessionId = store.SelectedSessionId,

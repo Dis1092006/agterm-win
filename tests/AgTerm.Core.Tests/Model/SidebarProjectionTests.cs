@@ -137,6 +137,43 @@ public class SidebarProjectionTests : IDisposable
         Assert.Equal(new[] { w1.Id, a.Id, b.Id, w2.Id, c.Id }, SidebarProjection.Project(_store).Select(r => r.Id));
     }
 
+    // interim until the sidebar draws the root's block: its sessions lead the list with no header row
+    [Fact]
+    public void TheRootHasNoWorkspaceRowYet()
+    {
+        var (w1, w2, a, b, c) = Seed();
+        _store.EnsureRoot();
+        var top = _store.AddSession(_store.RootWorkspace!.Id, "C:\\top", select: false)!;
+
+        var rows = SidebarProjection.Project(_store);
+
+        Assert.Equal(new[] { top.Id, w1.Id, a.Id, b.Id, w2.Id, c.Id }, rows.Select(r => r.Id));
+        Assert.Equal(SidebarRowKind.Session, rows[0].Kind);
+    }
+
+    // upstream 078c2829 WorkspaceSidebar: the root's flagged sessions lead with no header row, and a flat
+    // label drops the workspace suffix when the name is empty
+    [Theory]
+    [InlineData(FlaggedViewLayout.Flat)]
+    [InlineData(FlaggedViewLayout.Tree)]
+    public void A_flagged_top_level_session_has_no_workspace_row_and_no_blank_suffix(FlaggedViewLayout layout)
+    {
+        var (w1, _, a, _, _) = Seed();
+        _store.EnsureRoot();
+        var top = _store.AddSession(_store.RootWorkspace!.Id, "C:\\top", select: false)!;
+        _store.SetFlag(true, top.Id);
+        _store.SetFlag(true, a.Id);
+        _store.SetSidebarMode(SidebarMode.Flagged);
+        _store.FlaggedLayout = layout;
+
+        var rows = SidebarProjection.Project(_store);
+
+        Assert.Equal(
+            layout == FlaggedViewLayout.Tree ? new[] { top.Id, w1.Id, a.Id } : new[] { top.Id, a.Id },
+            rows.Select(r => r.Id));
+        Assert.Equal("top", rows.Single(r => r.Id == top.Id).Label);
+    }
+
     // upstream 902cd853 workspaceProjection: every workspace with a flagged session, focus ignored,
     // its flagged sessions only, labelled by name alone
     [Fact]

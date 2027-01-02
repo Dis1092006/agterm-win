@@ -2890,7 +2890,7 @@ public sealed partial class MainWindow : Window
         if (host.Host.Actions.Pick.ModalPending)
             return;
         var snapshot = await host.StoreCoordinator.ReadAsync(store =>
-            host.Host.Actions.Zoom.Target is null && store.Workspaces.Find(w => w.Id == workspaceId) is { } workspace
+            host.Host.Actions.Zoom.Target is null && store.Workspaces.Find(w => w.Id == workspaceId) is { IsRoot: false } workspace
                 ? WindowPaletteProjection.WorkspaceThemes(_themeCatalog, workspace.Name, workspace.ThemeName)
                 : null);
         if (snapshot is null)
@@ -2913,7 +2913,7 @@ public sealed partial class MainWindow : Window
         if (host.Host.Actions.Pick.ModalPending)
             return;
         var opening = await host.StoreCoordinator.ReadAsync(store =>
-            host.Host.Actions.Zoom.Target is null && store.Workspaces.Find(w => w.Id == workspaceId) is { } workspace
+            host.Host.Actions.Zoom.Target is null && store.Workspaces.Find(w => w.Id == workspaceId) is { IsRoot: false } workspace
                 ? new WorkspaceIconOpening(workspace.IconName)
                 : null);
         if (opening is null)

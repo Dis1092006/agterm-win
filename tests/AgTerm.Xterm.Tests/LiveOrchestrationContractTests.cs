@@ -285,7 +285,7 @@ public sealed class LiveOrchestrationContractTests : IDisposable
         Assert.IsAssignableFrom<ILiveStoreCoordinator>(host.StoreCoordinator);
         var snapshot = await host.StoreCoordinator.ReadAsync(store => (
             store.SelectedSessionId,
-            WorkspaceCount: store.Workspaces.Count,
+            WorkspaceCount: store.NamedWorkspaces.Count,
             SessionCount: store.Workspaces.Sum(workspace => workspace.Sessions.Count)));
 
         Assert.NotNull(snapshot.SelectedSessionId);

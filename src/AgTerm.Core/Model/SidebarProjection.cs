@@ -86,12 +86,15 @@ public static class SidebarProjection
         {
             if (store.FlaggedLayout == FlaggedViewLayout.Tree)
             {
-                foreach (var workspace in store.Workspaces)
+                foreach (var workspace in store.DisplayWorkspaces)
                 {
                     var flagged = workspace.Sessions.Where(s => s.Flagged).ToList();
                     if (flagged.Count == 0) continue;
-                    rows.Add(WorkspaceRow(store, workspace, unseen: flagged.Sum(s => s.UnseenCount)));
-                    if (!store.IsWorkspaceOpenInSidebar(workspace)) continue;
+                    if (!workspace.IsRoot)
+                    {
+                        rows.Add(WorkspaceRow(store, workspace, unseen: flagged.Sum(s => s.UnseenCount)));
+                        if (!store.IsWorkspaceOpenInSidebar(workspace)) continue;
+                    }
                     foreach (var session in flagged)
                         rows.Add(SessionRow(store, workspace, session, store.ListLabel(session)));
                 }
@@ -101,16 +104,21 @@ public static class SidebarProjection
             {
                 var workspace = store.WorkspaceForSession(session.Id);
                 var label = store.ListLabel(session);
-                if (store.FlaggedLayout == FlaggedViewLayout.Flat) label += $" : {workspace?.Name ?? ""}";
+                if (store.FlaggedLayout == FlaggedViewLayout.Flat && workspace is { Name.Length: > 0 })
+                    label += $" : {workspace.Name}";
                 rows.Add(SessionRow(store, workspace, session, label));
             }
             return rows;
         }
 
+        // until the sidebar draws the root's own block, its sessions lead the list with no header row
         foreach (var workspace in store.VisibleWorkspaces)
         {
-            rows.Add(WorkspaceRow(store, workspace, workspace.UnseenCount));
-            if (!store.IsWorkspaceOpenInSidebar(workspace)) continue;
+            if (!workspace.IsRoot)
+            {
+                rows.Add(WorkspaceRow(store, workspace, workspace.UnseenCount));
+                if (!store.IsWorkspaceOpenInSidebar(workspace)) continue;
+            }
             AddNestedRows(rows, store, workspace);
         }
         return rows;

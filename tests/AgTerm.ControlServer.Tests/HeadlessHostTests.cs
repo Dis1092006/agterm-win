@@ -993,13 +993,13 @@ public sealed class HeadlessHostTests : IDisposable
             });
 
             host.Bootstrap();
-            var workspaceId = Assert.Single(host.Store.Workspaces).Id;
+            var workspaceId = Assert.Single(host.Store.NamedWorkspaces).Id;
             var sessionId = Assert.Single(host.Store.Workspaces.SelectMany(w => w.Sessions)).Id;
 
             host.Bootstrap(); // second call must be a no-op
 
-            Assert.Single(host.Store.Workspaces);
-            Assert.Equal(workspaceId, Assert.Single(host.Store.Workspaces).Id);
+            Assert.Single(host.Store.NamedWorkspaces);
+            Assert.Equal(workspaceId, Assert.Single(host.Store.NamedWorkspaces).Id);
             Assert.Equal(sessionId, Assert.Single(host.Store.Workspaces.SelectMany(w => w.Sessions)).Id);
             // realizer invoked exactly once across two Bootstrap calls
             Assert.Equal(new[] { sessionId }, realizedIds);
@@ -1032,7 +1032,7 @@ public sealed class HeadlessHostTests : IDisposable
                 PipeName = "agterm-test-" + Guid.NewGuid().ToString("N"),
             }))
             {
-                var seedWorkspace = Assert.Single(seed.Store.Workspaces);
+                var seedWorkspace = Assert.Single(seed.Store.NamedWorkspaces);
                 workspaceId = seedWorkspace.Id;
                 workspaceName = seedWorkspace.Name;
                 sessionId = Assert.Single(seedWorkspace.Sessions).Id;
@@ -1054,7 +1054,7 @@ public sealed class HeadlessHostTests : IDisposable
             // first Bootstrap: restores persisted workspace and session
             host.Bootstrap();
 
-            var restoredWorkspace = Assert.Single(host.Store.Workspaces);
+            var restoredWorkspace = Assert.Single(host.Store.NamedWorkspaces);
             Assert.Equal(workspaceId, restoredWorkspace.Id);
             Assert.Equal(workspaceName, restoredWorkspace.Name);
             Assert.Equal(sessionId, Assert.Single(restoredWorkspace.Sessions).Id);
@@ -1063,10 +1063,46 @@ public sealed class HeadlessHostTests : IDisposable
             // second Bootstrap: no-op — IDs and count unchanged
             host.Bootstrap();
 
-            Assert.Single(host.Store.Workspaces);
-            Assert.Equal(workspaceId, Assert.Single(host.Store.Workspaces).Id);
+            Assert.Single(host.Store.NamedWorkspaces);
+            Assert.Equal(workspaceId, Assert.Single(host.Store.NamedWorkspaces).Id);
             Assert.Equal(sessionId, Assert.Single(host.Store.Workspaces.SelectMany(w => w.Sessions)).Id);
             Assert.Equal(sessionId, host.Store.SelectedSessionId);
+        }
+        finally
+        {
+            try { Directory.Delete(stateDir, recursive: true); } catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    // The seed saves itself, so the root must exist before it; a restore saves after.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BootstrapMintsOneRoot(bool restore)
+    {
+        var stateDir = Directory.CreateTempSubdirectory("agterm-bootstrap-root-").FullName;
+        try
+        {
+            if (restore)
+            {
+                new PersistenceStore(stateDir).Save(new Snapshot
+                {
+                    Workspaces = [new WorkspaceSnapshot { Id = Guid.NewGuid(), Name = "work", Sessions = [] }],
+                });
+            }
+            using var host = new HeadlessHost(new HeadlessHostOptions
+            {
+                StateDir = stateDir,
+                ConfigDir = stateDir,
+                PipeName = "agterm-test-" + Guid.NewGuid().ToString("N"),
+            });
+
+            Assert.Equal([false, true], host.Store.Workspaces.Select(w => w.IsRoot));
+            Assert.Equal(restore ? "work" : "workspace 1", Assert.Single(host.Store.NamedWorkspaces).Name);
+            var onDisk = new PersistenceStore(stateDir).Load();
+            Assert.Equal(new bool?[] { null, true }, onDisk.Workspaces.Select(w => w.Root));
+            Assert.Equal(host.Store.RootWorkspace!.Id, onDisk.Workspaces[^1].Id);
         }
         finally
         {
@@ -1152,7 +1188,7 @@ public sealed class HeadlessHostTests : IDisposable
             Assert.Same(thrownException, caught);
 
             // capture the workspace/session created during the failed first attempt
-            var firstWorkspace = Assert.Single(host.Store.Workspaces);
+            var firstWorkspace = Assert.Single(host.Store.NamedWorkspaces);
             var firstWorkspaceId = firstWorkspace.Id;
             var firstSessionId = Assert.Single(firstWorkspace.Sessions).Id;
 
@@ -1160,8 +1196,8 @@ public sealed class HeadlessHostTests : IDisposable
             host.Bootstrap();
 
             // exactly one workspace/session, with the IDs from the first attempt
-            Assert.Single(host.Store.Workspaces);
-            Assert.Equal(firstWorkspaceId, Assert.Single(host.Store.Workspaces).Id);
+            Assert.Single(host.Store.NamedWorkspaces);
+            Assert.Equal(firstWorkspaceId, Assert.Single(host.Store.NamedWorkspaces).Id);
             Assert.Equal(firstSessionId,
                 Assert.Single(host.Store.Workspaces.SelectMany(w => w.Sessions)).Id);
 

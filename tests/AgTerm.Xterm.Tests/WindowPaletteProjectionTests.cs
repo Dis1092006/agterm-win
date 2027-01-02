@@ -706,6 +706,23 @@ public sealed class WindowPaletteProjectionTests
         Assert.True(snapshot.KeepsOpenOnAccept);
     }
 
+    // until the palette words the root its own way, no list shows it as a blank workspace
+    [Fact]
+    public void The_session_and_editor_lists_name_the_root_by_its_label()
+    {
+        var store = TestStores.Scratch();
+        store.EnsureRoot();
+        var root = store.RootWorkspace!;
+        var top = store.AddSession(root.Id, @"C:\top", select: false)!;
+        PaletteItemViewModel Row(WindowPaletteMode mode, Guid id) =>
+            WindowPaletteProjection.Create(mode, store, Keymap.Empty, StateProvider())
+                .Items.Single(item => item.Id == id.ToString("D"));
+
+        Assert.Equal(@"Top-Level Sessions · C:\top", Row(WindowPaletteMode.Sessions, top.Id).Subtitle);
+        Assert.Equal("Top-Level Sessions", Row(WindowPaletteMode.FlaggedEditor, top.Id).Subtitle);
+        Assert.Equal("Top-Level Sessions", Row(WindowPaletteMode.FocusEditor, root.Id).Title);
+    }
+
     [Theory]
     [InlineData(WindowPaletteMode.Sessions)]
     [InlineData(WindowPaletteMode.Commands)]

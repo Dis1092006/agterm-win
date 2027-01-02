@@ -120,7 +120,7 @@ public sealed class LiveFontChordTests
             var other = new FakeSurface { PaneToken = "other-main" };
             host.Host.RunLocked(() =>
             {
-                var workspace = Assert.Single(host.Host.Store.Workspaces);
+                var workspace = Assert.Single(host.Host.Store.NamedWorkspaces);
                 host.Host.Store.AddSession(workspace.Id, stateDir, select: false)!.Surface = other;
             });
 

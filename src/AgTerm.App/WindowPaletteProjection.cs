@@ -229,7 +229,7 @@ public static class WindowPaletteProjection
         AppStore store) =>
         sessions.Select(session =>
         {
-            var workspaceName = store.WorkspaceForSession(session.Id)?.Name ?? string.Empty;
+            var workspaceName = store.WorkspaceForSession(session.Id)?.Label ?? string.Empty;
             var indicator = session.AgentIndicator;
             return new PaletteItemViewModel(
                 session.Id.ToString("D"),
@@ -248,7 +248,7 @@ public static class WindowPaletteProjection
             return new PaletteItemViewModel(
                 session.Id.ToString("D"),
                 store.ListLabel(session),
-                workspace.Name,
+                workspace.Label,
                 status: indicator.Status,
                 statusColor: indicator.Color,
                 statusShape: indicator.Shape,
@@ -259,7 +259,7 @@ public static class WindowPaletteProjection
     private static IReadOnlyList<PaletteItemViewModel> FocusEditorItems(AppStore store) =>
         store.Workspaces.Select(workspace => new PaletteItemViewModel(
             workspace.Id.ToString("D"),
-            workspace.Name,
+            workspace.Label,
             workspace.Sessions.Count == 1 ? "1 session" : $"{workspace.Sessions.Count} sessions",
             mark: PaletteMark.Focus,
             markOn: store.FocusedWorkspaceIds.Contains(workspace.Id))).ToArray();
