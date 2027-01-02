@@ -253,6 +253,18 @@ public class SkillTextTests
         Assert.True(missing.Count == 0, "reference.md does not name: " + string.Join(", ", missing));
     }
 
+    // a command that runs in the CLI alone has no wire name, so the wire checks above do not see it
+    [Fact]
+    public void Reference_names_every_adopted_cli_only_command()
+    {
+        var adopted = JsonNode.Parse(File.ReadAllText(Path.Combine(FindRepoRoot(), "parity", "adopted.json")))!;
+        var names = adopted["cli"]!.AsArray().Select(c => (string)c!["name"]!).ToList();
+        Assert.Equal(["keymap check"], names);
+
+        var reference = ReadSkill("reference.md");
+        Assert.All(names, name => Assert.Contains($"`agtermctl {name} ", reference, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Every_agtermctl_line_in_a_code_block_parses()
     {

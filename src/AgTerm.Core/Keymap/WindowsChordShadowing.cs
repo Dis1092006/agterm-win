@@ -6,6 +6,14 @@ namespace AgTerm.Core.Keymap;
 /// </summary>
 public static class WindowsChordShadowing
 {
+    /// <summary>Everything a loaded keymap reports: the parser diagnostics, then the Windows chord ones.</summary>
+    public static IEnumerable<KeymapDiagnostic> WithParserDiagnostics(
+        Keymap keymap, IReadOnlyList<KeymapDiagnostic> parserDiagnostics) =>
+        parserDiagnostics.Concat(Diagnostics(keymap));
+
+    /// <summary>The conflicts between the default chords, which a keymap file did not cause.</summary>
+    public static IReadOnlyList<KeymapDiagnostic> Shipped => Diagnostics(Keymap.Empty);
+
     public static IReadOnlyList<KeymapDiagnostic> Diagnostics(Keymap keymap)
     {
         ArgumentNullException.ThrowIfNull(keymap);

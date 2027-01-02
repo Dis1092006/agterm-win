@@ -1712,6 +1712,22 @@ bad `--target`, and `NAME did not start: REASON`, for example `session is no lon
 the shell does not start. A session directory that is gone does not stop the command. A start failure also shows the `Command failed` bar in the window.
 A command cannot run from the session of an HTML page, because agterm-win has no HTML overlays.
 
+`agtermctl keymap check FILE` — check a keymap file without loading it. It runs in the CLI: no wire command, no
+`--socket` or `--json`, and the app does not have to run. Use it on a changed copy before it replaces the live
+`keymap.conf`, because a reload applies the valid lines and skips the invalid ones. It prints the diagnostics
+`keymap list` would show for the file, the Windows shadowing ones included, one per line (`line N: MESSAGE`, or
+`MESSAGE` alone for the whole file).
+
+- Exit 0: the file causes no diagnostic, and the last line is `ok`. The default keymap itself has two shadowing
+  diagnostics, for `ctrl+alt+up` and `ctrl+alt+down`. They are printed before `ok` unless the file moves those
+  actions.
+- Exit 1: the file causes a diagnostic, or it is missing, unreadable or not UTF-8 (`could not read FILE: REASON`
+  on stderr).
+
+```powershell
+agtermctl keymap check "$HOME\.agterm-win\keymap.new.conf"
+```
+
 A second `command` line with a name that is already taken is skipped with the diagnostic
 `command '<name>' is already defined; command skipped`, so a name addresses at most one command.
 
@@ -1823,7 +1839,7 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 `first_session`, `last_session`, `previous_attention_session`, `next_attention_session`,
 `previous_workspace`, `next_workspace`, `toggle_workspace_collapse`, `previous_window`, `next_window` (these five have no default chord),
 `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
-`keymap.conf` in an editor, then `agtermctl keymap reload`.
+`keymap.conf` in an editor, run `agtermctl keymap check FILE` on it, then `agtermctl keymap reload`.
 
 `quit` closes every window and ends every running program, and the next launch opens all the windows again. It asks in a dialog first, unless the setting `confirmQuit` is off (on when absent). Closing windows one by one does not do that, because each closed window stays closed. `quit` runs from a chord the user binds (`map ctrl+shift+q quit`) or from the command palette. It has no wire command or CLI flag, and `keymap run` does not run it.
 

@@ -16,7 +16,7 @@ when_to_use: >
   Trigger on: agterm, agterm-win, agtermctl, agterm control socket, session.new, session.close, session.type,
   session.split, session.split.close, session.swap, session.scratch, session.focus, session.resize, surface.zoom, surface.cursor, dashboard, session.go, session.copy, session.paste, session.selectall, session.text, session.search, session.status,
   session.flag, session.context, session.info, show status or activity under a session in the sidebar, session.tint, session.seen, session.reveal, session.duplicate, session.companion.duplicate, duplicate as companion, session.companion.new, companion session, keep a program next to a session, session.companion.page, page companion, keep a web page next to a session, session.collapse, session.expand, session.background, session.overlay, workspace.new, workspace.select, workspace.go, workspace.move, workspace.focus, workspace.filter, workspace.flag, flag every session in a workspace, workspace.tint, tint a session or workspace row a color, window.new, window.list,
-  window.select, window.go, window.resize, window.move, window.zoom, window.fullscreen, window.minimize, quick terminal, sidebar, sidebar.mode, sidebar.flagged-layout, flagged view layout, sidebar.expand, sidebar.collapse, sidebar.width, version, flagged, notify, font.inc, keymap.reload, keymap.list, keymap.run, config.reload,
+  window.select, window.go, window.resize, window.move, window.zoom, window.fullscreen, window.minimize, quick terminal, sidebar, sidebar.mode, sidebar.flagged-layout, flagged view layout, sidebar.expand, sidebar.collapse, sidebar.width, version, flagged, notify, font.inc, keymap.reload, keymap.list, keymap.run, keymap check, config.reload,
   theme.set, theme.list, events, events.read, event subscription, pane.focused, app.launched, session wait, wait for session status,
   recent.list, recent.open, recent.clear, recently closed sessions, reopen closed session, clipboard set, select theme, edit keymap,
   msg.send, msg.read, msg.ack, message bus, send a message to the other pane or another agent, read my messages, wait for a message,
@@ -650,7 +650,9 @@ Main and split panes also accept terminal OSC 9 text and OSC 777 `notify;title;b
 `keymap list [--json]` — print what the keymap resolved to: every built-in action with its Windows chords (`*` marks one the
 file moved), the custom commands and the diagnostics ·
 `keymap run NAME [--target T] [--window W]` — start the custom command named NAME against a session, as the custom command palette
-does. The reply means the process started; its exit status and output are not reported.
+does. The reply means the process started; its exit status and output are not reported ·
+`keymap check FILE` — check a keymap file before it is loaded, with no running app: prints the diagnostics `keymap list` would show,
+and exits 1 when the file causes one. [Details](reference.md#keymap).
 
 The built-in action `quit` (no default chord; also in the command palette) exits agterm-win and keeps every window open for the next launch. It has no wire command or CLI flag. [Details](reference.md#keymapconf-format).
 
@@ -682,7 +684,7 @@ config directory (one name per line, read at launch) is never run again by a res
 
 When the user hits a problem (a keymap chord that does nothing, a custom action that does nothing,
 notifications missing), diagnose it from inside the session first: inspect `agtermctl tree --json`,
-run `agtermctl keymap reload` for the parse-diagnostic count, and check the window for a failure
+run `agtermctl keymap check FILE` on `keymap.conf` for its diagnostics, and check the window for a failure
 InfoBar. agterm-win writes no log file; its diagnostics go to `System.Diagnostics.Trace`, which the user
 can read with DebugView. If it turns out to be a bug, offer to help file it.
 
